@@ -241,108 +241,30 @@ public final class Ae2Probe {
     }
     private static void checkBusPorts(ZipFile jar, newearth.ContentTransformer transformer) throws Exception {
         for (String target : Arrays.asList("appeng.parts.automation.PartSharedItemBus",
+                "appeng.parts.automation.PartImportBus", "appeng.parts.automation.PartExportBus",
                 "appeng.fluids.parts.PartFluidImportBus", "appeng.fluids.parts.PartFluidExportBus")) {
             byte[] original = read(jar, target.replace('.', '/') + ".class");
-            byte[] patched = transformer.transform(target, target, original);
-            check(patched != original && transformer.transform(target, target, patched) == patched,
-                    "Port routing is installed once: " + target);
-            ClassNode type = node(patched);
-            for (MethodNode method : type.methods)
-                if (method.name.equals("getHandler") || method.name.equals("doBusWork"))
-                    new Analyzer<BasicValue>(new BasicVerifier()).analyze(type.name, method);
+            byte[] result = transformer.transform(target, target, original.clone());
+            check(Arrays.equals(original, result), "Keep native AE2 bus behavior: " + target);
+            boolean items = target.endsWith("PartSharedItemBus");
+            if (!items && !target.startsWith("appeng.fluids.")) continue;
+            MethodNode work = node(result).methods.stream()
+                    .filter(m -> m.name.equals(items ? "getHandler" : "doBusWork")).findFirst().get();
+            List<String> lookups = new ArrayList<>();
+            for (AbstractInsnNode instruction : work.instructions.toArray()) {
+                if (!(instruction instanceof MethodInsnNode)) continue;
+                MethodInsnNode call = (MethodInsnNode) instruction;
+                if (!call.name.equals("getAdaptor") && !call.name.equals("hasCapability")
+                        && !call.name.equals("getCapability")) continue;
+                // In the pinned UEL jar func_176734_d is EnumFacing.getOpposite().
+                AbstractInsnNode face = call.getPrevious();
+                check(face instanceof MethodInsnNode && ((MethodInsnNode) face).name.equals("func_176734_d"),
+                        "Lookup uses the machine face touching the bus: " + target);
+                lookups.add(call.name);
+            }
+            check(lookups.equals(items ? Collections.singletonList("getAdaptor") : Arrays.asList("hasCapability", "getCapability")),
+                    "Only native face lookups are used: " + target);
         }
-
-        net.minecraft.item.ItemStack[] stacks = {
-                new net.minecraft.item.ItemStack(net.minecraft.init.Items.COAL, 4),
-                new net.minecraft.item.ItemStack(net.minecraft.init.Items.IRON_INGOT, 3), ItemStack.EMPTY};
-        int[] faceQueries = {0};
-        boolean[] outputMoved = {false};
-        net.minecraft.inventory.ISidedInventory inventory = (net.minecraft.inventory.ISidedInventory) java.lang.reflect.Proxy.newProxyInstance(
-                Ae2Probe.class.getClassLoader(), new Class<?>[]{net.minecraft.inventory.ISidedInventory.class}, (proxy, method, args) -> {
-                    switch (method.getName()) {
-                        case "getSizeInventory": return stacks.length;
-                        case "getInventoryStackLimit": return 64;
-                        case "getSlotsForFace":
-                            faceQueries[0]++;
-                            return args[0] == net.minecraft.util.EnumFacing.DOWN ? new int[]{outputMoved[0] ? 2 : 1} : new int[]{0};
-                        case "getStackInSlot": return stacks[(Integer) args[0]];
-                        case "canExtractItem": return (Integer) args[0] != 0;
-                        case "isItemValidForSlot":
-                        case "canInsertItem": return (Integer) args[0] == 0 && ((net.minecraft.item.ItemStack) args[1]).getItem() == net.minecraft.init.Items.COAL;
-                        case "decrStackSize":
-                            ItemStack removed = stacks[(Integer) args[0]].splitStack((Integer) args[1]);
-                            outputMoved[0] = true;
-                            return removed;
-                        case "setInventorySlotContents": stacks[(Integer) args[0]] = (net.minecraft.item.ItemStack) args[1]; return null;
-                        case "markDirty": return null;
-                        default: throw new AssertionError(method.getName());
-                    }
-                });
-        net.minecraft.tileentity.TileEntity machine = new net.minecraft.tileentity.TileEntity() {
-            @SuppressWarnings("unchecked")
-            @Override public <T> T getCapability(net.minecraftforge.common.capabilities.Capability<T> capability,
-                                                  net.minecraft.util.EnumFacing side) {
-                if (net.minecraftforge.items.CapabilityItemHandler.ITEM_HANDLER_CAPABILITY == capability)
-                    return (T) new net.minecraftforge.items.wrapper.SidedInvWrapper(inventory, side);
-                return null;
-            }
-        };
-        net.minecraft.util.EnumFacing[] sides = net.minecraft.util.EnumFacing.VALUES;
-        Ae2BusPorts.SidedItems intake = new Ae2BusPorts.SidedItems(machine, inventory, sides, true);
-        for (int i = 0; i < 64; i++) check(intake.getStackInSlot(2).isEmpty(), "Unexposed physical slot stays hidden");
-        check(faceQueries[0] == sides.length, "Repeated empty-slot scans use six face queries instead of 384");
-        check(intake.getSlots() == 3 && intake.getStackInSlot(0).isEmpty(), "Input aliases stay hidden from the item collector");
-        check(intake.extractItem(1, 6, true).getCount() == 3 && stacks[1].getCount() == 3,
-                "Another face can simulate extraction from the one physical output slot");
-        check(intake.extractItem(1, 2, false).getCount() == 2 && stacks[1].getCount() == 1 && stacks[0].getCount() == 4,
-                "Actual extraction leaves the input untouched");
-        stacks[2] = new ItemStack(Items.IRON_INGOT, 2);
-        check(intake.getStackInSlot(1).isEmpty() && intake.extractItem(2, 2, true).getCount() == 2,
-                "Committed transfer refreshes the sided layout before the next transfer");
-        Ae2BusPorts.SidedItems feeder = new Ae2BusPorts.SidedItems(machine, inventory, sides, false);
-        check(feeder.insertItem(1, stacks[0].copy(), true).getCount() == 4
-                && feeder.insertItem(0, stacks[0].copy(), true).isEmpty(), "Delivery respects the machine's slot permissions");
-
-        net.minecraftforge.fluids.FluidTank water = new net.minecraftforge.fluids.FluidTank(net.minecraftforge.fluids.FluidRegistry.WATER, 800, 1000);
-        net.minecraftforge.fluids.FluidTank lava = new net.minecraftforge.fluids.FluidTank(net.minecraftforge.fluids.FluidRegistry.LAVA, 900, 1000);
-        net.minecraftforge.fluids.FluidTank filter = new net.minecraftforge.fluids.FluidTank(net.minecraftforge.fluids.FluidRegistry.LAVA, 1, 1000);
-        int[] fluidQueries = new int[2];
-        net.minecraft.tileentity.TileEntity tanks = new net.minecraft.tileentity.TileEntity() {
-            @Override public boolean hasCapability(net.minecraftforge.common.capabilities.Capability<?> capability,
-                                                   net.minecraft.util.EnumFacing side) {
-                fluidQueries[0]++;
-                return side == net.minecraft.util.EnumFacing.NORTH || side == net.minecraft.util.EnumFacing.DOWN;
-            }
-
-            @SuppressWarnings("unchecked")
-            @Override public <T> T getCapability(net.minecraftforge.common.capabilities.Capability<T> capability,
-                                                  net.minecraft.util.EnumFacing side) {
-                fluidQueries[1]++;
-                return (T) (side == net.minecraft.util.EnumFacing.NORTH ? water : lava);
-            }
-        };
-        net.minecraftforge.common.capabilities.Capability<?> fluidCapability =
-                net.minecraftforge.fluids.capability.CapabilityFluidHandler.FLUID_HANDLER_CAPABILITY;
-        for (int i = 0; i < 256; i++) {
-            net.minecraftforge.fluids.capability.IFluidHandler port =
-                    Ae2BusPorts.fluidPort(tanks, fluidCapability, net.minecraft.util.EnumFacing.NORTH, null);
-            check(port.fill(new net.minecraftforge.fluids.FluidStack(net.minecraftforge.fluids.FluidRegistry.WATER, 100), false) == 100,
-                    "Repeated fluid delivery uses the preferred port");
-        }
-        check(fluidQueries[0] == 256 && fluidQueries[1] == 256, "Preferred success performs one capability check and one lookup per bus operation");
-        Arrays.fill(fluidQueries, 0);
-        net.minecraftforge.fluids.capability.IFluidHandler fluidPorts =
-                Ae2BusPorts.fluidPort(tanks, fluidCapability, net.minecraft.util.EnumFacing.NORTH, filter);
-        net.minecraftforge.fluids.FluidStack fluid = fluidPorts.drain(500, false);
-        check(fluid != null && fluid.getFluid() == net.minecraftforge.fluids.FluidRegistry.LAVA
-                && water.getFluidAmount() == 800 && lava.getFluidAmount() == 900, "Fluid filter selects an alternate output port without withdrawing");
-        fluid.amount = 300;
-        check(fluidPorts.drain(fluid, true).amount == 300 && lava.getFluidAmount() == 600 && water.getFluidAmount() == 800,
-                "Commit drains the sampled port and only the accepted amount");
-        check(fluidQueries[0] == 2 && fluidQueries[1] == 2, "Fallback checks only the needed faces and reuses the sampled handler on commit");
-        check(fluidPorts.fill(new net.minecraftforge.fluids.FluidStack(net.minecraftforge.fluids.FluidRegistry.LAVA, 150), true) == 150
-                && lava.getFluidAmount() == 750 && water.getFluidAmount() == 800, "Delivery chooses the port that accepts the fluid");
-        check(fluidQueries[0] == 2 && fluidQueries[1] == 2, "Resolved ports reuse their handlers within the same bus operation");
     }
 
     private static void checkOreDefinitions(ZipFile jar) throws Exception {
