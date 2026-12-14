@@ -191,6 +191,44 @@ def ae2RuntimeJar = System.getenv('NEWEARTH_AE2_JAR')
 if ((ae2RuntimeJar && file(ae2RuntimeJar).isFile())
         || (ae2RuntimeMods && new File(ae2RuntimeMods, 'ae2-uel-v0.56.6.jar').isFile())) check.dependsOn 'ae2Check'
 
+// Optional client add-on, kept separate from the version-matched NewEarth JAR.
+sourceSets {
+    rocket {
+        java.srcDir 'rocket/src'
+        compileClasspath += sourceSets.main.compileClasspath + sourceSets.main.output.classesDirs
+    }
+    rocketTest {
+        java.srcDir 'rocket/test'
+        compileClasspath += sourceSets.rocket.output + sourceSets.rocket.compileClasspath
+        runtimeClasspath += compileClasspath
+    }
+}
+tasks.register('rocketJar', Jar) {
+    dependsOn rocketClasses
+    archiveBaseName = 'NewEarth-RocketModels'
+    archiveVersion = '1.0.0'
+    from sourceSets.rocket.output
+}
+reobf { rocketJar { } }
+tasks.register('rocketPack', Zip) {
+    archiveFileName = 'Starship-Energy-T7.zip'
+    destinationDirectory = file('../../build/libs')
+    from 'rocket/pack'
+}
+tasks.register('rocketCheck', JavaExec) {
+    dependsOn rocketTestClasses, 'rocketPack'
+    classpath = sourceSets.rocketTest.runtimeClasspath
+    main = 'newearth.rocket.RocketModelsProbe'
+    workingDir = file('../../build/checks/newearth/starship')
+    args file('rocket/pack').absolutePath, tasks.named('rocketPack').get().archiveFile.get().asFile.absolutePath
+    doFirst { workingDir.mkdirs() }
+}
+tasks.register('rocketClient', Copy) {
+    dependsOn 'reobfRocketJar', 'rocketCheck'
+    from tasks.named('rocketJar')
+    into file('../../build/libs')
+}
+
 // A separate server-only artifact; the ordinary NewEarth client/server JAR is unchanged.
 sourceSets {
     server {
