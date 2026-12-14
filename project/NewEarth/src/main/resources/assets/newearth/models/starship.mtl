@@ -1,3 +1,19 @@
-newmtl White
-Kd 1 1 1
+newmtl Graphite
+Kd 0.207843 0.239216 0.286275
+d 1
+
+newmtl SilverGrey
+Kd 0.627451 0.674510 0.733333
+d 1
+
+newmtl CeramicWhite
+Kd 0.960784 0.964706 0.952941
+d 1
+
+newmtl CopperGold
+Kd 0.850980 0.584314 0.313725
+d 1
+
+newmtl IceBlue
+Kd 0.407843 0.898039 1.000000
 d 1

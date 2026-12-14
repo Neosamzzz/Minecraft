@@ -14,7 +14,9 @@ python3 tools/build.py --target newearth
 
 正式游玩阶段的存档兼容规则见[根 README](../../README.md#安装)。
 
-星舰飞船白模 [starship.obj](src/main/resources/assets/newearth/models/starship.obj) 与 [starship.mtl](src/main/resources/assets/newearth/models/starship.mtl) 随模组打包，供 Forge OBJ 加载器使用，尚未绑定游戏实体。模型仅包含飞船，以底部中心为原点，Y 轴向上，1 单位为 1 格。船体直径 5 格，高 30 格，含尾翼宽约 9.44 格。
+星舰飞船模型 [starship.obj](src/main/resources/assets/newearth/models/starship.obj) 与材质 [starship.mtl](src/main/resources/assets/newearth/models/starship.mtl) 随模组打包，供 Forge OBJ 加载器使用，尚未绑定游戏实体。模型仅包含飞船，以底部中心为原点，Y 轴向上，1 单位为 1 格。船体直径 5 格，高 30 格，含尾翼宽约 9.44 格。
+
+船身在距底部 21 格处分色，上段为陶瓷白，主体为银灰。底舱、发动机和边框用石墨黑，翼根框架用铜金。舷窗、底舱指示灯和喷口深处用冰蓝材质，无自发光效果。
 
 船尾发动机分为两组，外圈 3 台真空型为 `RaptorVacuum`，中心 3 台海平面型为 `RaptorSeaLevel`。
 
