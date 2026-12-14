@@ -17,6 +17,7 @@ import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.init.*;
 import net.minecraft.inventory.*;
 import net.minecraft.item.*;
+import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.math.BlockPos;
 import net.minecraftforge.items.*;
@@ -50,6 +51,7 @@ public final class DrawerTransferProbe {
         net.minecraft.launchwrapper.Launch.blackboard.put("fml.deobfuscatedEnvironment",true);Bootstrap.register();
         pipeAppearance();
         pipeOutput();
+        pipePorts();
         Bench bench=new Bench(2);ItemStack[] inventory=player();inventory[0]=stone(3);
         ItemStackHandler drawers=new ItemStackHandler(1);drawers.setStackInSlot(0,stone(10));
         check(run(bench,inventory,Arrays.asList(request(0,stone(4)),request(1,stone(2))),drawers)==null,"Backpack and drawers fill one batch");
@@ -143,7 +145,6 @@ public final class DrawerTransferProbe {
     }
     private static void pipeAppearance() throws Exception {
         StoragePipe pipe = new StoragePipe();
-        StoragePipe sealed = new StoragePipe.Sealed();
         BlockPos center = new BlockPos(0, 64, 0);
         Map<BlockPos, IBlockState> blocks = new HashMap<>();
         Map<BlockPos, TileEntity> tiles = new HashMap<>();
@@ -166,13 +167,10 @@ public final class DrawerTransferProbe {
             check(parts.size() == 2 && hasPart(parts, "import_bus", side), "The actual model shows a rotated import bus on " + side
                     + ": " + parts.stream().map(part -> part.getModelLocation() + "="
                     + part.getRotation().rotateFace(EnumFacing.NORTH)).collect(java.util.stream.Collectors.toList()));
-            blocks.put(neighbor, sealed.getDefaultState());
-            tiles.remove(neighbor);
-            parts = pipeParts(pipe, world, center, selectors);
-            check(parts.size() == 2 && hasPart(parts, "connection", side), "Sealed pipe connects as a cable without a bus on " + side);
             blocks.clear();
+            tiles.clear();
         }
-        blocks.put(center.east(), sealed.getDefaultState());
+        blocks.put(center.east(), pipe.getDefaultState());
         blocks.put(center.west(), pipe.getDefaultState());
         List<Variant> straight = pipeParts(pipe, world, center, selectors);
         check(straight.size() == 1 && hasPart(straight, "straight", EnumFacing.EAST), "Mixed pipes share a straight run model");
@@ -184,12 +182,8 @@ public final class DrawerTransferProbe {
         check(pipeParts(pipe, world, center, selectors).size() == 1, "An unsupported hopper gets no visual connection");
         check(pipe.getStateFromMeta(0) == pipe.getDefaultState() && pipe.getMetaFromState(pipe.getDefaultState()) == 0,
                 "Existing pipe metadata still loads");
-        check(!pipe.isFullCube(pipe.getDefaultState()) && !pipe.isSealed(null, center, EnumFacing.UP)
-                        && sealed.isFullCube(sealed.getDefaultState()) && sealed.isSealed(null, center, EnumFacing.UP),
-                "Only the full block is sealed for Galacticraft");
-        check(pipe.createTileEntity(null, pipe.getDefaultState()).getClass()
-                        == sealed.createTileEntity(null, sealed.getDefaultState()).getClass(),
-                "Both blocks use the existing transfer tile type");
+        check(!pipe.isFullCube(pipe.getDefaultState()) && !pipe.isOpaqueCube(pipe.getDefaultState()),
+                "The transfer pipe remains a non-solid cable");
     }
 
     private static List<Variant> pipeParts(StoragePipe pipe, IBlockAccess world, BlockPos pos, List<Selector> selectors) {
@@ -234,6 +228,27 @@ public final class DrawerTransferProbe {
         check(TransferProfiles.outputs(hopper) == null && hopper.getStackInSlot(0).getCount() == 1,
                 "A vanilla hopper is not a pipe source");
     }
+    private static void pipePorts() throws Exception {
+        StoragePipe.PipeTile tile = new StoragePipe.PipeTile();
+        for (EnumFacing face : EnumFacing.VALUES) {
+            boolean inlet = face.getIndex() % 2 == 0;
+            tile.installPart(face, inlet);
+            check(tile.part(face) == (inlet ? StoragePipe.PipeTile.INPUT : StoragePipe.PipeTile.OUTPUT),
+                    "Pipe stores one bus part on every face: " + face);
+        }
+        NBTTagCompound saved = new NBTTagCompound();
+        tile.writeParts(saved);
+        StoragePipe.PipeTile restored = new StoragePipe.PipeTile();
+        restored.readParts(saved);
+        for (EnumFacing face : EnumFacing.VALUES)
+            check(restored.part(face) == tile.part(face), "Pipe bus face survives NBT: " + face);
+        StoragePipe.Rotation rotation = new StoragePipe.Rotation(2);
+        check(!rotation.advance(false, 2) && rotation.target == 0 && rotation.sources[0] == 1,
+                "A failed source advances only the current outlet's source cursor");
+        check(rotation.advance(true, 2) && rotation.target == 1 && rotation.sources[1] == 0,
+                "Successful delivery advances to the next outlet with its own source cursor");
+    }
+
     private static void maximumTransfers() {
         Bench bench=new Bench(5);ItemStack[] inventory=player();
         inventory[0]=new ItemStack(Items.IRON_INGOT,20);inventory[1]=new ItemStack(Items.STICK,8);

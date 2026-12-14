@@ -21,6 +21,7 @@ import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 import net.minecraftforge.fml.common.registry.GameRegistry;
 import net.minecraftforge.registries.IForgeRegistryModifiable;
+import newearth.storage.PipePort;
 import newearth.storage.StoragePipe;
 
 /** Pack manufacturing data and the two reusable processing stations. */
@@ -53,19 +54,19 @@ public final class Manufacturing {
         BLOCKS.put("disassembly_station", disassembly);
         event.getRegistry().register(disassembly);
         GameRegistry.registerTileEntity(DisassemblyStationTile.class, new ResourceLocation(NewEarth.MOD_ID, "disassembly_station"));
-        for (String id : new String[] {StoragePipe.ID, StoragePipe.SEALED_ID}) {
-            Block pipe = (id.equals(StoragePipe.SEALED_ID) ? new StoragePipe.Sealed() : new StoragePipe())
-                    .setRegistryName(NewEarth.MOD_ID, id)
-                    .setTranslationKey("newearth." + id).setCreativeTab(ItemCatalogue.TAB);
-            BLOCKS.put(id, pipe);
-            event.getRegistry().register(pipe);
-        }
+        Block pipe = new StoragePipe()
+                .setRegistryName(NewEarth.MOD_ID, StoragePipe.ID)
+                .setTranslationKey("newearth." + StoragePipe.ID).setCreativeTab(ItemCatalogue.TAB);
+        BLOCKS.put(StoragePipe.ID, pipe);
+        event.getRegistry().register(pipe);
         GameRegistry.registerTileEntity(StoragePipe.PipeTile.class, new ResourceLocation(NewEarth.MOD_ID, StoragePipe.ID));
     }
 
     @SubscribeEvent public static void items(RegistryEvent.Register<Item> event) {
         for (String id : PARTS) register(event, id, id.equals("control_panel") ? new ControlPanelItem() : new Item());
         for (Map.Entry<String, Block> block : BLOCKS.entrySet()) register(event, block.getKey(), new ItemBlock(block.getValue()));
+        register(event, PipePort.IN, new PipePort.BusItem(true));
+        register(event, PipePort.OUT, new PipePort.BusItem(false));
         // GS's item hardcodes its tab. Override only that choice for NewEarth's own rocket.
         register(event, "tier7_rocket", new ItemTier6Rocket("newearth.tier7_rocket") {
             @Override public CreativeTabs getCreativeTab() { return ItemCatalogue.TAB; }
