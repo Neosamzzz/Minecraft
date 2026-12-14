@@ -1,10 +1,8 @@
-Applied Energistics 2 — dense covered cable, ME import/export buses and ME interface assets
+Applied Energistics 2 — covered cable, ME import bus and ME interface assets
 Copyright (c) 2013–2018 AlgorithmX2 et al.
 
 Source: Applied Energistics 2, rv6.stable.7
 https://github.com/AppliedEnergistics/Applied-Energistics-2/tree/rv6.stable.7/src/main/resources/assets/appliedenergistics2
-
-The dense cable and bus assets are sourced from AE2 Unofficial Extended Life v0.56.6.
 
 These textures and models, including NewEarth's adaptations of them, are
 licensed under Creative Commons Attribution-NonCommercial-ShareAlike 3.0 Unported.

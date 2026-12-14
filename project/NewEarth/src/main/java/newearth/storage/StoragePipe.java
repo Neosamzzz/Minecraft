@@ -1,9 +1,15 @@
 package newearth.storage;
 
-import java.util.*;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Queue;
+import java.util.Set;
+import java.util.WeakHashMap;
 import javax.annotation.Nullable;
-import newearth.NewEarth;
-import newearth.Manufacturing;
+import micdoodle8.mods.galacticraft.api.block.IPartialSealableBlock;
 import newearth.client.PipeParticles;
 import net.minecraft.block.Block;
 import net.minecraft.block.material.Material;
@@ -15,15 +21,11 @@ import net.minecraft.block.state.IBlockState;
 import net.minecraft.client.particle.ParticleManager;
 import net.minecraft.creativetab.CreativeTabs;
 import net.minecraft.entity.Entity;
-import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.init.Blocks;
 import net.minecraft.inventory.ISidedInventory;
 import net.minecraft.item.ItemStack;
-import net.minecraft.nbt.NBTTagCompound;
-import net.minecraft.nbt.NBTTagList;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.EnumFacing;
-import net.minecraft.util.EnumHand;
 import net.minecraft.util.IStringSerializable;
 import net.minecraft.util.ITickable;
 import net.minecraft.util.ResourceLocation;
@@ -33,9 +35,6 @@ import net.minecraft.util.math.RayTraceResult;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.IBlockAccess;
 import net.minecraft.world.World;
-import net.minecraftforge.event.world.ChunkEvent;
-import net.minecraftforge.fml.common.Mod;
-import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 import net.minecraftforge.items.CapabilityItemHandler;
 import net.minecraftforge.items.IItemHandler;
 import net.minecraftforge.items.ItemHandlerHelper;
@@ -43,9 +42,10 @@ import net.minecraftforge.fml.relauncher.Side;
 import net.minecraftforge.fml.relauncher.SideOnly;
 import org.apache.logging.log4j.LogManager;
 
-@Mod.EventBusSubscriber(modid = NewEarth.MOD_ID)
-public class StoragePipe extends Block {
+/** The pipe has no inventory. The drawer controller is the only automatic destination. */
+public class StoragePipe extends Block implements IPartialSealableBlock {
     public static final String ID = "storage_pipe";
+    public static final String SEALED_ID = "sealed_storage_pipe";
     private static final EnumFacing[] SIDES = EnumFacing.values();
     private static final PropertyEnum<Connection> DOWN = PropertyEnum.create("down", Connection.class);
     private static final PropertyEnum<Connection> UP = PropertyEnum.create("up", Connection.class);
@@ -54,51 +54,37 @@ public class StoragePipe extends Block {
     private static final PropertyEnum<Connection> WEST = PropertyEnum.create("west", Connection.class);
     private static final PropertyEnum<Connection> EAST = PropertyEnum.create("east", Connection.class);
     private static final PropertyBool STRAIGHT = PropertyBool.create("straight");
-    private static final AxisAlignedBB CENTER = box(3, 3, 3, 13, 13, 13);
-    private static final AxisAlignedBB ARM = box(4, 4, 0, 12, 12, 8);
-    private static final AxisAlignedBB SPAN = box(3, 3, 0, 13, 13, 16);
+    private static final AxisAlignedBB CENTER = box(5, 5, 5, 11, 11, 11);
+    private static final AxisAlignedBB ARM = box(6, 6, 0, 10, 10, 5);
+    private static final AxisAlignedBB SPAN = box(5, 5, 0, 11, 11, 16);
     private static final AxisAlignedBB[] DEVICE = {
             box(4, 4, 0, 12, 12, 2), box(5, 5, 2, 11, 11, 3), box(6, 6, 3, 10, 10, 5)
     };
-    private static final AxisAlignedBB[] PORT = {
-            box(4, 4, 0, 12, 12, 2), box(5, 5, 2, 11, 11, 3), box(6, 6, 3, 10, 10, 5),
-            box(5, 5, 5, 11, 11, 16)
-    };
     private static final WeakHashMap<World, Pass> PASSES = new WeakHashMap<>();
+    private final boolean sealed;
 
-    public StoragePipe() {
+    public StoragePipe() { this(false); }
+
+    private StoragePipe(boolean sealed) {
         super(Material.IRON);
+        this.sealed = sealed;
         setHardness(2F);
-        setLightOpacity(0);
+        setLightOpacity(sealed ? 255 : 0);
         setCreativeTab(CreativeTabs.MISC);
-        IBlockState idle = blockState.getBaseState().withProperty(STRAIGHT, false);
-        for (EnumFacing side : SIDES) idle = idle.withProperty(property(side), Connection.NONE);
-        setDefaultState(idle);
+        if (!sealed) {
+            IBlockState idle = blockState.getBaseState().withProperty(STRAIGHT, false);
+            for (EnumFacing side : SIDES) idle = idle.withProperty(property(side), Connection.NONE);
+            setDefaultState(idle);
+        }
     }
 
-    @Override public boolean onBlockActivated(World world, BlockPos pos, IBlockState state, EntityPlayer player,
-            EnumHand hand, EnumFacing hitSide, float hitX, float hitY, float hitZ) {
-        if (world.isRemote) return true;
-        TileEntity entity = world.getTileEntity(pos);
-        if (!(entity instanceof PipeTile)) return false;
-        PipeTile tile = (PipeTile) entity;
-        ItemStack held = player.getHeldItem(hand);
-        if (tile.part(hitSide) != PipeTile.NONE) {
-            ItemStack removed = tile.removePart(hitSide);
-            if (!player.capabilities.isCreativeMode && !player.addItemStackToInventory(removed))
-                spawnAsEntity(world, pos, removed);
-            world.notifyBlockUpdate(pos, state, state, 3);
-            return true;
-        }
-        if (!(held.getItem() instanceof PipePort.BusItem)) return false;
-        tile.installPart(hitSide, ((PipePort.BusItem) held.getItem()).inlet);
-        if (!player.capabilities.isCreativeMode) held.shrink(1);
-        world.notifyBlockUpdate(pos, state, state, 3);
-        return true;
+    public static final class Sealed extends StoragePipe {
+        public Sealed() { super(true); }
+        @Override protected BlockStateContainer createBlockState() { return new BlockStateContainer(this); }
     }
 
     enum Connection implements IStringSerializable {
-        NONE("none"), PIPE("pipe"), DEVICE("device"), INPUT("input"), OUTPUT("output");
+        NONE("none"), PIPE("pipe"), DEVICE("device");
         private final String name;
         Connection(String name) { this.name = name; }
         @Override public String getName() { return name; }
@@ -123,24 +109,20 @@ public class StoragePipe extends Block {
     // Connections are derived from neighbours, so the original block keeps metadata 0 in old saves.
     @Override public IBlockState getStateFromMeta(int meta) { return getDefaultState(); }
     @Override public int getMetaFromState(IBlockState state) { return 0; }
-    @Override public boolean isOpaqueCube(IBlockState state) { return false; }
-    @Override public boolean isFullCube(IBlockState state) { return false; }
+    @Override public boolean isOpaqueCube(IBlockState state) { return sealed; }
+    @Override public boolean isFullCube(IBlockState state) { return sealed; }
+    @Override public boolean isSealed(World world, BlockPos pos, EnumFacing side) { return sealed; }
     @Override public BlockFaceShape getBlockFaceShape(IBlockAccess world, IBlockState state, BlockPos pos, EnumFacing side) {
-        return BlockFaceShape.UNDEFINED;
+        return sealed ? BlockFaceShape.SOLID : BlockFaceShape.UNDEFINED;
     }
 
     @Override public IBlockState getActualState(IBlockState state, IBlockAccess world, BlockPos pos) {
+        if (sealed) return getDefaultState();
         for (EnumFacing side : SIDES) {
             BlockPos neighbor = pos.offset(side);
-            IBlockState adjacent = world.getBlockState(neighbor);
-            Block block = adjacent.getBlock();
+            Block block = world.getBlockState(neighbor).getBlock();
             Connection connection = block instanceof StoragePipe ? Connection.PIPE
                     : isDevice(block, world.getTileEntity(neighbor)) ? Connection.DEVICE : Connection.NONE;
-            if (world.getTileEntity(pos) instanceof PipeTile) {
-                byte part = ((PipeTile) world.getTileEntity(pos)).part(side);
-                if (part == PipeTile.INPUT) connection = Connection.INPUT;
-                if (part == PipeTile.OUTPUT) connection = Connection.OUTPUT;
-            }
             state = state.withProperty(property(side), connection);
         }
         return state.withProperty(STRAIGHT, straightSide(state) != null);
@@ -159,7 +141,7 @@ public class StoragePipe extends Block {
         int count = 0;
         for (EnumFacing side : SIDES) {
             Connection connection = state.getValue(property(side));
-            if (connection == Connection.INPUT || connection == Connection.OUTPUT) return null;
+            if (connection == Connection.DEVICE) return null;
             if (connection == Connection.PIPE) {
                 if (first == null) first = side;
                 else if (first.getOpposite() != side) return null;
@@ -171,6 +153,10 @@ public class StoragePipe extends Block {
 
     private List<AxisAlignedBB> shape(IBlockState state) {
         List<AxisAlignedBB> boxes = new ArrayList<>();
+        if (sealed) {
+            boxes.add(FULL_BLOCK_AABB);
+            return boxes;
+        }
         EnumFacing straight = straightSide(state);
         if (straight != null) {
             boxes.add(rotate(SPAN, straight));
@@ -182,8 +168,6 @@ public class StoragePipe extends Block {
             if (connection == Connection.PIPE) boxes.add(rotate(ARM, side));
             if (connection == Connection.DEVICE)
                 for (AxisAlignedBB box : DEVICE) boxes.add(rotate(box, side));
-            if (connection == Connection.INPUT || connection == Connection.OUTPUT)
-                for (AxisAlignedBB box : PORT) boxes.add(rotate(box, side));
         }
         return boxes;
     }
@@ -213,12 +197,12 @@ public class StoragePipe extends Block {
 
     @Override @SideOnly(Side.CLIENT)
     public boolean addHitEffects(IBlockState state, World world, RayTraceResult target, ParticleManager effects) {
-        return PipeParticles.hit(world, target, getDefaultState(), deviceConnections(world, target.getBlockPos()), effects);
+        return !sealed && PipeParticles.hit(world, target, getDefaultState(), deviceConnections(world, target.getBlockPos()), effects);
     }
 
     @Override @SideOnly(Side.CLIENT)
     public boolean addDestroyEffects(World world, BlockPos pos, ParticleManager effects) {
-        return PipeParticles.destroy(world, pos, getDefaultState(), deviceConnections(world, pos), effects);
+        return !sealed && PipeParticles.destroy(world, pos, getDefaultState(), deviceConnections(world, pos), effects);
     }
 
     private int deviceConnections(IBlockAccess world, BlockPos pos) {
@@ -248,112 +232,7 @@ public class StoragePipe extends Block {
 
     @Override public TileEntity createTileEntity(World world, IBlockState state) { return new PipeTile(); }
 
-    static void invalidateNear(World world, BlockPos pos) {
-        if (world == null) return;
-        Pass pass = world.isRemote ? null : PASSES.get(world);
-        if (pass == null) return;
-        pass.remove(pass.routes.get(pos));
-        for (EnumFacing side : SIDES) pass.remove(pass.routes.get(pos.offset(side)));
-    }
-
-    @Override public void onBlockAdded(World world, BlockPos pos, IBlockState state) { invalidateNear(world, pos); }
-
-    @Override public void breakBlock(World world, BlockPos pos, IBlockState state) {
-        invalidateNear(world, pos);
-        super.breakBlock(world, pos, state);
-    }
-
-    @Override public void neighborChanged(IBlockState state, World world, BlockPos pos, Block block, BlockPos from) {
-        Pass pass = world.isRemote ? null : PASSES.get(world);
-        Route route = pass == null ? null : pass.routes.get(pos);
-        if (route == null || !world.isBlockLoaded(from)) return;
-        IBlockState previous = route.boundary.get(from);
-        IBlockState current = world.getBlockState(from);
-        if (previous != null && previous.getBlock() != current.getBlock()) pass.remove(route);
-    }
-
-    @SubscribeEvent public static void chunkLoad(ChunkEvent.Load event) { chunkChanged(event); }
-    @SubscribeEvent public static void chunkUnload(ChunkEvent.Unload event) { chunkChanged(event); }
-
-    private static void chunkChanged(ChunkEvent event) {
-        Pass pass = PASSES.get(event.getWorld());
-        if (pass == null) return;
-        Set<Route> affected = pass.chunks.get(chunkKey(event.getChunk().x, event.getChunk().z));
-        if (affected != null) for (Route route : new ArrayList<>(affected)) pass.remove(route);
-    }
-
-    private static long chunkKey(int x, int z) { return ((long) x << 32) | (z & 0xffffffffL); }
-
     public static final class PipeTile extends TileEntity implements ITickable {
-        static final byte NONE = 0;
-        static final byte INPUT = 1;
-        static final byte OUTPUT = 2;
-        private final byte[] parts = new byte[6];
-        private final ItemStack[] pending = new ItemStack[6];
-
-        public PipeTile() { Arrays.fill(pending, ItemStack.EMPTY); }
-
-        byte part(EnumFacing face) { return parts[face.getIndex()]; }
-        ItemStack pending(EnumFacing face) { return pending[face.getIndex()]; }
-
-        void installPart(EnumFacing face, boolean inlet) {
-            parts[face.getIndex()] = inlet ? INPUT : OUTPUT;
-            markDirty();
-            invalidateNear(world, pos);
-        }
-
-        ItemStack removePart(EnumFacing face) {
-            byte part = parts[face.getIndex()];
-            parts[face.getIndex()] = NONE;
-            ItemStack leftover = pending[face.getIndex()].copy();
-            pending[face.getIndex()] = ItemStack.EMPTY;
-            if (!leftover.isEmpty() && world != null)
-                spawnAsEntity(world, pos, leftover);
-            markDirty();
-            invalidateNear(world, pos);
-            return part == INPUT ? new ItemStack(Manufacturing.ITEMS.get(PipePort.IN))
-                    : part == OUTPUT ? new ItemStack(Manufacturing.ITEMS.get(PipePort.OUT)) : ItemStack.EMPTY;
-        }
-
-        void setPending(EnumFacing face, ItemStack stack) {
-            pending[face.getIndex()] = stack;
-            markDirty();
-        }
-
-        @Override public NBTTagCompound writeToNBT(NBTTagCompound tag) {
-            super.writeToNBT(tag);
-            writeParts(tag);
-            return tag;
-        }
-
-        void writeParts(NBTTagCompound tag) {
-            tag.setByteArray("Parts", parts);
-            NBTTagList items = new NBTTagList();
-            for (EnumFacing face : EnumFacing.VALUES) if (!pending(face).isEmpty()) {
-                NBTTagCompound entry = new NBTTagCompound();
-                entry.setByte("Face", (byte) face.getIndex());
-                pending(face).writeToNBT(entry);
-                items.appendTag(entry);
-            }
-            tag.setTag("PendingItems", items);
-        }
-
-        @Override public void readFromNBT(NBTTagCompound tag) {
-            super.readFromNBT(tag);
-            readParts(tag);
-        }
-
-        void readParts(NBTTagCompound tag) {
-        byte[] saved = tag.getByteArray("Parts");
-            System.arraycopy(saved, 0, parts, 0, Math.min(saved.length, parts.length));
-            Arrays.fill(pending, ItemStack.EMPTY);
-            NBTTagList items = tag.getTagList("PendingItems", 10);
-            for (int i = 0; i < items.tagCount(); i++) {
-                NBTTagCompound entry = items.getCompoundTagAt(i);
-                pending[entry.getByte("Face")] = new ItemStack(entry);
-            }
-        }
-
         @Override public void update() {
             if (world.isRemote || world.getTotalWorldTime() % 8 != 0) return;
             Pass pass = PASSES.computeIfAbsent(world, unused -> new Pass());
@@ -362,35 +241,25 @@ public class StoragePipe extends Block {
                 pass.visited.clear();
                 pass.moved.clear();
             }
-            Route route = pass.routes.get(pos);
-            if (route != null && !pos.equals(route.leader)) return;
-            if (!pass.visited.add(pos)) return;
+            if (pass.visited.contains(pos)) return;
             try {
-                if (route == null) {
-                    route = topology(world, pos, true);
-                    pass.add(route);
-                    pass.visited.add(route.leader);
-                }
-                if (route.unloaded) return;
-                route.distribute(world);
-                route.resolveDrawers(world);
+                Route route = scan(world, pos, true);
+                pass.visited.addAll(route.pipes);
                 if (route.controller == null || route.multiple || route.incomplete) return;
                 IItemHandler target = route.endpoint.getCapability(CapabilityItemHandler.ITEM_HANDLER_CAPABILITY, route.inputFace);
                 if (target == null || target.getSlots() == 0) return;
                 for (BlockPos neighbor : route.machines) {
-                    if (route.invalid || !world.isBlockLoaded(neighbor)) break;
                     TileEntity tile = world.getTileEntity(neighbor);
                     if (tile instanceof ISidedInventory && !pass.moved.contains(neighbor)
                             && TransferProfiles.outputs(tile) != null && singleDestination(world, neighbor, route)
                             && moveOne((ISidedInventory) tile, target)) pass.moved.add(neighbor);
                 }
             } catch (RuntimeException error) {
+                pass.visited.add(pos);
                 if (!pass.loggedFailure) {
                     pass.loggedFailure = true;
                     LogManager.getLogger("NewEarth").warn("Storage pipe transfer stopped at {}", pos, error);
                 }
-            } finally {
-                if (route != null) { route.endpoint = null; route.controller = null; }
             }
         }
     }
@@ -400,158 +269,46 @@ public class StoragePipe extends Block {
         boolean loggedFailure;
         final Set<BlockPos> visited = new HashSet<>();
         final Set<BlockPos> moved = new HashSet<>();
-        final Map<BlockPos, Route> routes = new HashMap<>();
-        final Map<Long, Set<Route>> chunks = new HashMap<>();
-
-        void add(Route route) {
-            route.leader = Collections.min(route.pipes);
-            for (BlockPos pos : route.pipes) routes.put(pos, route);
-            for (long key : route.chunks) chunks.computeIfAbsent(key, unused -> new HashSet<>()).add(route);
-        }
-
-        void remove(Route route) {
-            if (route == null) return;
-            route.invalid = true;
-            for (BlockPos pos : route.pipes) routes.remove(pos, route);
-            for (long key : route.chunks) {
-                Set<Route> set = chunks.get(key);
-                if (set != null && set.remove(route) && set.isEmpty()) chunks.remove(key);
-            }
-        }
-    }
-
-    private static final class Port {
-        final BlockPos pos;
-        final EnumFacing face;
-        Port(BlockPos pos, EnumFacing face) { this.pos = pos; this.face = face; }
-        BlockPos inventory() { return pos.offset(face); }
-        boolean present(World world, byte type) {
-            if (!world.isBlockLoaded(pos)) return false;
-            TileEntity tile = world.getTileEntity(pos);
-            return tile instanceof PipeTile && ((PipeTile) tile).part(face) == type;
-        }
-    }
-
-    static final class Rotation {
-        int target;
-        final int[] sources;
-        private int tried;
-
-        Rotation(int targets) { sources = new int[targets]; }
-
-        boolean advance(boolean moved, int sourceCount) {
-            sources[target] = (sources[target] + 1) % sourceCount;
-            if (++tried < sourceCount && !moved) return false;
-            tried = 0;
-            target = (target + 1) % sources.length;
-            return true;
-        }
     }
 
     static final class Route {
         final Set<BlockPos> pipes = new HashSet<>();
         final Set<BlockPos> machines = new LinkedHashSet<>();
-        final Map<BlockPos, IBlockState> boundary = new HashMap<>();
-        final Set<Long> chunks = new HashSet<>();
-        final List<Port> inputs = new ArrayList<>();
-        final List<Port> outputs = new ArrayList<>();
-        final List<Port> drawers = new ArrayList<>();
-        Rotation rotation;
-        BlockPos leader;
         TileEntity controller;
         TileEntity endpoint;
         EnumFacing inputFace;
         boolean multiple;
         boolean incomplete;
-        boolean unloaded;
-        boolean invalid;
-
-        void resolveDrawers(World world) {
-            incomplete = unloaded;
-            multiple = false;
-            for (Port port : drawers) {
-                TileEntity tile = world.isBlockLoaded(port.pos) ? world.getTileEntity(port.pos) : null;
-                if (!DrawerNetwork.isEndpoint(tile)) continue;
-                TileEntity root = DrawerNetwork.resolveEndpoint(world, tile);
-                if (root == null) incomplete = true;
-                else if (controller == null) {
-                    controller = root;
-                    endpoint = tile;
-                    inputFace = port.face;
-                } else if (root != controller) multiple = true;
-            }
-        }
-
-        void distribute(World world) {
-            if (inputs.isEmpty() || outputs.isEmpty()) return;
-            if (rotation == null) rotation = new Rotation(outputs.size());
-            int finished = 0;
-            for (int budget = 32; budget > 0 && finished < outputs.size() && !invalid; budget--) {
-                int target = rotation.target;
-                boolean moved = transfer(world, inputs.get(rotation.sources[target]), outputs.get(target));
-                if (rotation.advance(moved, inputs.size())) finished++;
-            }
-        }
-
-        private static boolean transfer(World world, Port input, Port output) {
-            if (!input.present(world, PipeTile.INPUT) || !output.present(world, PipeTile.OUTPUT)) return false;
-            BlockPos from = input.inventory(), to = output.inventory();
-            if (from.equals(to) || !world.isBlockLoaded(from) || !world.isBlockLoaded(to)) return false;
-            TileEntity sourceTile = world.getTileEntity(from), targetTile = world.getTileEntity(to);
-            if (DrawerNetwork.isEndpoint(sourceTile) && DrawerNetwork.isEndpoint(targetTile)
-                    && DrawerNetwork.resolveEndpoint(world, sourceTile) == DrawerNetwork.resolveEndpoint(world, targetTile)) return false;
-            TileEntity sourcePipe = world.getTileEntity(input.pos);
-            TileEntity targetPipe = world.getTileEntity(output.pos);
-            if (!(sourcePipe instanceof PipeTile) || !(targetPipe instanceof PipeTile)) return false;
-            return PipePort.transfer((PipeTile) sourcePipe, input.face, (PipeTile) targetPipe, output.face);
-        }
     }
 
     static Route scan(World world, BlockPos origin, boolean fromPipe) {
-        Route route = topology(world, origin, fromPipe);
-        route.resolveDrawers(world);
-        return route;
-    }
-
-    private static Route topology(World world, BlockPos origin, boolean fromPipe) {
         Route route = new Route();
         Queue<BlockPos> pending = new ArrayDeque<>();
         pending.add(origin);
         if (fromPipe) route.pipes.add(origin);
         while (!pending.isEmpty()) {
             BlockPos current = pending.remove();
-            TileEntity currentTile = world.getTileEntity(current);
-            if (currentTile instanceof PipeTile) {
-                PipeTile pipe = (PipeTile) currentTile;
-                for (EnumFacing face : SIDES) {
-                    if (pipe.part(face) == PipeTile.INPUT) route.inputs.add(new Port(current.toImmutable(), face));
-                    else if (pipe.part(face) == PipeTile.OUTPUT) route.outputs.add(new Port(current.toImmutable(), face));
-                }
-            }
+            boolean pipe = fromPipe || !current.equals(origin);
             for (EnumFacing side : SIDES) {
                 BlockPos next = current.offset(side);
                 if (next.getY() < 0 || next.getY() >= world.getHeight()) continue;
-                route.chunks.add(chunkKey(next.getX() >> 4, next.getZ() >> 4));
                 if (!world.isBlockLoaded(next)) {
-                    route.unloaded |= fromPipe || !current.equals(origin);
+                    route.incomplete |= pipe;
                     continue;
                 }
-                IBlockState state = world.getBlockState(next);
-                Block block = state.getBlock();
-                if (block instanceof StoragePipe) {
-                    if (route.pipes.add(next)) pending.add(next);
-                    continue;
-                }
-                route.boundary.put(next, state);
                 TileEntity tile = world.getTileEntity(next);
-                if (DrawerNetwork.isEndpoint(tile)) route.drawers.add(new Port(next, side.getOpposite()));
-                else if (fromPipe && tile instanceof ISidedInventory) route.machines.add(next);
+                if (tile instanceof PipeTile && route.pipes.add(next)) pending.add(next);
+                else if (DrawerNetwork.isEndpoint(tile)) {
+                    TileEntity controller = DrawerNetwork.resolveEndpoint(world, tile);
+                    if (controller == null) route.incomplete |= pipe;
+                    else if (route.controller == null) {
+                        route.controller = controller;
+                        route.endpoint = tile;
+                        route.inputFace = side.getOpposite();
+                    } else if (route.controller != controller) route.multiple = true;
+                } else if (fromPipe && tile instanceof ISidedInventory) route.machines.add(next);
             }
         }
-        Comparator<Port> order = Comparator.comparing((Port port) -> port.pos)
-                .thenComparingInt(port -> port.face.getIndex());
-        route.inputs.sort(order);
-        route.outputs.sort(order);
         return route;
     }
 
