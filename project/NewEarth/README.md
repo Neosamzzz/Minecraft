@@ -16,6 +16,8 @@ python3 tools/build.py --target newearth
 
 星舰飞船白模 [starship.obj](src/main/resources/assets/newearth/models/starship.obj) 与 [starship.mtl](src/main/resources/assets/newearth/models/starship.mtl) 随模组打包，供 Forge OBJ 加载器使用，尚未绑定游戏实体。模型仅包含飞船，以底部中心为原点，Y 轴向上，1 单位为 1 格。船体直径 5 格，高 30 格，含尾翼宽约 9.44 格。
 
+船尾发动机分为两组，外圈 3 台真空型为 `RaptorVacuum`，中心 3 台海平面型为 `RaptorSeaLevel`。
+
 配置属于整合包固定玩法，逐项维护；禁止用原版默认、旧备份或测试实例配置整份覆盖。实例调整需比较差异后合入正式配置。
 
 抽屉取料、Inventory Tweaks、Disenchanter 和 AE2 专项检查不修改实例或存档。`NEWEARTH_RUNTIME_MODS` 指向实际模组目录；AE2 未装入实例时，可另设 `NEWEARTH_AE2_JAR` 指向官方 UEL v0.56.6 JAR。
