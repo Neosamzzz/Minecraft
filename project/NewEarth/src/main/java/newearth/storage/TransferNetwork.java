@@ -179,9 +179,8 @@ public final class TransferNetwork {
         try {
             net.minecraft.util.math.BlockPos anchor=TransferProfiles.anchor(container);
             if (anchor==null || player.getDistanceSq(anchor)>64 || !player.world.isBlockLoaded(anchor)) return;
-            net.minecraft.tileentity.TileEntity controller=DrawerNetwork.controller(player.world,anchor);
-            if(controller==null&&DrawerNetwork.hasEndpoint(player.world,anchor))
-                throw new IllegalArgumentException("尚未连接有效的抽屉控制器");
+            PipeNetwork.Drawers connection = PipeNetwork.drawers(player.world, anchor);
+            net.minecraft.tileentity.TileEntity controller = connection.controller;
             List<DrawerTransfer.Source> sources=DrawerNetwork.sources(player,controller);
             ItemStack[] inventory=new ItemStack[36];
             for (int i=0;i<36;i++) inventory[i]=player.inventory.getStackInSlot(i).copy();
@@ -197,7 +196,10 @@ public final class TransferNetwork {
             String error=message.maximum?DrawerTransfer.transferMaximum(container,message.requests,inventory,sources,recovery)
                     :DrawerTransfer.transfer(container,message.requests,inventory,sources,recovery);
             if (error!=null) player.sendStatusMessage(new TextComponentString(error),true);
-            else for (int i=0;i<36;i++) player.inventory.setInventorySlotContents(i,inventory[i]);
+            else {
+                for (int i=0;i<36;i++) player.inventory.setInventorySlotContents(i,inventory[i]);
+                if (sources.stream().anyMatch(source -> source.used)) connection.pulse(player.world.getTotalWorldTime());
+            }
             player.inventory.markDirty();container.detectAndSendChanges();player.updateHeldItem();
         } catch (IllegalArgumentException error) {
             failure(player,message,error.getMessage());

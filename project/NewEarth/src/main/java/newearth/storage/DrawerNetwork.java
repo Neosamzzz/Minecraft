@@ -14,21 +14,13 @@ import net.minecraftforge.items.IItemHandler;
 /** Optional Storage Drawers bridge. Traversal follows its six-neighbour network and controller bounds. */
 public final class DrawerNetwork {
     private static final String PREFIX = "com.jaquadro.minecraft.storagedrawers.";
-    public static boolean hasEndpoint(World world,BlockPos anchor) {
-        if(anchor==null)return false;
-        for(EnumFacing side:EnumFacing.VALUES) {
-            BlockPos pos=anchor.offset(side);if(!world.isBlockLoaded(pos))continue;
-            TileEntity tile=world.getTileEntity(pos);
-            if (isEndpoint(tile) || tile instanceof StoragePipe.PipeTile) return true;
+    public static boolean hasEndpoint(World world, BlockPos anchor) {
+        try {
+            return PipeNetwork.drawers(world, anchor).controller != null;
+        } catch (IllegalArgumentException invalidRoute) {
+            // Let the server preview report incomplete or ambiguous drawer routes to JEI.
+            return true;
         }
-        return false;
-    }
-    public static TileEntity controller(World world, BlockPos anchor) {
-        if (anchor == null) return null;
-        StoragePipe.Route route = StoragePipe.scan(world, anchor, false);
-        if (route.multiple) throw new IllegalArgumentException("连接了多个抽屉网络，请只保留一个网络");
-        if (route.incomplete) throw new IllegalArgumentException("管道线路未完整加载或传动方块未连接");
-        return route.controller;
     }
 
     static boolean isEndpoint(TileEntity tile) {

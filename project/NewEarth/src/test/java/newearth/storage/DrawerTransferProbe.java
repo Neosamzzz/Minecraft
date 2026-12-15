@@ -3,22 +3,11 @@ package newearth.storage;
 import java.util.*;
 import java.util.zip.ZipFile;
 import java.nio.file.*;
-import java.io.InputStreamReader;
-import java.lang.reflect.Proxy;
-import java.nio.charset.StandardCharsets;
-import net.minecraft.block.state.IBlockState;
-import net.minecraft.client.renderer.block.model.ModelBlockDefinition;
-import net.minecraft.client.renderer.block.model.Variant;
-import net.minecraft.client.renderer.block.model.multipart.Selector;
-import net.minecraft.util.EnumFacing;
-import net.minecraft.world.IBlockAccess;
 import io.netty.buffer.Unpooled;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.init.*;
 import net.minecraft.inventory.*;
 import net.minecraft.item.*;
-import net.minecraft.tileentity.TileEntity;
-import net.minecraft.util.math.BlockPos;
 import net.minecraftforge.items.*;
 import newearth.DrawerJeiTransformer;
 import org.objectweb.asm.*;
@@ -48,8 +37,7 @@ public final class DrawerTransferProbe {
     public static void main(String[] args)throws Exception {
         net.minecraft.launchwrapper.Launch.blackboard=new HashMap<>();
         net.minecraft.launchwrapper.Launch.blackboard.put("fml.deobfuscatedEnvironment",true);Bootstrap.register();
-        pipeAppearance();
-        pipeOutput();
+        checks += PipeProbe.run();
         Bench bench=new Bench(2);ItemStack[] inventory=player();inventory[0]=stone(3);
         ItemStackHandler drawers=new ItemStackHandler(1);drawers.setStackInSlot(0,stone(10));
         check(run(bench,inventory,Arrays.asList(request(0,stone(4)),request(1,stone(2))),drawers)==null,"Backpack and drawers fill one batch");
@@ -133,106 +121,15 @@ public final class DrawerTransferProbe {
             if(profile.container.endsWith("ContainerRocketAssembler"))check(!unique.contains(0)&&!unique.contains(1)&&!unique.contains(5)&&!unique.contains(10),"GS power, output, engine and blueprint excluded");
             if(profile.container.equals("newearth.AssemblyStationContainer"))check(!unique.contains(7)&&!unique.contains(8)&&!unique.contains(9)&&!unique.contains(10),"NewEarth engines, panel and output excluded");
         }
-        nasaContainers();
+        java.lang.reflect.Field unsafeField=sun.misc.Unsafe.class.getDeclaredField("theUnsafe");unsafeField.setAccessible(true);
+        sun.misc.Unsafe unsafe=(sun.misc.Unsafe)unsafeField.get(null);
+        nasaContainers(unsafe);
         check(Class.forName("newearth.client.DrawerTransferJei$Bridge").newInstance() instanceof TransferNetwork.ClientBridge,
                 "Client network proxy loads without optional JEI classes on the test runtime");
         installedJei();
         manualStackTake();
-        automationReserve();
+        automationReserve(unsafe);
         System.out.println("Drawer recipe transfer: "+checks+" checks passed (isolated; no game or save modified)");
-    }
-    private static void pipeAppearance() throws Exception {
-        StoragePipe pipe = new StoragePipe();
-        StoragePipe sealed = new StoragePipe.Sealed();
-        BlockPos center = new BlockPos(0, 64, 0);
-        Map<BlockPos, IBlockState> blocks = new HashMap<>();
-        Map<BlockPos, TileEntity> tiles = new HashMap<>();
-        IBlockAccess world = (IBlockAccess) Proxy.newProxyInstance(IBlockAccess.class.getClassLoader(),
-                new Class<?>[] {IBlockAccess.class}, (proxy, method, args) -> {
-                    if (method.getName().equals("getBlockState")) return blocks.getOrDefault(args[0], Blocks.AIR.getDefaultState());
-                    if (method.getName().equals("getTileEntity")) return tiles.get(args[0]);
-                    throw new UnsupportedOperationException(method.getName());
-                });
-        List<Selector> selectors;
-        try (InputStreamReader resource = new InputStreamReader(DrawerTransferProbe.class.getResourceAsStream(
-                "/assets/newearth/blockstates/storage_pipe.json"), StandardCharsets.UTF_8)) {
-            selectors = ModelBlockDefinition.parseFromReader(resource).getMultipartData().getSelectors();
-        }
-        for (EnumFacing side : EnumFacing.values()) {
-            BlockPos neighbor = center.offset(side);
-            blocks.put(neighbor, Blocks.FURNACE.getDefaultState());
-            tiles.put(neighbor, new net.minecraft.tileentity.TileEntityFurnace());
-            List<Variant> parts = pipeParts(pipe, world, center, selectors);
-            check(parts.size() == 2 && hasPart(parts, "import_bus", side), "The actual model shows a rotated import bus on " + side
-                    + ": " + parts.stream().map(part -> part.getModelLocation() + "="
-                    + part.getRotation().rotateFace(EnumFacing.NORTH)).collect(java.util.stream.Collectors.toList()));
-            blocks.put(neighbor, sealed.getDefaultState());
-            tiles.remove(neighbor);
-            parts = pipeParts(pipe, world, center, selectors);
-            check(parts.size() == 2 && hasPart(parts, "connection", side), "Sealed pipe connects as a cable without a bus on " + side);
-            blocks.clear();
-        }
-        blocks.put(center.east(), sealed.getDefaultState());
-        blocks.put(center.west(), pipe.getDefaultState());
-        List<Variant> straight = pipeParts(pipe, world, center, selectors);
-        check(straight.size() == 1 && hasPart(straight, "straight", EnumFacing.EAST), "Mixed pipes share a straight run model");
-        blocks.put(center.up(), pipe.getDefaultState());
-        check(pipeParts(pipe, world, center, selectors).size() == 4, "A branch switches back to the core and three arms");
-        blocks.clear();
-        blocks.put(center.north(), Blocks.HOPPER.getDefaultState());
-        tiles.put(center.north(), new net.minecraft.tileentity.TileEntityHopper());
-        check(pipeParts(pipe, world, center, selectors).size() == 1, "An unsupported hopper gets no visual connection");
-        check(pipe.getStateFromMeta(0) == pipe.getDefaultState() && pipe.getMetaFromState(pipe.getDefaultState()) == 0,
-                "Existing pipe metadata still loads");
-        check(!pipe.isFullCube(pipe.getDefaultState()) && !pipe.isSealed(null, center, EnumFacing.UP)
-                        && sealed.isFullCube(sealed.getDefaultState()) && sealed.isSealed(null, center, EnumFacing.UP),
-                "Only the full block is sealed for Galacticraft");
-        check(pipe.createTileEntity(null, pipe.getDefaultState()).getClass()
-                        == sealed.createTileEntity(null, sealed.getDefaultState()).getClass(),
-                "Both blocks use the existing transfer tile type");
-    }
-
-    private static List<Variant> pipeParts(StoragePipe pipe, IBlockAccess world, BlockPos pos, List<Selector> selectors) {
-        IBlockState state = pipe.getActualState(pipe.getDefaultState(), world, pos);
-        List<Variant> parts = new ArrayList<>();
-        for (Selector selector : selectors)
-            if (selector.getPredicate(pipe.getBlockState()).apply(state)) parts.addAll(selector.getVariantList().getVariantList());
-        return parts;
-    }
-
-    private static boolean hasPart(List<Variant> parts, String model, EnumFacing face) {
-        return parts.stream().anyMatch(part -> part.getModelLocation().getPath().equals("block/transfer_pipe/" + model)
-                && part.getRotation().rotateFace(EnumFacing.NORTH) == face);
-    }
-
-    private static void pipeOutput() {
-        ISidedInventory circuit = new micdoodle8.mods.galacticraft.core.tile.TileEntityCircuitFabricator();
-        ItemStack product = new ItemStack(Items.IRON_INGOT, 3);
-        product.setStackDisplayName("Tagged output");
-        circuit.setInventorySlotContents(1, new ItemStack(Items.DIAMOND, 2));
-        circuit.setInventorySlotContents(6, product);
-        ItemStackHandler drawer = new ItemStackHandler(1);
-        check(Arrays.stream(circuit.getSlotsForFace(net.minecraft.util.EnumFacing.NORTH)).noneMatch(slot -> slot == 6),
-                "Circuit fabricator does not expose its product slot from the side");
-        check(StoragePipe.moveOne(circuit, drawer) && drawer.getStackInSlot(0).getCount() == 1
-                        && ItemStack.areItemStackTagsEqual(product, drawer.getStackInSlot(0)),
-                "Pipe can use the machine's output port from any touching side and keeps item tags");
-        check(circuit.getStackInSlot(1).getCount() == 2 && circuit.getStackInSlot(6).getCount() == 2,
-                "Pipe extracts exactly one product and leaves ingredients in place");
-        drawer.setStackInSlot(0, new ItemStack(Items.GOLD_INGOT, 64));
-        check(!StoragePipe.moveOne(circuit, drawer) && circuit.getStackInSlot(6).getCount() == 2,
-                "A drawer with no room leaves the product in the machine");
-        ItemStackHandler rejectingDrawer = new ItemStackHandler(1) {
-            @Override public ItemStack insertItem(int slot, ItemStack stack, boolean simulate) {
-                return simulate ? ItemStack.EMPTY : stack;
-            }
-        };
-        check(!StoragePipe.moveOne(circuit, rejectingDrawer) && circuit.getStackInSlot(6).getCount() == 2,
-                "Unexpected insertion refusal restores the source slot");
-        net.minecraft.tileentity.TileEntityHopper hopper = new net.minecraft.tileentity.TileEntityHopper();
-        hopper.setInventorySlotContents(0, new ItemStack(Items.DIAMOND));
-        check(TransferProfiles.outputs(hopper) == null && hopper.getStackInSlot(0).getCount() == 1,
-                "A vanilla hopper is not a pipe source");
     }
     private static void maximumTransfers() {
         Bench bench=new Bench(5);ItemStack[] inventory=player();
@@ -254,6 +151,7 @@ public final class DrawerTransferProbe {
         check(DrawerTransfer.transferMaximum(bench,pickaxe,inventory,sources,s->{throw new AssertionError();})==null
                 &&drawers.getStackInSlot(0).getCount()==8&&drawers.getStackInSlot(1).getCount()==1,
                 "Shift combines repeated drawer ingredients while keeping each cell's final item");
+        check(sources.stream().allMatch(source -> source.used), "Only committed withdrawals mark the pipe route active");
 
         bench=new Bench(1);inventory=player();inventory[0]=stone(64);inventory[1]=stone(64);
         check(DrawerTransfer.transferMaximum(bench,Arrays.asList(request(0,stone(1))),inventory,Collections.emptyList(),s->{throw new AssertionError();})==null
@@ -302,10 +200,13 @@ public final class DrawerTransferProbe {
         List<DrawerTransfer.Source> sources=Arrays.asList(new DrawerTransfer.Source(readOnly,0));
         check(DrawerTransfer.preview(bench,Arrays.asList(request(0,stone(63))),inventory,sources)==null,"Preview enables plus for available surplus");
         check(DrawerTransfer.preview(bench,Arrays.asList(request(0,stone(64))),inventory,sources)!=null,"Preview disables plus when the final item is needed");
-        check(bench.input.isEmpty()&&readOnly.getStackInSlot(0).getCount()==64,"Preview leaves real drawer and crafting inputs untouched");
+        check(bench.input.isEmpty()&&readOnly.getStackInSlot(0).getCount()==64&&!sources.get(0).used,
+                "Preview leaves real drawer and crafting inputs untouched, without a pulse");
         inventory[0]=stone(1);
         check(DrawerTransfer.preview(bench,Arrays.asList(request(0,stone(64))),inventory,sources)==null&&inventory[0].getCount()==1,
                 "Preview combines backpack and surplus without consuming the backpack");
+        check(DrawerTransfer.transfer(bench,Arrays.asList(request(0,stone(1))),inventory,sources,s->{throw new AssertionError();})==null
+                &&!sources.get(0).used, "Backpack-only crafting does not light the drawer route");
         AliasDrawer compact=new AliasDrawer(19);bench=new Bench(2);
         sources=DrawerTransfer.automationSources(compact,0,new int[]{1,9});
         check(DrawerTransfer.preview(bench,Arrays.asList(request(0,new ItemStack(Blocks.IRON_BLOCK)),request(1,new ItemStack(Items.IRON_INGOT,2))),player(),sources)!=null,
@@ -335,9 +236,7 @@ public final class DrawerTransferProbe {
         check(state.accept(new TransferNetwork.PreviewResult(2,30,null))&&state.ready&&state.error==null&&state.missingSlots.isEmpty(),
                 "A successful preview enables plus and clears all highlights");
     }
-    private static void nasaContainers()throws Exception {
-        java.lang.reflect.Field unsafeField=sun.misc.Unsafe.class.getDeclaredField("theUnsafe");unsafeField.setAccessible(true);
-        sun.misc.Unsafe unsafe=(sun.misc.Unsafe)unsafeField.get(null);
+    private static void nasaContainers(sun.misc.Unsafe unsafe)throws Exception {
         net.minecraft.world.World world=(net.minecraft.world.World)unsafe.allocateInstance(net.minecraft.world.WorldServer.class);
         java.lang.reflect.Field remote=net.minecraft.world.World.class.getDeclaredField("isRemote");remote.setAccessible(true);remote.setBoolean(world,true);
         EntityPlayer player=(EntityPlayer)unsafe.allocateInstance(net.minecraft.entity.player.EntityPlayerMP.class);
@@ -448,7 +347,7 @@ public final class DrawerTransferProbe {
         }
         check(closeHooks==1&&observeHooks>=3,"Close hook runs once and interactions observe before and after changes");
     }
-    private static final class AliasDrawer implements IItemHandler {
+    static final class AliasDrawer implements IItemHandler {
         int units;AliasDrawer(int units){this.units=units;}
         public int getSlots(){return 2;}
         public ItemStack getStackInSlot(int slot){int count=DrawerAutomation.fractionalAvailable(units,new int[]{9,1},slot);return count==0?ItemStack.EMPTY:slot==0?new ItemStack(Blocks.IRON_BLOCK,count):new ItemStack(Items.IRON_INGOT,count);}
@@ -503,7 +402,7 @@ public final class DrawerTransferProbe {
         check(bulk == 1 && single == 1, "Only bulk extraction is adjusted, and single-item extraction remains native");
     }
 
-    private static void automationReserve() throws Exception {
+    private static void automationReserve(sun.misc.Unsafe unsafe) throws Exception {
         int[] rates = {81, 9, 1};
         check(DrawerAutomation.fractionalAvailable(100, rates, 2) == 19, "Smaller forms preserve a stocked block");
         check(DrawerAutomation.fractionalAvailable(100, rates, 1) == 2, "Intermediate form shares the same stock");
@@ -521,6 +420,7 @@ public final class DrawerTransferProbe {
             storageDrawers = files.filter(path -> path.getFileName().toString().contains("StorageDrawers-"))
                     .findFirst().orElseThrow(() -> new AssertionError("Missing Storage Drawers for reserve validation"));
         }
+        byte[] patchedHandler = null;
         try (ZipFile jar = new ZipFile(storageDrawers.toFile())) {
             newearth.DrawerTakeTransformer transformer = new newearth.DrawerTakeTransformer();
             for (int i = 0; i < targets.length; i++) {
@@ -545,13 +445,21 @@ public final class DrawerTransferProbe {
                     if (modified) new Analyzer<BasicValue>(new BasicVerifier()).analyze(node.name, method);
                 }
                 check(hooks == expected[i], "Automation read and extraction paths covered: " + target);
+                if (i == 0) patchedHandler = patched;
             }
         }
         try (java.net.URLClassLoader upstream = new java.net.URLClassLoader(
                 new java.net.URL[]{storageDrawers.toUri().toURL()}, DrawerTransferProbe.class.getClassLoader())) {
+            // Use the actual controller type without loading its game config or opening a world.
+            Class<?> controller = Class.forName(prefix + "block.tile.TileEntityController", false, upstream);
+            checks += PipeProbe.drawerRoutes((net.minecraft.tileentity.TileEntity) unsafe.allocateInstance(controller),
+                    (net.minecraft.tileentity.TileEntity) unsafe.allocateInstance(controller));
             Class<?> type = Class.forName(prefix + "api.storage.IDrawer", false, upstream);
             int[] stock = {64};
             Object drawer = java.lang.reflect.Proxy.newProxyInstance(upstream, new Class<?>[]{type}, (object, method, arguments) -> {
+                if (method.getName().equals("isEnabled")) return true;
+                if (method.getName().equals("isEmpty")) return stock[0] == 0;
+                if (method.getName().equals("getStoredItemPrototype")) return stone(1);
                 if (method.getName().equals("getStoredItemCount")) return stock[0];
                 if (method.getName().equals("adjustStoredItemCount")) {
                     stock[0] += (Integer) arguments[0];
@@ -564,7 +472,36 @@ public final class DrawerTransferProbe {
                     "Real extraction reports the shortfall and preserves the final item");
             check(DrawerAutomation.extract(drawer, -1) == 1 && stock[0] == 1,
                     "Repeated extraction cannot consume the reserve");
+            Class<?> groupType = Class.forName(prefix + "api.storage.IDrawerGroup", false, upstream);
+            Object group = java.lang.reflect.Proxy.newProxyInstance(upstream, new Class<?>[]{groupType}, (object, method, arguments) -> {
+                switch (method.getName()) {
+                    case "getDrawerCount": return 1;
+                    case "getAccessibleDrawerSlots": return new int[]{0};
+                    case "getDrawer": return drawer;
+                    default: throw new AssertionError(method);
+                }
+            });
+            Class<?> handler = installedHandler(upstream, patchedHandler);
+            checks += PipeProbe.installedDrawer((IItemHandler)handler.getConstructor(groupType).newInstance(group), stock);
         }
+    }
+
+    // Run the installed handler (including its virtual insertion slot) against the mapped test runtime.
+    private static Class<?> installedHandler(ClassLoader loader, byte[] patched) {
+        Map<String,String> names = new HashMap<>();
+        String stack = "net/minecraft/item/ItemStack.";
+        names.put(stack + "field_190927_a","EMPTY");
+        names.put(stack + "func_190916_E()I","getCount");
+        names.put(stack + "func_190920_e(I)V","setCount");
+        names.put(stack + "func_190926_b()Z","isEmpty");
+        names.put(stack + "func_77946_l()Lnet/minecraft/item/ItemStack;","copy");
+        ClassWriter writer = new ClassWriter(0);
+        new ClassReader(patched).accept(new org.objectweb.asm.commons.ClassRemapper(writer,
+                new org.objectweb.asm.commons.SimpleRemapper(names)), 0);
+        byte[] mapped = writer.toByteArray();
+        return new ClassLoader(loader) {
+            Class<?> load() { return defineClass(null, mapped, 0, mapped.length); }
+        }.load();
     }
 
     private static void installedJei()throws Exception {

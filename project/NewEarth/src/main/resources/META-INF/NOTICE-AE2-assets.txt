@@ -1,4 +1,4 @@
-Applied Energistics 2 — covered cable, ME import bus and ME interface assets
+Applied Energistics 2 — dense covered cable, ME import/export bus and ME interface assets
 Copyright (c) 2013–2018 AlgorithmX2 et al.
 
 Source: Applied Energistics 2, rv6.stable.7
@@ -8,7 +8,7 @@ These textures and models, including NewEarth's adaptations of them, are
 licensed under Creative Commons Attribution-NonCommercial-ShareAlike 3.0 Unported.
 https://creativecommons.org/licenses/by-nc-sa/3.0/
 
-Textures are unchanged. The models use NewEarth resource paths and the default
-Fluix cable color. The cable core is also used for breaking particles. The import
-bus uses the unpowered status texture. NewEarth
-combines the models based on neighboring blocks and uses its own transfer logic.
+NewEarth adapts the dense cable geometry and textures, compresses the import
+and export bus shapes to fit the pipe, and uses a copper tint for the two
+pipe ports. The storage plate and anchor use the same texture set. Connection
+rules, routing, and the transport indicators are implemented by NewEarth.

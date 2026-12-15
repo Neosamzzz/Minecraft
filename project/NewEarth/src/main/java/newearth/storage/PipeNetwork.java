@@ -1,0 +1,273 @@
+package newearth.storage;
+
+import java.util.*;
+import newearth.storage.StoragePipe.PipeTile;
+import net.minecraft.inventory.ISidedInventory;
+import net.minecraft.item.ItemStack;
+import net.minecraft.tileentity.TileEntity;
+import net.minecraft.util.EnumFacing;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.world.World;
+import net.minecraftforge.items.CapabilityItemHandler;
+import net.minecraftforge.items.IItemHandler;
+import net.minecraftforge.items.ItemHandlerHelper;
+import net.minecraftforge.items.wrapper.SidedInvWrapper;
+
+/** A snapshot for a single transfer pass or JEI request. Never retains tiles across chunk unloads. */
+final class PipeNetwork {
+    final Map<BlockPos, PipeTile> pipes = new HashMap<>();
+    final List<End> inputs = new ArrayList<>(), outputs = new ArrayList<>(), stores = new ArrayList<>();
+    boolean incomplete;
+
+    static final class End implements Comparable<End> {
+        final PipeTile pipe;
+        final EnumFacing face;
+        final TileEntity tile;
+        End(PipeTile pipe, EnumFacing face, TileEntity tile) {
+            this.pipe = pipe;
+            this.face = face;
+            this.tile = tile;
+        }
+
+        @Override public int compareTo(End other) {
+            int byPos = pipe.getPos().compareTo(other.pipe.getPos());
+            return byPos != 0 ? byPos : face.compareTo(other.face);
+        }
+
+        IItemHandler handler() {
+            if (tile == null || tile.isInvalid() || pipe.isInvalid()) return null;
+            EnumFacing side = face.getOpposite();
+            IItemHandler handler = tile.getCapability(CapabilityItemHandler.ITEM_HANDLER_CAPABILITY, side);
+            // The NewEarth assembly and disassembly stations only expose vanilla sided slots.
+            if (handler == null && tile instanceof ISidedInventory)
+                return new SidedInvWrapper((ISidedInventory) tile, side);
+            return handler;
+        }
+    }
+
+    static PipeNetwork scan(World world, BlockPos origin) {
+        PipeNetwork network = new PipeNetwork();
+        PipeTile root = StoragePipe.tile(world, origin);
+        if (root == null) return network;
+        Queue<BlockPos> queue = new ArrayDeque<>();
+        network.pipes.put(origin, root);
+        queue.add(origin);
+        while (!queue.isEmpty()) {
+            BlockPos pos = queue.remove();
+            PipeTile pipe = network.pipes.get(pos);
+            for (EnumFacing face : EnumFacing.VALUES) {
+                PipePort part = pipe.part(face);
+                if (part == PipePort.ANCHOR) continue;
+                BlockPos next = pos.offset(face);
+                if (next.getY() < 0 || next.getY() >= world.getHeight()) continue;
+                if (!world.isBlockLoaded(next)) {
+                    network.incomplete = true;
+                    continue;
+                }
+                if (part == PipePort.NONE && !(world.getBlockState(next).getBlock() instanceof StoragePipe)) continue;
+                TileEntity tile = world.getTileEntity(next);
+                if (tile != null && tile.isInvalid()) continue;
+                if (tile instanceof PipeTile) {
+                    PipeTile other = (PipeTile) tile;
+                    if (part == PipePort.NONE && other.part(face.getOpposite()) == PipePort.NONE
+                            && network.pipes.putIfAbsent(next, other) == null) queue.add(next);
+                    continue;
+                }
+                // Workbenches have no tile. The installed face still identifies a JEI endpoint.
+                if (part == PipePort.INPUT) network.inputs.add(new End(pipe, face, tile));
+                if (part == PipePort.OUTPUT) network.outputs.add(new End(pipe, face, tile));
+                if (part == PipePort.STORAGE) network.stores.add(new End(pipe, face, tile));
+            }
+        }
+        Collections.sort(network.inputs);
+        Collections.sort(network.outputs);
+        Collections.sort(network.stores);
+        return network;
+    }
+
+    static void transfer(World world, BlockPos origin, long time) {
+        PipeNetwork network = scan(world, origin);
+        for (PipeTile pipe : network.pipes.values()) pipe.lastScan = time;
+        if (network.incomplete || (network.outputs.isEmpty() && network.stores.isEmpty())) return;
+        // Controller slaves for one drawer network have a single destination. Keep the existing
+        // ambiguity check for different drawer networks, independently of ordinary inventories.
+        TileEntity controller = null;
+        for (End end : network.stores) {
+            if (!DrawerNetwork.isEndpoint(end.tile)) continue;
+            TileEntity target = DrawerNetwork.resolveEndpoint(world, end.tile);
+            if (target == null || (controller != null && controller != target)) return;
+            controller = target;
+        }
+        for (End end : network.inputs) {
+            if (end.pipe.isInvalid()) continue;
+            if (DrawerNetwork.isEndpoint(end.tile) && DrawerNetwork.resolveEndpoint(world, end.tile) == null) continue;
+            network.dispatch(end, time);
+        }
+    }
+
+    private void dispatch(End source, long time) {
+        PipeTile pipe = source.pipe;
+        int index = source.face.getIndex();
+        // All inlets take turns on the same output list, even when several send in one tick.
+        PipeTile first = inputs.get(0).pipe;
+        if (pipe.slotCursors == null) pipe.slotCursors = new int[6];
+        ItemStack pending = pipe.pending(source.face);
+        IItemHandler handler = null;
+        int[] exposed = null, products = null;
+        if (pending.isEmpty()) {
+            if (source.tile == null || source.tile.isInvalid()) return;
+            products = TransferProfiles.outputs(source.tile);
+            if (products != null && source.tile instanceof ISidedInventory) {
+                ISidedInventory inventory = (ISidedInventory) source.tile;
+                EnumFacing side = source.face.getOpposite();
+                exposed = inventory.getSlotsForFace(side);
+                handler = new SidedInvWrapper(inventory, side);
+            } else {
+                // Storage Drawers applies the shared reserve here, including compacting drawers.
+                handler = source.handler();
+            }
+            if (handler == null) return;
+        }
+        int slots = handler == null ? 1 : handler.getSlots();
+        if (slots <= 0) return;
+        int start = pipe.slotCursors[index] % slots;
+        for (int offset = 0; offset < slots; offset++) {
+            int slot = (start + offset) % slots;
+            if (exposed != null && (slot >= exposed.length || !contains(products, exposed[slot]))) continue;
+            ItemStack sample = handler == null ? pending : handler.extractItem(slot, 1, true);
+            if (sample.isEmpty()) continue;
+            End target = accepting(stores, sample, 0);
+            boolean distribute = target == null;
+            if (distribute) target = accepting(outputs, sample, first.outputCursor);
+            if (target == null) continue;
+            if (move(source, handler, slot, sample, target)) {
+                if (distribute) first.outputCursor = (outputs.indexOf(target) + 1) % outputs.size();
+                if (handler != null) pipe.slotCursors[index] = (slot + 1) % slots;
+                pulse(source, target, time);
+            }
+            return;
+        }
+    }
+
+    private static boolean contains(int[] values, int value) {
+        for (int candidate : values) if (value == candidate) return true;
+        return false;
+    }
+
+    private static End accepting(List<End> targets, ItemStack sample, int start) {
+        for (int i = 0; i < targets.size(); i++) {
+            End end = targets.get((start + i) % targets.size());
+            IItemHandler handler = end.handler();
+            if (handler != null && ItemHandlerHelper.insertItem(handler, sample.copy(), true).isEmpty()) return end;
+        }
+        return null;
+    }
+
+    private static boolean move(End source, IItemHandler handler, int slot, ItemStack sample, End target) {
+        IItemHandler destination = target.handler();
+        if (destination == null || source.pipe.isInvalid()) return false;
+        ItemStack before = handler instanceof SidedInvWrapper ? handler.getStackInSlot(slot).copy() : ItemStack.EMPTY;
+        ItemStack taken = handler == null ? sample : handler.extractItem(slot, 1, false);
+        if (taken.isEmpty()) return false;
+        ItemStack rest = taken;
+        try {
+            if (ItemStack.areItemStacksEqual(taken, sample))
+                rest = ItemHandlerHelper.insertItem(destination, taken.copy(), false);
+            if (rest.isEmpty()) return true;
+            // A slot may accept a simulation and refuse the actual insert. Restore the exact
+            // machine output slot if unchanged, otherwise keep anything the source cannot take.
+            if (handler != null) {
+                if (!before.isEmpty() && ItemHandlerHelper.canItemStacksStack(before, rest)
+                        && before.getCount() == rest.getCount() + handler.getStackInSlot(slot).getCount()
+                        && (handler.getStackInSlot(slot).isEmpty() || ItemHandlerHelper.canItemStacksStack(before, handler.getStackInSlot(slot)))) {
+                    ((SidedInvWrapper) handler).setStackInSlot(slot, before);
+                    rest = ItemStack.EMPTY;
+                } else rest = handler.insertItem(slot, rest.copy(), false);
+            }
+            return false;
+        } finally {
+            if (handler == null ? !ItemStack.areItemStacksEqual(rest, sample) : !rest.isEmpty())
+                source.pipe.keep(source.face, rest);
+        }
+    }
+
+    // The path is traced only for committed transfers. A cross-link can be blocked on either
+    // face even when both of its pipes belong to the same component via a different route.
+    void pulse(End from, End to, long time) {
+        BlockPos start = from.pipe.getPos(), finish = to.pipe.getPos();
+        Map<BlockPos, EnumFacing> back = new HashMap<>();
+        Queue<BlockPos> queue = new ArrayDeque<>();
+        queue.add(start);
+        back.put(start, null);
+        while (!queue.isEmpty() && !back.containsKey(finish)) {
+            BlockPos current = queue.remove();
+            PipeTile pipe = pipes.get(current);
+            for (EnumFacing face : EnumFacing.VALUES) {
+                if (pipe.part(face) != PipePort.NONE) continue;
+                BlockPos next = current.offset(face);
+                PipeTile neighbor = pipes.get(next);
+                if (neighbor == null || back.containsKey(next) || neighbor.part(face.getOpposite()) != PipePort.NONE) continue;
+                back.put(next, face.getOpposite());
+                queue.add(next);
+            }
+        }
+        if (!back.containsKey(finish)) return;
+        EnumFacing towardTarget = to.face;
+        BlockPos current = finish;
+        while (true) {
+            EnumFacing towardSource = current.equals(start) ? from.face : back.get(current);
+            pipes.get(current).pulse((1 << towardSource.getIndex()) | (1 << towardTarget.getIndex()), time);
+            if (current.equals(start)) break;
+            current = current.offset(towardSource);
+            towardTarget = towardSource.getOpposite();
+        }
+    }
+
+    /** A crafting station reads one drawer network through an output and a passive storage port. */
+    static final class Drawers {
+        TileEntity controller;
+        private PipeNetwork path;
+        private End start, finish;
+
+        private void add(World world, TileEntity endpoint, PipeNetwork network, End storage, End output) {
+            TileEntity resolved = DrawerNetwork.resolveEndpoint(world, endpoint);
+            if (resolved == null) throw new IllegalArgumentException("抽屉传动方块未连接");
+            if (controller != null && controller != resolved)
+                throw new IllegalArgumentException("连接了多个抽屉网络，请只保留一个网络");
+            if (controller == null || network == null) {
+                controller = resolved;
+                path = network;
+                start = storage;
+                finish = output;
+            }
+        }
+
+        void pulse(long time) {
+            if (path != null) path.pulse(start, finish, time);
+        }
+    }
+
+    static Drawers drawers(World world, BlockPos station) {
+        Drawers result = new Drawers();
+        if (station == null) return result;
+        Set<BlockPos> visited = new HashSet<>();
+        for (EnumFacing side : EnumFacing.VALUES) {
+            BlockPos next = station.offset(side);
+            if (!world.isBlockLoaded(next)) continue;
+            TileEntity tile = world.getTileEntity(next);
+            if (DrawerNetwork.isEndpoint(tile)) {
+                result.add(world, tile, null, null, null);
+                continue;
+            }
+            EnumFacing face = side.getOpposite();
+            if (!(tile instanceof PipeTile) || ((PipeTile) tile).part(face) != PipePort.OUTPUT || visited.contains(next)) continue;
+            PipeNetwork network = scan(world, next);
+            if (network.incomplete) throw new IllegalArgumentException("管道线路未完整加载");
+            visited.addAll(network.pipes.keySet());
+            End stationEnd = new End((PipeTile) tile, face, null);
+            for (End store : network.stores) if (DrawerNetwork.isEndpoint(store.tile))
+                result.add(world, store.tile, network, store, stationEnd);
+        }
+        return result;
+    }
+}

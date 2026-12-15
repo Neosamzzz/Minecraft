@@ -58,6 +58,12 @@ public final class ManufacturingModels {
     @SubscribeEvent public static void tooltip(net.minecraftforge.event.entity.player.ItemTooltipEvent event) {
         net.minecraft.item.ItemStack stack=event.getItemStack();
         Item item = stack.getItem();
+        if (item == Manufacturing.ITEMS.get("pipe_import_bus") || item == Manufacturing.ITEMS.get("pipe_export_bus")) {
+            String key = item == Manufacturing.ITEMS.get("pipe_import_bus") ? "newearth.pipe.input" : "newearth.pipe.output";
+            for (String line : new String[]{key, "newearth.pipe.mount"})
+                event.getToolTip().addAll(Minecraft.getMinecraft().fontRenderer.listFormattedStringToWidth(
+                        net.minecraft.util.text.TextFormatting.GRAY + I18n.format(line), 220));
+        }
         boolean miner = item == AsteroidsItems.astroMiner;
         if (miner || item == Item.getItemFromBlock(AsteroidBlocks.blockMinerBase)) {
             Minecraft client = Minecraft.getMinecraft();

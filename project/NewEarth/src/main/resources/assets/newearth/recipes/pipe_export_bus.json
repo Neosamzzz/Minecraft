@@ -1,0 +1,10 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": ["R", "P", "I"],
+  "key": {
+    "I": { "item": "minecraft:iron_ingot" },
+    "P": { "item": "newearth:storage_pipe" },
+    "R": { "item": "minecraft:redstone" }
+  },
+  "result": { "item": "newearth:pipe_export_bus" }
+}

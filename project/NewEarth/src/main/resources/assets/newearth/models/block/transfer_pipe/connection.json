@@ -1,74 +1,65 @@
 {
   "textures": {
     "base": "newearth:blocks/transfer_pipe/covered_fluix",
-    "particle": "#base"
+    "particle": "newearth:blocks/transfer_pipe/covered_fluix"
   },
   "elements": [
     {
       "name": "Element",
       "from": [
-        6.0,
-        6.0,
-        0.0
+        4,
+        4,
+        0
       ],
       "to": [
-        10.0,
-        10.0,
-        8.0
+        12,
+        12,
+        3
       ],
       "faces": {
         "north": {
           "texture": "#base",
           "uv": [
-            6.0,
-            6.0,
-            10.0,
-            10.0
+            5.5,
+            5.5,
+            10.5,
+            10.5
           ]
         },
         "east": {
           "texture": "#base",
           "uv": [
-            11.0,
-            6.0,
-            16.0,
-            10.0
-          ]
-        },
-        "south": {
-          "texture": "#base",
-          "uv": [
-            10.0,
-            6.0,
-            6.0,
-            10.0
+            11,
+            5.5,
+            16,
+            10.5
           ]
         },
         "west": {
           "texture": "#base",
           "uv": [
-            16.0,
-            6.0,
-            11.0,
-            10.0
+            16,
+            5.5,
+            11,
+            10.5
           ]
         },
         "up": {
           "texture": "#base",
           "uv": [
-            6.0,
-            0.0,
-            10.0,
-            5.0
+            5.5,
+            0,
+            10.5,
+            5
           ]
         },
         "down": {
           "texture": "#base",
           "uv": [
-            6.0,
-            11.0,
-            10.0,
-            16.0
+            5.5,
+            11,
+            10.5,
+            16
           ]
         }
       }

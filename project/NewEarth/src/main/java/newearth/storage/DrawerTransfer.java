@@ -23,6 +23,7 @@ public final class DrawerTransfer {
         final IItemHandler handler; final int slot, reserve, unit;
         net.minecraft.tileentity.TileEntity origin;
         int drawerIndex=-1;
+        boolean used;
         public Source(IItemHandler handler, int slot) { this(handler,slot,1,0); }
         private Source(IItemHandler handler,int slot,int reserve,int unit) { this.handler=handler;this.slot=slot;this.reserve=reserve;this.unit=unit; }
         private ItemStack peek(int amount) {
@@ -197,6 +198,7 @@ public final class DrawerTransfer {
                 for (int i=0;i<inventory.length;i++) inventory[i]=working[i].copy();
                 for (Map.Entry<Integer,ItemStack> entry:targets.entrySet()) container.getSlot(entry.getKey()).putStack(entry.getValue());
                 DrawerReturns.committed(container,withdrawals);
+                for (Withdrawal withdrawal : withdrawals) withdrawal.source.used = true;
             }
             return null;
         } catch (RuntimeException error) {

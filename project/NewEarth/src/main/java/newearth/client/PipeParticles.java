@@ -15,7 +15,6 @@ import net.minecraftforge.fml.relauncher.SideOnly;
 
 @SideOnly(Side.CLIENT)
 public final class PipeParticles {
-    // AE2 rv6's Fluix core and outer covered cable textures are byte-identical.
     private static final String CORE = "newearth:blocks/transfer_pipe/covered_fluix";
     private static final String BUS = "newearth:blocks/transfer_pipe/monitor_back";
     private static final int GRID = 4;
