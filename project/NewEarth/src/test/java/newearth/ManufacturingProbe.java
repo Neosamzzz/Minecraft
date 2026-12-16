@@ -10,6 +10,7 @@ import net.minecraft.client.renderer.block.model.BakedQuad;
 import net.minecraft.client.renderer.block.model.ItemCameraTransforms.TransformType;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import newearth.client.DiscoveryModel;
+import newearth.client.RocketModel;
 import net.minecraft.inventory.InventoryBasic;
 import net.minecraft.init.Items;
 import net.minecraft.item.ItemStack;
@@ -238,24 +239,11 @@ public final class ManufacturingProbe {
         check(sevenHull.getRocketTier()==7,"Unmodified T7 retains its flight tier");
         check(sevenHull.height==14.1F && sevenHull.width==2.2F && sevenHull.getOnPadYOffset()==0D,
                 "T7 keeps the original collision box and pad origin");
-        check(DiscoveryModel.deployment(sevenHull,0)==1,"T7 parked gear extended");
-        sevenHull.launchPhase=EnumLaunchPhase.IGNITED.ordinal();
-        sevenHull.timeUntilLaunch=sevenHull.getPreLaunchWait()-30;
-        check(DiscoveryModel.deployment(sevenHull,0)==.5F,"T7 retracts during ignition");
-        sevenHull.launchPhase=EnumLaunchPhase.LAUNCHED.ordinal();
-        check(DiscoveryModel.deployment(sevenHull,0)==0,"T7 in flight with closed doors");
-        sevenHull.launchPhase=EnumLaunchPhase.LANDING.ordinal();
-        sevenHull.targetVec=new net.minecraft.util.math.BlockPos(0,64,0);
-        sevenHull.prevPosY=90;
-        sevenHull.posY=67;
-        check(DiscoveryModel.deployment(sevenHull,0)==0 && DiscoveryModel.deployment(sevenHull,1)==1,
-                "T7 extends gear on approach to the target pad");
 
         EntityTier9Rocket ship=new EntityTier9Rocket(null);
         check(ship.getMaxSeats()==6 && ship.getRocketTier()==9 && ship.fuelTank.getCapacity()==1500,"T9 concrete entity has six seats and a usable fuel tank");
-        check(ship.getRotateOffset()==4.0F && ship.getOnPadYOffset()==0D && ship.getRenderOffsetY()==1.1F,"T9 keeps the EP camera pivot and model offset with a dockable physical origin");
+        check(ship.getRotateOffset()==4.0F && ship.getOnPadYOffset()==0D && ship.getRenderOffsetY()==0F,"T9 sits on the pad at its physical origin");
         check(ItemTier9Rocket.placedY(ship,64D)==64D+0.4D,"T9 physical origin rests on the 0.4 pad base");
-        check(EntityTier9Rocket.class.getDeclaredMethod("spawnParticles",boolean.class).getDeclaringClass()==EntityTier9Rocket.class,"T9 uses the EP four-nozzle flame");
         net.minecraft.util.NonNullList<ItemStack> creative=net.minecraft.util.NonNullList.create();
         ItemTier9Rocket tier9Item=new ItemTier9Rocket();
         tier9Item.getSubItems(tier9Item.getCreativeTab(),creative);
@@ -274,7 +262,9 @@ public final class ManufacturingProbe {
         check(ship.isDockValid(new galaxyspace.systems.SolarSystem.planets.overworld.tile.TileEntityAdvLandingPad()),"T9 docks on a real GS advanced pad");
         EntityTier10Rocket finalShip=new EntityTier10Rocket(null);
         check(finalShip.getRocketTier()==10 && finalShip.recoveredItem().getItem()==Manufacturing.ITEMS.get("tier10_rocket"),"T10 recovers its own item");
-        check(finalShip.getRotateOffset()==5.8F && finalShip.getOnPadYOffset()==0D && finalShip.getRenderOffsetY()==1.1F,"T10 keeps the EP camera pivot and model offset with a dockable physical origin");
+        check(finalShip.getRotateOffset()==5.8F && finalShip.getOnPadYOffset()==0D && finalShip.getRenderOffsetY()==0F,"T10 sits on the pad at its physical origin");
+        check(ship.getCameraZoom()>sevenHull.getCameraZoom() && finalShip.getCameraZoom()>ship.getCameraZoom(),
+                "Ride camera pulls back for the progressively taller hulls");
         check(ItemTier9Rocket.placedY(finalShip,64D)==64D+0.4D,"T10 physical origin rests on the 0.4 pad base");
         net.minecraft.util.math.AxisAlignedBB padScan = new net.minecraft.util.math.AxisAlignedBB(-0.5D,64D,-0.5D,0.5D,65D,0.5D);
         for (EntityTier9Rocket parked : new EntityTier9Rocket[]{ship,finalShip}) {
@@ -285,10 +275,24 @@ public final class ManufacturingProbe {
             parked.setLaunchPhase(micdoodle8.mods.galacticraft.api.prefab.entity.EntitySpaceshipBase.EnumLaunchPhase.LAUNCHED);
             check(parked.inFlight(),"Launched ship releases the pad even while crossing its scan");
             parked.setLaunchPhase(micdoodle8.mods.galacticraft.api.prefab.entity.EntitySpaceshipBase.EnumLaunchPhase.UNIGNITED);
-            check(parked.getMountedYOffset(parked)==parked.getHullYOffset(),"Pilot seat follows the visible hull elevation");
+            check(parked.getMountedYOffset(parked)==(parked==ship?2.6D:3D),"Lowest seat is above the engine bay");
+            check(parked.height==10 && parked.width==2,"T9 and T10 keep the original collision box");
+            check(DiscoveryModel.deployment(parked,0)==1,"Parked gear extended");
+            parked.launchPhase=EnumLaunchPhase.IGNITED.ordinal();
+            parked.timeUntilLaunch=parked.getPreLaunchWait()-30;
+            check(DiscoveryModel.deployment(parked,0)==.5F,"Gear retracts during ignition");
+            parked.launchPhase=EnumLaunchPhase.LAUNCHED.ordinal();
+            check(DiscoveryModel.deployment(parked,0)==0,"In flight with closed doors");
+            parked.launchPhase=EnumLaunchPhase.LANDING.ordinal();
+            check(DiscoveryModel.deployment(parked,0)==0,"No target never opens the doors in space");
+            parked.targetVec=new net.minecraft.util.math.BlockPos(0,64,0);
+            parked.prevPosY=90;
+            parked.posY=67;
+            check(DiscoveryModel.deployment(parked,0)==0 && DiscoveryModel.deployment(parked,1)==1,
+                    "Gear extends on approach to the target pad");
+            parked.setLaunchPhase(EnumLaunchPhase.UNIGNITED);
+            parked.targetVec=null;
         }
-        boolean ownFlame=true;try{EntityTier10Rocket.class.getDeclaredMethod("spawnParticles",boolean.class);}catch(NoSuchMethodException ignored){ownFlame=false;}
-        check(!ownFlame,"T10 keeps the shared EP flame");
         for(int meta=0;meta<4;meta++) {
             ship.setRocketType(meta);
             check(ship.recoveredItem().getMetadata()==meta,"Recovery preserves cargo variant "+meta);
@@ -381,7 +385,7 @@ public final class ManufacturingProbe {
         check(((ItemStack)circuits.get(0).get(1)).getItem()==Items.SLIME_BALL && ((ItemStack)circuits.get(0).get(2)).getItem()==Items.SLIME_BALL,"Two resin inputs occupy independent circuit slots");
         check(micdoodle8.mods.galacticraft.api.recipe.CircuitFabricatorRecipes.getOutput(0).getCount()==3,"Circuit output quantity preserved");
         micdoodle8.mods.galacticraft.api.recipe.CircuitFabricatorRecipes.removeRecipe(recycledWafer);
-        verifyModels(sevenHull);
+        verifyModels();
         String directory=System.getenv("NEWEARTH_RUNTIME_MODS");
         if(directory!=null) verifyInstalled(new File(directory),recipes);
         else System.out.println("Manufacturing installed binary checks skipped: NEWEARTH_RUNTIME_MODS unset");
@@ -464,7 +468,7 @@ public final class ManufacturingProbe {
             for (int slot = 0; slot < hopper.getSizeInventory(); slot++) hopper.setInventorySlotContents(slot, ItemStack.EMPTY);
         }
     }
-    private static void verifyModels(EntityTier7Rocket seven) throws Exception {
+    private static void verifyModels() throws Exception {
         net.minecraft.client.resources.IResourceManager manager=new net.minecraft.client.resources.IResourceManager() {
             @Override public Set<String> getResourceDomains(){return Collections.singleton("newearth");}
             @Override public net.minecraft.client.resources.IResource getResource(net.minecraft.util.ResourceLocation location) throws IOException {
@@ -476,46 +480,68 @@ public final class ManufacturingProbe {
                 return Collections.singletonList(getResource(location));
             }
         };
-        try (Reader reader=new InputStreamReader(ManufacturingProbe.class.getResourceAsStream(
-                "/assets/newearth/models/item/tier7_rocket.json"),java.nio.charset.StandardCharsets.UTF_8)) {
-            String skin=net.minecraft.client.renderer.block.model.ModelBlock.deserialize(reader).resolveTextureName("particle");
-            TextureAtlasSprite sprite=new TextureAtlasSprite(skin){};
-            try (InputStream input=ManufacturingProbe.class.getResourceAsStream("/assets/"+skin.replace(":","/textures/")+".png")) {
-                java.awt.image.BufferedImage image=javax.imageio.ImageIO.read(input);
-                sprite.setIconWidth(image.getWidth());
-                sprite.setIconHeight(image.getHeight());
-                sprite.initSprite(4096,4096,1024,1024,false);
+        TextureAtlasSprite white=net.minecraftforge.client.model.ModelLoader.White.INSTANCE;
+        white.setIconWidth(16);white.setIconHeight(16);white.initSprite(16,16,0,0,false);
+        Map<String,TextureAtlasSprite> skins=new HashMap<>();
+        for(int tier:new int[]{7,9,10}) {
+            String path="/assets/newearth/models/item/tier"+tier+"_rocket.json";
+            try (Reader reader=new InputStreamReader(ManufacturingProbe.class.getResourceAsStream(path),java.nio.charset.StandardCharsets.UTF_8)) {
+                String skin=net.minecraft.client.renderer.block.model.ModelBlock.deserialize(reader).resolveTextureName("particle");
+                TextureAtlasSprite sprite=new TextureAtlasSprite(skin){};
+                if(tier!=7) {
+                    try(InputStream input=ManufacturingProbe.class.getResourceAsStream("/assets/"+skin.replace(":","/textures/")+".png")) {
+                        java.awt.image.BufferedImage image=javax.imageio.ImageIO.read(input);
+                        sprite.setIconWidth(image.getWidth());
+                        sprite.setIconHeight(image.getHeight());
+                        sprite.initSprite(4096,4096,1024,1024,false);
+                    }
+                }
+                skins.put(skin,sprite);
             }
-            TextureAtlasSprite missing=new TextureAtlasSprite("missingno"){};
-            DiscoveryModel shuttle=DiscoveryModel.load(manager,id -> id.toString().equals(skin)?sprite:missing);
-            List<BakedQuad> quads=shuttle.getQuads(null,null,0);
+        }
+        Map<Integer,RocketModel> fleet=RocketModel.load(manager,id->skins.get(id.toString()),white);
+        check(fleet.size()==3 && skins.size()==3,"Unique item resources for all three tiers");
+        float previousSpan=0;
+        for(int tier:new int[]{7,9,10}) {
+            RocketModel rocket=fleet.get(tier);
+            TextureAtlasSprite skin=rocket.getParticleTexture();
+            check(skin!=null,"T"+tier+" particle is stitched");
+            List<BakedQuad> quads=rocket.getQuads(null,null,0);
+            Set<Integer> colors=new HashSet<>();
             float minX=0,maxX=0,minY=Float.MAX_VALUE,maxY=0;
             for(BakedQuad quad:quads) {
-                if(quad.getSprite()!=sprite)throw new AssertionError("Unstitched Discovery surface");
+                if(quad.getSprite()!=(tier==7?white:skin))throw new AssertionError("Unstitched T"+tier+" surface");
                 int[] v=quad.getVertexData();
                 for(int i=0;i<v.length;i+=v.length/4) {
                     float x=Float.intBitsToFloat(v[i]),y=Float.intBitsToFloat(v[i+1]);
                     minX=Math.min(minX,x); maxX=Math.max(maxX,x);
                     minY=Math.min(minY,y); maxY=Math.max(maxY,y);
+                    colors.add(v[i+3]);
                 }
             }
-            check(quads.size()>1000 && quads.size()<8000,"T7 folded mesh stays within rendering budget");
-            check(minY==seven.getRenderOffsetY() && maxY>14 && maxY<seven.height,"T7 nozzles on pad and nose inside height");
-            check(maxX-minX>9 && maxX-minX<9.5 && Math.abs(maxX+minX)<.1,"T7 delta wings centered over pad");
-            ItemModelRocket gc=new ItemModelRocket(shuttle);
+            check(quads.size()>1000 && quads.size()<8000,"T"+tier+" item within rendering budget");
+            if(tier==7)check(colors.size()==5,"Starship uses the five Energy pack colors");
+            int height=tier==7?15:tier==9?18:21;
+            check(minY==0 && Math.abs(maxY*rocket.worldScale-height)<.001,"T"+tier+" nozzle on pad and height "+height);
+            float span=(maxX-minX)*rocket.worldScale;
+            check(span>previousSpan && Math.abs(maxX+minX)<.1,"T"+tier+" wings centered and wider than previous tier");
+            previousSpan=span;
+            ItemModelRocket gc=new ItemModelRocket(rocket);
             for(TransformType view:new TransformType[]{TransformType.FIRST_PERSON_LEFT_HAND,TransformType.FIRST_PERSON_RIGHT_HAND,
                     TransformType.THIRD_PERSON_LEFT_HAND,TransformType.THIRD_PERSON_RIGHT_HAND}) {
                 for(boolean nose:new boolean[]{false,true}) {
                     javax.vecmath.Point3f original=new javax.vecmath.Point3f(-.5F,(nose?7.756774F:-.025F)-.5F,-.5F);
                     javax.vecmath.Point3f held=new javax.vecmath.Point3f(-.5F,(nose?maxY:minY)-.5F,-.5F);
                     gc.handlePerspective(view).getRight().transform(original);
-                    shuttle.handlePerspective(view).getRight().transform(held);
-                    check(original.distance(held)<.001F,"T7 matches GC's hand pose at both ends: "+view);
+                    rocket.handlePerspective(view).getRight().transform(held);
+                    check(original.distance(held)<.001F,"T"+tier+" matches GC's hand pose at both ends: "+view);
                 }
             }
         }
-        for(String name:new String[]{"tier9_rocket","tier10_rocket","tier7_workbench"}) {
-            net.minecraft.util.ResourceLocation location=new net.minecraft.util.ResourceLocation("newearth","models/"+name+".obj");
+        check(fleet.get(9).getQuads(null,null,0).size()!=fleet.get(10).getQuads(null,null,0).size(),
+                "Plasma and black hole engines have independent geometry");
+        {
+            net.minecraft.util.ResourceLocation location=new net.minecraft.util.ResourceLocation("newearth","models/tier7_workbench.obj");
             net.minecraft.client.resources.IResource resource=manager.getResource(location);
             net.minecraftforge.client.model.IModel model;
             try { model=new net.minecraftforge.client.model.obj.OBJModel.Parser(resource,manager).parse(); }
@@ -525,7 +551,7 @@ public final class ManufacturingProbe {
             net.minecraft.client.renderer.block.model.IBakedModel baked=model.bake(
                     new net.minecraftforge.client.model.obj.OBJModel.OBJState(com.google.common.collect.ImmutableList.of(net.minecraftforge.client.model.obj.OBJModel.Group.ALL),false),
                     net.minecraft.client.renderer.vertex.DefaultVertexFormats.ITEM,texture -> sprite);
-            check(!baked.getQuads(null,null,0).isEmpty(),"Actual Forge OBJ parser and baker produce a visible mesh: "+name);
+            check(!baked.getQuads(null,null,0).isEmpty(),"Forge bakes the assembly station mesh");
         }
     }
     private static void registerPart(String id) {

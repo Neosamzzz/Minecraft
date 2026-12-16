@@ -25,13 +25,17 @@ $env:NEWEARTH_RUNTIME_MODS = '<游戏实例>/mods'
 
 ## 七阶火箭外观
 
-NewEarth 内置发现号航天飞机，背包、手持和发射台均使用同一套 07 涂装。手持沿用 GC 原版火箭的第一、第三人称姿势。旧存档中的七阶火箭直接显示新外观，无需回收重放。若已启用星舰资源包，在「选项 → 资源包」中停用 `Starship-Energy-T7` 即可看到发现号。
+七阶内置[冰蓝星舰](rocket/pack/assets/newearth/models/rocket)，背包、手持和发射台共用同一套模型。原始模型高 30 格，构建时从资源包目录直接取用 OBJ 和 MTL，游戏内等比缩放到 15 格。已安装旧版附加模组的玩家请在「选项 → 资源包」中停用 `Starship-Energy-T7`，以免它覆盖发射台上的尺寸。
 
-[七阶模型](src/main/resources/assets/newearth/models/tier7_rocket.obj)改编自史密森尼国家航空航天博物馆的 [Discovery OV-103（A20120325000，CC0）](https://3d.si.edu/object/3d/orbiter-space-shuttle-ov-103-discovery:d8c636ce-4ebc-11ea-b77f-2e728ce88125)。以馆方[外部扫描模型](https://smithsonian-open-access.s3.amazonaws.com/3d/d8c636ce-4ebc-11ea-b77f-2e728ce88125/resources/Orbiter_Space_Shuttle_OV-103_Discovery-150k-4096.glb)为基础简化机身，重制发动机、起落架、轮舱门和[涂装](src/main/resources/assets/newearth/textures/items/tier7_rocket.png)。构建直接打包 OBJ、同名 MTL 和贴图，不需要 Blender 或原始扫描文件。
+### 九阶和十阶火箭外观
 
-### 可选的星舰资源包
+[发现号机身](src/main/resources/assets/newearth/models/discovery.obj)改编自史密森尼国家航空航天博物馆的 [Discovery OV-103（A20120325000，CC0）](https://3d.si.edu/object/3d/orbiter-space-shuttle-ov-103-discovery:d8c636ce-4ebc-11ea-b77f-2e728ce88125)。以馆方[外部扫描模型](https://smithsonian-open-access.s3.amazonaws.com/3d/d8c636ce-4ebc-11ea-b77f-2e728ce88125/resources/Orbiter_Space_Shuttle_OV-103_Discovery-150k-4096.glb)为基础简化机身，重制起落架、轮舱门和两套引擎。[九阶涂装](src/main/resources/assets/newearth/textures/items/tier9_rocket.png)配三联等离子喷口，[十阶涂装](src/main/resources/assets/newearth/textures/items/tier10_rocket.png)配黑洞引擎。构建直接打包 OBJ、同名 MTL 和贴图，无需 Blender 或原始扫描文件。
 
-客户端模组 NewEarth Rocket Models 可用资源包覆盖世界中的发现号。启用后使用静态外观，背包和手持仍显示发现号。服务端无需安装这个附加模组。
+七、九、十阶手持沿用 GC 原版火箭的第一、第三人称姿势。旧存档中的火箭直接显示新外观，无需回收重放。关闭 GC 飞船粒子会隐藏光弧和尾焰。
+
+## 可选的七阶外观资源包
+
+仅在需要自定义七阶世界模型时安装 NewEarth Rocket Models。启用后发射台使用资源包的原始尺寸，背包和手持仍显示内置冰蓝星舰。服务端无需安装这个附加模组。
 
 1. 将 `NewEarth-RocketModels-1.0.0.jar` 放在已有 NewEarth 的客户端 `mods/`，启动游戏。
 2. 把 `Starship-Energy-T7.zip` 解压到 `resourcepacks/Starship-Energy-T7/`，确保该目录直接包含 `pack.mcmeta` 和 `assets/`。在「选项 → 资源包」启用它。只查看外观也可直接使用 ZIP，两种形式选一种。

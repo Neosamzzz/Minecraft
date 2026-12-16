@@ -78,6 +78,12 @@ check.dependsOn 'terrainReferenceCheck'
 processResources {
     dependsOn 'terrainJar'
     from(tasks.named('terrainJar')) { into 'META-INF' }
+    // Share the Energy Starship source with the optional pack. Keep the built-in
+    // mesh outside models/rocket/ so an installed legacy add-on stays dormant.
+    from('rocket/pack/assets/newearth/models/rocket') {
+        include 'tier7.obj', 'tier7.mtl'
+        into 'assets/newearth/models'
+    }
     filteringCharset = 'UTF-8'
     inputs.property 'version', project.version
     filesMatching('mcmod.info') { expand version: project.version }

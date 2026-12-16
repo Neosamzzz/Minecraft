@@ -1,5 +1,5 @@
 {
   "textures": {
-    "particle": "newearth:items/tier7_rocket"
+    "particle": "minecraft:blocks/iron_block"
   }
 }

@@ -7,8 +7,7 @@ import net.minecraft.world.World;
 
 /**
  * Tier 10 multi-seat rocket (6 seats).
- * Same hull as T9, black hole engine.
- * Exhaust is the shared EP four-nozzle flame.
+ * Discovery airframe with a black hole engine and a rotating field ring.
  */
 public class EntityTier10Rocket extends EntityTier9Rocket {
     private boolean arrivalHold;
@@ -18,7 +17,6 @@ public class EntityTier10Rocket extends EntityTier9Rocket {
     public EntityTier10Rocket(World world, double x, double y, double z) { super(world, x, y, z); }
     @Override public int getRocketTier() { return 10; }
     @Override public float getRotateOffset() { return 5.8F; }
-    @Override public double getHullYOffset() { return 1.0D; }
     @Override protected String itemId() { return "tier10_rocket"; }
 
     /** Pin the hull, with whoever is still aboard, until the arrival session moves or releases it. */
