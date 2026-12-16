@@ -11,6 +11,8 @@ import net.minecraft.client.renderer.block.model.ModelResourceLocation;
 import net.minecraft.client.resources.I18n;
 import net.minecraft.client.settings.GameSettings;
 import net.minecraft.item.Item;
+import net.minecraft.util.text.TextFormatting;
+import net.minecraftforge.event.entity.player.ItemTooltipEvent;
 import net.minecraftforge.client.event.ModelRegistryEvent;
 import net.minecraftforge.client.model.ModelLoader;
 import net.minecraftforge.fml.common.Mod;
@@ -59,25 +61,32 @@ public final class ManufacturingModels {
                     null, transform);
         }
     }
-    private static void pipeTip(net.minecraftforge.event.entity.player.ItemTooltipEvent event, String key) {
+    private static void pipeTip(ItemTooltipEvent event, String key) {
         event.getToolTip().addAll(Minecraft.getMinecraft().fontRenderer.listFormattedStringToWidth(
-                net.minecraft.util.text.TextFormatting.GRAY + I18n.format("newearth.pipe." + key), 220));
+                TextFormatting.GRAY + I18n.format("newearth.pipe." + key), 220));
     }
 
-    @SubscribeEvent public static void tooltip(net.minecraftforge.event.entity.player.ItemTooltipEvent event) {
+    private static void pipeSection(ItemTooltipEvent event, String section, String... lines) {
+        event.getToolTip().add(TextFormatting.GOLD + I18n.format("newearth.pipe." + section));
+        for (String line : lines) pipeTip(event, section + "." + line);
+    }
+
+    @SubscribeEvent public static void tooltip(ItemTooltipEvent event) {
         net.minecraft.item.ItemStack stack=event.getItemStack();
         Item item = stack.getItem();
         PipePort port = PipePort.of(stack);
         if (port == PipePort.INPUT || port == PipePort.OUTPUT) {
-            pipeTip(event, port == PipePort.INPUT ? "input" : "output");
-            if (net.minecraft.client.gui.GuiScreen.isShiftKeyDown()) {
-                if (port == PipePort.INPUT) {
-                    pipeTip(event, "priority");
-                    pipeTip(event, "order");
-                    pipeTip(event, "isolate");
-                }
-                pipeTip(event, "mount");
-            } else pipeTip(event, "shift");
+            boolean shift = net.minecraft.client.gui.GuiScreen.isShiftKeyDown();
+            if (port == PipePort.INPUT && shift) {
+                pipeSection(event, "priority", "rank", "rule");
+                event.getToolTip().add("");
+                pipeSection(event, "order", "storage", "output");
+                event.getToolTip().add("");
+                pipeSection(event, "isolate", "anchor");
+            } else {
+                pipeTip(event, port == PipePort.INPUT ? "input" : "output");
+                pipeTip(event, shift ? "mount" : "shift");
+            }
         }
         boolean miner = item == AsteroidsItems.astroMiner;
         if (miner || item == Item.getItemFromBlock(AsteroidBlocks.blockMinerBase)) {
