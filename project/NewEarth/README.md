@@ -25,7 +25,13 @@ $env:NEWEARTH_RUNTIME_MODS = '<游戏实例>/mods'
 
 ## 七阶火箭外观
 
-可选客户端模组 NewEarth Rocket Models 只替换世界里的七阶火箭外观，保留背包和手持模型、碰撞箱、座位、尾焰位置及飞行逻辑。服务端无需安装。
+NewEarth 内置发现号航天飞机，背包、手持和发射台均使用同一套 07 涂装。手持沿用 GC 原版火箭的第一、第三人称姿势。旧存档中的七阶火箭直接显示新外观，无需回收重放。若已启用星舰资源包，在「选项 → 资源包」中停用 `Starship-Energy-T7` 即可看到发现号。
+
+[七阶模型](src/main/resources/assets/newearth/models/tier7_rocket.obj)改编自史密森尼国家航空航天博物馆的 [Discovery OV-103（A20120325000，CC0）](https://3d.si.edu/object/3d/orbiter-space-shuttle-ov-103-discovery:d8c636ce-4ebc-11ea-b77f-2e728ce88125)。以馆方[外部扫描模型](https://smithsonian-open-access.s3.amazonaws.com/3d/d8c636ce-4ebc-11ea-b77f-2e728ce88125/resources/Orbiter_Space_Shuttle_OV-103_Discovery-150k-4096.glb)为基础简化机身，重制发动机、起落架、轮舱门和[涂装](src/main/resources/assets/newearth/textures/items/tier7_rocket.png)。构建直接打包 OBJ、同名 MTL 和贴图，不需要 Blender 或原始扫描文件。
+
+### 可选的星舰资源包
+
+客户端模组 NewEarth Rocket Models 可用资源包覆盖世界中的发现号。启用后使用静态外观，背包和手持仍显示发现号。服务端无需安装这个附加模组。
 
 1. 将 `NewEarth-RocketModels-1.0.0.jar` 放在已有 NewEarth 的客户端 `mods/`，启动游戏。
 2. 把 `Starship-Energy-T7.zip` 解压到 `resourcepacks/Starship-Energy-T7/`，确保该目录直接包含 `pack.mcmeta` 和 `assets/`。在「选项 → 资源包」启用它。只查看外观也可直接使用 ZIP，两种形式选一种。
@@ -33,7 +39,7 @@ $env:NEWEARTH_RUNTIME_MODS = '<游戏实例>/mods'
 
 [未来能量示例](rocket/pack/assets/newearth/models/rocket) 使用静态冰蓝材质。工业重装版 [starship.obj](src/main/resources/assets/newearth/models/starship.obj) 和 [starship.mtl](src/main/resources/assets/newearth/models/starship.mtl) 也可使用，只需把 OBJ 副本改名为 `tier7.obj`，保留 `starship.mtl` 原名。两版均高 30 格、船体直径 5 格、尾翼宽约 9.44 格。
 
-模型以底部中心为原点，Y 轴向上，1 单位为 1 格。使用三角面或四边面、正索引、MTL 纯色 `Kd`，无需特定部件名。贴图材质和自发光不在支持范围内。
+自定义资源包的 OBJ 以底部中心为原点，Y 轴向上，1 单位为 1 格。使用三角面或四边面、正索引、MTL 纯色 `Kd`，无需特定部件名。附加模组不支持贴图材质和自发光。
 
 沿用 NewEarth 的 JDK 8 和 `NEWEARTH_JAVA_HOME` 环境。在仓库根目录执行以下命令，首次需先生成 GalaxySpace 开发依赖。第二条命令验证资源重载并将客户端 JAR 和资源包 ZIP 输出到 `build/libs/`。
 

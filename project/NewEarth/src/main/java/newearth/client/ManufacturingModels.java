@@ -39,9 +39,10 @@ public final class ManufacturingModels {
             }
             String path = item.getRegistryName().getPath();
             if (path.equals("tier7_rocket") || path.equals("tier9_rocket") || path.equals("tier10_rocket")) {
-                String model = path.equals("tier7_rocket") ? "extraplanets:rocket_t7" : path.equals("tier9_rocket") ? "extraplanets:rocket_t9_new" : "extraplanets:rocket_t10_new";
+                ModelResourceLocation model = path.equals("tier7_rocket") ? DiscoveryModel.ITEM :
+                        new ModelResourceLocation(path.equals("tier9_rocket") ? "extraplanets:rocket_t9_new" : "extraplanets:rocket_t10_new", "inventory");
                 for (int meta = 0; meta < 5; meta++)
-                    ModelLoader.setCustomModelResourceLocation(item, meta, new ModelResourceLocation(model, "inventory"));
+                    ModelLoader.setCustomModelResourceLocation(item, meta, model);
                 continue;
             }
             int variants=1;
@@ -49,6 +50,7 @@ public final class ManufacturingModels {
         }
     }
     @SubscribeEvent public static void bake(net.minecraftforge.client.event.ModelBakeEvent event) {
+        DiscoveryModel.bake(event);
         for (String name : new String[]{"disassembly_station"}) {
             float scale = .2F;
             net.minecraftforge.common.model.TRSRTransformation transform = new net.minecraftforge.common.model.TRSRTransformation(
