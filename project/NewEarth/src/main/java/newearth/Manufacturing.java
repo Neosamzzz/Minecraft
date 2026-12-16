@@ -21,6 +21,7 @@ import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 import net.minecraftforge.fml.common.registry.GameRegistry;
 import net.minecraftforge.registries.IForgeRegistryModifiable;
+import newearth.storage.PipeInteraction;
 import newearth.storage.PipePort;
 import newearth.storage.StoragePipe;
 
@@ -67,8 +68,8 @@ public final class Manufacturing {
     @SubscribeEvent public static void items(RegistryEvent.Register<Item> event) {
         for (String id : PARTS) register(event, id, id.equals("control_panel") ? new ControlPanelItem() : new Item());
         for (Map.Entry<String, Block> block : BLOCKS.entrySet()) register(event, block.getKey(), new ItemBlock(block.getValue()));
-        register(event, PipePort.INPUT.id, new Item());
-        register(event, PipePort.OUTPUT.id, new Item());
+        register(event, PipePort.INPUT.id, new PipeInteraction.PortItem());
+        register(event, PipePort.OUTPUT.id, new PipeInteraction.PortItem());
         // GS's item hardcodes its tab. Override only that choice for NewEarth's own rocket.
         register(event, "tier7_rocket", new ItemTier6Rocket("newearth.tier7_rocket") {
             @Override public CreativeTabs getCreativeTab() { return ItemCatalogue.TAB; }

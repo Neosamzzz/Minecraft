@@ -1,5 +1,6 @@
 package newearth.client;
 
+import newearth.storage.PipePort;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.particle.ParticleDigging;
@@ -21,16 +22,23 @@ public final class PipeParticles {
 
     private PipeParticles() { }
 
-    public static boolean hit(World world, RayTraceResult target, IBlockState state, int ports, ParticleManager effects) {
+    public static boolean hit(World world, RayTraceResult target, IBlockState state, PipePort part, ParticleManager effects) {
         TextureMap atlas = Minecraft.getMinecraft().getTextureMapBlocks();
-        TextureAtlasSprite core = atlas.getAtlasSprite(CORE);
-        if (core == atlas.getMissingSprite()) return false;
-        if (world.rand.nextBoolean()) {
-            Fragment fragment = new Fragment(world, target.hitVec, Vec3d.ZERO, state);
-            fragment.setBlockPos(target.getBlockPos()).multipleParticleScaleBy(0.8F);
-            fragment.setParticleTexture(sprite(world, atlas, core, ports));
-            effects.addEffect(fragment);
+        String texture;
+        switch (part) {
+            case INPUT: texture = "newearth:blocks/transfer_pipe/import_bus_front"; break;
+            case OUTPUT: texture = "newearth:blocks/transfer_pipe/export_bus_front"; break;
+            case STORAGE: texture = "newearth:blocks/transfer_pipe/interface"; break;
+            case ANCHOR: texture = BUS; break;
+            default: texture = CORE;
         }
+        TextureAtlasSprite sprite = atlas.getAtlasSprite(texture);
+        if (sprite == atlas.getMissingSprite()) return false;
+        Fragment fragment = new Fragment(world, target.hitVec, Vec3d.ZERO, state);
+        fragment.setBlockPos(target.getBlockPos()).multipleParticleScaleBy(0.8F);
+        fragment.setParticleTexture(sprite);
+        if (part == PipePort.INPUT || part == PipePort.OUTPUT) fragment.setRBGColorF(1F, .62F, .32F);
+        effects.addEffect(fragment);
         return true;
     }
 

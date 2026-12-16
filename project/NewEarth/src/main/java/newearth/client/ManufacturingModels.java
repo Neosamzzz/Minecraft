@@ -4,6 +4,8 @@ import micdoodle8.mods.galacticraft.planets.asteroids.blocks.AsteroidBlocks;
 import micdoodle8.mods.galacticraft.planets.asteroids.items.AsteroidsItems;
 import newearth.Manufacturing;
 import newearth.NewEarth;
+import newearth.storage.PipePort;
+import newearth.storage.StoragePipe;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.block.model.ModelResourceLocation;
 import net.minecraft.client.resources.I18n;
@@ -19,6 +21,8 @@ import net.minecraftforge.fml.relauncher.Side;
 public final class ManufacturingModels {
     @SubscribeEvent public static void models(ModelRegistryEvent event) {
         net.minecraftforge.client.model.obj.OBJLoader.INSTANCE.addDomain(NewEarth.MOD_ID);
+        ModelLoader.setCustomStateMapper(Manufacturing.BLOCKS.get(StoragePipe.ID),
+                new net.minecraft.client.renderer.block.statemap.StateMap.Builder().ignore(StoragePipe.PARTS_ONLY).build());
         ModelLoader.setCustomStateMapper(Manufacturing.BLOCKS.get("assembly_station"),
                 new net.minecraft.client.renderer.block.statemap.StateMapperBase() {
                     @Override protected ModelResourceLocation getModelResourceLocation(net.minecraft.block.state.IBlockState state) {
@@ -55,14 +59,25 @@ public final class ManufacturingModels {
                     null, transform);
         }
     }
+    private static void pipeTip(net.minecraftforge.event.entity.player.ItemTooltipEvent event, String key) {
+        event.getToolTip().addAll(Minecraft.getMinecraft().fontRenderer.listFormattedStringToWidth(
+                net.minecraft.util.text.TextFormatting.GRAY + I18n.format("newearth.pipe." + key), 220));
+    }
+
     @SubscribeEvent public static void tooltip(net.minecraftforge.event.entity.player.ItemTooltipEvent event) {
         net.minecraft.item.ItemStack stack=event.getItemStack();
         Item item = stack.getItem();
-        if (item == Manufacturing.ITEMS.get("pipe_import_bus") || item == Manufacturing.ITEMS.get("pipe_export_bus")) {
-            String key = item == Manufacturing.ITEMS.get("pipe_import_bus") ? "newearth.pipe.input" : "newearth.pipe.output";
-            for (String line : new String[]{key, "newearth.pipe.mount"})
-                event.getToolTip().addAll(Minecraft.getMinecraft().fontRenderer.listFormattedStringToWidth(
-                        net.minecraft.util.text.TextFormatting.GRAY + I18n.format(line), 220));
+        PipePort port = PipePort.of(stack);
+        if (port == PipePort.INPUT || port == PipePort.OUTPUT) {
+            pipeTip(event, port == PipePort.INPUT ? "input" : "output");
+            if (net.minecraft.client.gui.GuiScreen.isShiftKeyDown()) {
+                if (port == PipePort.INPUT) {
+                    pipeTip(event, "priority");
+                    pipeTip(event, "order");
+                    pipeTip(event, "isolate");
+                }
+                pipeTip(event, "mount");
+            } else pipeTip(event, "shift");
         }
         boolean miner = item == AsteroidsItems.astroMiner;
         if (miner || item == Item.getItemFromBlock(AsteroidBlocks.blockMinerBase)) {

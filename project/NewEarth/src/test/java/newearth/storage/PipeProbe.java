@@ -15,15 +15,19 @@ import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.init.Blocks;
 import net.minecraft.init.Items;
 import net.minecraft.item.Item;
+import net.minecraft.item.ItemBlock;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.profiler.Profiler;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.tileentity.TileEntityFurnace;
+import net.minecraft.util.EnumActionResult;
 import net.minecraft.util.EnumFacing;
 import net.minecraft.util.EnumHand;
 import net.minecraft.util.ResourceLocation;
 import net.minecraft.util.math.Vec3d;
+import net.minecraft.util.math.AxisAlignedBB;
+import net.minecraft.util.math.RayTraceResult;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent;
 import net.minecraftforge.fml.common.eventhandler.Event;
 import net.minecraft.util.math.BlockPos;
@@ -52,6 +56,7 @@ final class PipeProbe {
         final Map<BlockPos, IBlockState> states = new HashMap<>();
         final List<ItemStack> dropped = new ArrayList<>();
         BlockPos unloaded;
+        boolean denied, obstructed;
         long time;
         int updates;
 
@@ -72,7 +77,23 @@ final class PipeProbe {
             return true;
         }
         @Override public void removeTileEntity(BlockPos pos) { tiles.remove(pos); }
-        @Override public boolean isBlockModifiable(EntityPlayer player, BlockPos pos) { return true; }
+        @Override public boolean isBlockModifiable(EntityPlayer player, BlockPos pos) { return !denied; }
+        @Override public boolean mayPlace(net.minecraft.block.Block block, BlockPos pos, boolean skip, EnumFacing side, Entity entity) {
+            return getBlockState(pos).getBlock().isReplaceable(this, pos);
+        }
+        @Override public boolean checkNoEntityCollision(AxisAlignedBB box) { return !obstructed; }
+        @Override public boolean setBlockState(BlockPos pos, IBlockState state, int flags) {
+            IBlockState old = getBlockState(pos);
+            if (old == state) return false;
+            states.put(pos, state);
+            if (old.getBlock() != state.getBlock() && old.getBlock() instanceof StoragePipe)
+                old.getBlock().breakBlock(this, pos, old);
+            TileEntity tile = tiles.get(pos);
+            if (tile != null && tile.shouldRefresh(this,pos,old,state)) removeTileEntity(pos);
+            if (state.getBlock() instanceof StoragePipe && !tiles.containsKey(pos))
+                put(pos,state.getBlock().createTileEntity(this,state));
+            return true;
+        }
         @Override public void markChunkDirty(BlockPos pos, TileEntity tile) {}
         @Override public void notifyBlockUpdate(BlockPos pos, IBlockState before, IBlockState after, int flags) { updates++; }
         @Override public long getTotalWorldTime() { return time; }
@@ -112,8 +133,12 @@ final class PipeProbe {
 
     static int run() throws Exception {
         TileEntity.register("newearth:storage_pipe", PipeTile.class);
-        Item input = new Item().setRegistryName("newearth:pipe_import_bus");
-        Item output = new Item().setRegistryName("newearth:pipe_export_bus");
+        Item input = new PipeInteraction.PortItem().setRegistryName("newearth:pipe_import_bus");
+        Item output = new PipeInteraction.PortItem().setRegistryName("newearth:pipe_export_bus");
+        Manufacturing.BLOCKS.put(StoragePipe.ID,PIPE);
+        Manufacturing.BLOCKS.put(StoragePipe.SEALED_ID,SEALED);
+        Manufacturing.ITEMS.put(StoragePipe.ID,new ItemBlock(PIPE).setRegistryName("newearth:storage_pipe"));
+        Manufacturing.ITEMS.put(StoragePipe.SEALED_ID,new ItemBlock(SEALED).setRegistryName("newearth:sealed_storage_pipe"));
         Manufacturing.ITEMS.put(PipePort.INPUT.id, input);
         Manufacturing.ITEMS.put(PipePort.OUTPUT.id, output);
         Item ae = new Item().setRegistryName("appliedenergistics2:part").setHasSubtypes(true);
@@ -122,12 +147,18 @@ final class PipeProbe {
         check(PipePort.of(new ItemStack(ae,1,120)) == PipePort.ANCHOR && PipePort.of(new ItemStack(ae,1,220)) == PipePort.STORAGE
                 && PipePort.of(new ItemStack(ae,1,440)) == PipePort.NONE, "Only AE2 storage buses and anchors are accepted");
         topology();
+        targeting();
         interactions(ae);
+        storageOnly();
         drawerBoundary();
         distribution();
         machines();
         recovery();
         models();
+        for (String id : new String[]{StoragePipe.ID,StoragePipe.SEALED_ID}) {
+            Manufacturing.ITEMS.remove(id);
+            Manufacturing.BLOCKS.remove(id);
+        }
         Manufacturing.ITEMS.remove(PipePort.INPUT.id);
         Manufacturing.ITEMS.remove(PipePort.OUTPUT.id);
         System.out.println("Pipe transport and rendering: " + checks + " checks passed");
@@ -138,8 +169,8 @@ final class PipeProbe {
         check(!PIPE.isFullCube(PIPE.getDefaultState()) && !PIPE.isSealed(null, C, UP)
                 && SEALED.isFullCube(SEALED.getDefaultState()) && SEALED.isSealed(null, C, UP), "Airtight casing remains solid");
         for (StoragePipe block : new StoragePipe[]{PIPE, SEALED}) {
-            check(block.getBlockState().getValidStates().size() == 1 && block.getMetaFromState(block.getDefaultState()) == 0
-                    && block.getStateFromMeta(0) == block.getDefaultState(), "One persistent block state per pipe");
+            check(block.getBlockState().getValidStates().size() == (block == PIPE ? 2 : 1) && block.getMetaFromState(block.getDefaultState()) == 0
+                    && block.getStateFromMeta(0) == block.getDefaultState(), "Existing meta 0 pipes keep their cores");
             for (EnumFacing face : VALUES) {
                 Grid g = new Grid();
                 PipeTile root = g.pipe(C, block);
@@ -162,9 +193,8 @@ final class PipeProbe {
                 check(PipeNetwork.scan(g,C).pipes.size() == 2, "Removing an anchor reconnects both directions");
             }
         }
-        check(StoragePipe.selectedFace(UP, .5, .8, .05, false) == NORTH
-                && StoragePipe.selectedFace(UP, .98, 1, .5, true) == EAST
-                && StoragePipe.selectedFace(UP, .5, 1, .5, true) == UP, "Hidden side and center targeting");
+        check(StoragePipe.partsOnly(PIPE.getStateFromMeta(1)) && PIPE.getMetaFromState(PIPE.getStateFromMeta(1))==1
+                && !StoragePipe.partsOnly(SEALED.getDefaultState()), "Part-only hosts have one distinct saved state");
         Grid g = new Grid();
         g.pipe(C.west(), PIPE);
         g.pipe(C, PIPE);
@@ -174,47 +204,168 @@ final class PipeProbe {
         check(StoragePipe.straightSide(StoragePipe.shape(g,C)) == null, "Branch restores the core");
     }
 
-    private static void interactions(Item ae) {
-        Grid g = new Grid();
-        PipeTile pipe = g.pipe(C, PIPE);
-        EntityPlayer player = new EntityPlayer(g, new com.mojang.authlib.GameProfile(UUID.randomUUID(), "builder")) {
-            @Override public boolean isCreative() { return false; }
+    private static void targeting() {
+        for (StoragePipe block : new StoragePipe[]{PIPE, SEALED}) for (EnumFacing side : VALUES) {
+            Vec3d center = new Vec3d(C).add(.5,.5,.5);
+            Vec3d axis = new Vec3d(side.getDirectionVec());
+            for (PipePort port : new PipePort[]{PipePort.INPUT,PipePort.OUTPUT,PipePort.STORAGE,PipePort.ANCHOR}) {
+                Grid g = new Grid();
+                PipeTile pipe = g.pipe(C,block);
+                mount(pipe,side,port);
+                RayTraceResult ray = block.collisionRayTrace(block.getDefaultState(),g,C,center.add(axis.scale(2)),center);
+                check(ray!=null && ray.sideHit==side && block.partAt(pipe,side,StoragePipe.local(C,ray.hitVec))==side,
+                        "Ray selects " + port + " from " + side);
+                if (port==PipePort.INPUT || port==PipePort.OUTPUT)
+                    check(PipePort.of(block.getPickBlock(block.getDefaultState(),ray,g,C,null))==port,
+                            "Pick block returns the targeted port");
+                if (block==SEALED) {
+                    Vec3d corner=StoragePipe.local(C,ray.hitVec).add(side.getAxis()==EnumFacing.Axis.X
+                            ? new Vec3d(0,.44,0) : new Vec3d(.44,0,0));
+                    check(block.partAt(pipe,side,corner)==null, "Casing outside the face badge selects the casing");
+                } else {
+                    check(PIPE.partAt(pipe,side,new Vec3d(.5,.5,.5))==null, "Ports never overlap the pipe core");
+                    check(StoragePipe.partBounds(port,side,false).grow(1e-5).contains(StoragePipe.local(C,ray.hitVec)),
+                            "Selection and collision agree");
+                }
+            }
+            if (block==PIPE) {
+                Grid g = new Grid();
+                g.pipe(C,PIPE);
+                g.pipe(C.offset(side),PIPE);
+                g.pipe(C.offset(side.getOpposite()),PIPE);
+                RayTraceResult ray=PIPE.collisionRayTrace(PIPE.getDefaultState(),g,C,center.add(axis.scale(2)),center);
+                check(ray!=null && ray.hitVec.squareDistanceTo(center.add(axis.scale(.5)))<1e-9,
+                        "Straight span reaches its neighbor on " + side);
+            }
+        }
+    }
+
+    private static EntityPlayer player(Grid g) {
+        return new EntityPlayer(g, new com.mojang.authlib.GameProfile(UUID.randomUUID(), "builder")) {
+            @Override public boolean isCreative() { return capabilities.isCreativeMode; }
             @Override public boolean isSpectator() { return false; }
         };
-        ItemStack bus = new ItemStack(ae, 2, 220);
-        player.setHeldItem(EnumHand.MAIN_HAND, bus);
-        PlayerInteractEvent.RightClickBlock event = new PlayerInteractEvent.RightClickBlock(player, EnumHand.MAIN_HAND, C, UP, Vec3d.ZERO);
-        StoragePipe.usePart(event);
-        check(event.getUseBlock() == Event.Result.ALLOW && event.getUseItem() == Event.Result.DENY,
-                "Storage bus placement goes to the pipe before AE2 item placement");
-        event = new PlayerInteractEvent.RightClickBlock(player, EnumHand.MAIN_HAND, C.up(), UP, Vec3d.ZERO);
-        StoragePipe.usePart(event);
-        check(event.getUseBlock() == Event.Result.DEFAULT && event.getUseItem() == Event.Result.DEFAULT,
-                "Normal AE2 item interaction is untouched away from pipes");
-        for (int i = 0; i < 2; i++)
-            PIPE.onBlockActivated(g,C,PIPE.getDefaultState(),player,EnumHand.MAIN_HAND,UP,.5F,.8F,.2F);
-        check(pipe.part(NORTH) == PipePort.STORAGE && bus.getCount() == 1, "Installing twice on a hidden face costs one part");
-        pipe.detach(NORTH);
-        player.setHeldItem(EnumHand.MAIN_HAND, Manufacturing.own(PipePort.INPUT.id));
-        PIPE.onBlockActivated(g,C,PIPE.getDefaultState(),player,EnumHand.MAIN_HAND,UP,.5F,.8F,.5F);
-        check(player.getHeldItemMainhand().isEmpty() && pipe.part(UP) == PipePort.INPUT, "A survival mount consumes one item");
-        pipe.keep(UP,new ItemStack(Items.COAL));
+    }
+
+    private static PlayerInteractEvent.RightClickBlock click(EntityPlayer player, BlockPos pos, EnumFacing side, Vec3d local) {
+        PlayerInteractEvent.RightClickBlock event = new PlayerInteractEvent.RightClickBlock(player, EnumHand.MAIN_HAND,
+                pos, side, local.add(pos.getX(),pos.getY(),pos.getZ())) {
+            // Forge normally adds this override via its runtime event transformer.
+            @Override public boolean isCancelable() { return true; }
+        };
+        PipeInteraction.use(event);
+        return event;
+    }
+
+    private static EnumActionResult port(EntityPlayer player, BlockPos pos, EnumFacing side) {
+        return player.getHeldItemMainhand().getItem().onItemUse(player,player.world,pos,EnumHand.MAIN_HAND,side,.5F,.5F,.5F);
+    }
+
+    private static void interactions(Item ae) {
+        Item wrench = new Item().setRegistryName("appliedenergistics2:certus_quartz_wrench");
+        for (EnumFacing side : VALUES) {
+            Grid g = new Grid();
+            EntityPlayer player = player(g);
+            BlockPos machine = C.offset(side);
+            g.states.put(machine,Blocks.FURNACE.getDefaultState());
+            player.setSneaking(true);
+            ItemStack stack = new ItemStack(Manufacturing.ITEMS.get(PipePort.INPUT.id),2);
+            stack.setStackDisplayName("Intake");
+            player.setHeldItem(EnumHand.MAIN_HAND,stack);
+            check(port(player,machine,side.getOpposite())==EnumActionResult.SUCCESS && stack.getCount()==1,
+                    "Machine-first port consumes exactly one item");
+            PipeTile pipe = StoragePipe.tile(g,C);
+            check(pipe!=null && pipe.part(side)==PipePort.INPUT && StoragePipe.partsOnly(g.getBlockState(C))
+                    && PipeNetwork.scan(g,C).pipes.isEmpty(), "Machine-first port faces the machine and is passive " + side);
+            check(port(player,machine,side.getOpposite())==EnumActionResult.FAIL && stack.getCount()==1,
+                    "An occupied mounting face never consumes an additional port");
+            check(PIPE.getItemDropped(g.getBlockState(C),g.rand,0)==Items.AIR, "A standalone port cannot drop a free pipe");
+            Vec3d center = new Vec3d(.5,.5,.5);
+            Vec3d offset = new Vec3d(side.getDirectionVec());
+            Vec3d face = center.add(offset.scale(.3125));
+            ItemStack core = Manufacturing.own(StoragePipe.ID);
+            player.setHeldItem(EnumHand.MAIN_HAND,core);
+            check(click(player,C,side.getOpposite(),face).getCancellationResult()==EnumActionResult.SUCCESS
+                    && core.isEmpty() && !StoragePipe.partsOnly(g.getBlockState(C)) && StoragePipe.tile(g,C)==pipe,
+                    "A real pipe can be added to the same block");
+            check(pipe.part(side)==PipePort.INPUT && "Intake".equals(pipe.drop(side).getDisplayName()), "Filling the center preserves the mounted item");
+            player.setHeldItem(EnumHand.MAIN_HAND,ItemStack.EMPTY);
+            check(!click(player,C,side,face).isCanceled() && pipe.hasParts(), "Sneaking empty-handed leaves the port alone");
+            player.setHeldItem(EnumHand.MAIN_HAND,new ItemStack(wrench));
+            Vec3d back = center.subtract(offset.scale(.3125));
+            pipe.keep(side,new ItemStack(Items.COAL));
+            check(click(player,C,side.getOpposite(),back).getCancellationResult()==EnumActionResult.SUCCESS
+                    && StoragePipe.partsOnly(g.getBlockState(C)) && pipe.hasParts() && pipe.pending(side).getCount()==1
+                    && g.dropped.size()==1 && g.dropped.get(0).getItem()==Manufacturing.ITEMS.get(StoragePipe.ID),
+                    "Removing the center leaves the port and its pending item in place");
+            ItemStack sealed = Manufacturing.own(StoragePipe.SEALED_ID);
+            player.setHeldItem(EnumHand.MAIN_HAND,sealed);
+            click(player,machine,side.getOpposite(),center);
+            check(sealed.isEmpty() && g.getBlockState(C).getBlock()==SEALED && StoragePipe.tile(g,C)==pipe
+                    && pipe.part(side)==PipePort.INPUT && g.dropped.size()==1, "Sealed casing retains the same tile through a block ID change");
+            player.setHeldItem(EnumHand.MAIN_HAND,new ItemStack(wrench));
+            click(player,C,side.getOpposite(),center.subtract(offset.scale(.5)));
+            check(StoragePipe.partsOnly(g.getBlockState(C)) && StoragePipe.tile(g,C)==pipe && g.dropped.size()==2,
+                    "Removing a casing keeps the mounted part");
+            check(PIPE.partAt(pipe,side.getOpposite(),face)==side,"Exact plate hit " + face + " extent=" + StoragePipe.partBounds(PipePort.INPUT,side,false));
+            PlayerInteractEvent.RightClickBlock last = click(player,C,side.getOpposite(),face);
+            check(last.isCanceled() && last.getCancellationResult()==EnumActionResult.SUCCESS, "Dismount the selected plate");
+            check(g.getTileEntity(C)==null && g.getBlockState(C).getBlock()==Blocks.AIR && g.dropped.size()==4
+                    && g.dropped.get(3).getItem()==Items.COAL && "Intake".equals(g.dropped.get(2).getDisplayName()),
+                    "Removing the last part releases its contents once and clears the host " + side);
+        }
+
+        Grid g = new Grid();
+        PipeTile pipe = g.pipe(C,PIPE);
+        EntityPlayer player = player(g);
+        ItemStack bus = new ItemStack(ae,2,220);
+        player.setHeldItem(EnumHand.MAIN_HAND,bus);
+        Vec3d hit = new Vec3d(.5,.8125,.2);
+        check(!click(player,C.up(2),UP,hit).isCanceled(), "Native AE2 placement is unaffected away from NewEarth pipes");
+        check(click(player,C,UP,hit).isCanceled() && pipe.part(UP)==PipePort.STORAGE && pipe.part(NORTH)==PipePort.NONE
+                && bus.getCount()==1, "A click near an edge still mounts on the clicked face");
+        check(click(player,C,UP,hit).getCancellationResult()==EnumActionResult.FAIL && bus.getCount()==1,
+                "A blocked shared bus placement cannot spill over into a native host");
+        check(click(player,C.east(),WEST,hit).isCanceled() && pipe.part(EAST)==PipePort.STORAGE && bus.isEmpty(),
+                "A shared bus can target the machine side of an adjacent pipe");
+        g.pipe(C.south(),PIPE);
+        player.setHeldItem(EnumHand.MAIN_HAND,new ItemStack(ae,1,120));
+        click(player,C,UP,new Vec3d(.5,.75,.9));
+        check(pipe.part(SOUTH)==PipePort.ANCHOR && PipeNetwork.scan(g,C).pipes.size()==1,
+                "A one-sided anchor can be placed on an existing arm");
+        player.setHeldItem(EnumHand.MAIN_HAND,Manufacturing.own(PipePort.OUTPUT.id));
+        g.denied=true;
+        check(port(player,C,WEST)==EnumActionResult.FAIL && !player.getHeldItemMainhand().isEmpty(),"Protected pipe rejects placement");
+        g.denied=false;
+        g.obstructed=true;
+        check(port(player,C,WEST)==EnumActionResult.FAIL && !player.getHeldItemMainhand().isEmpty(),"Placement respects entity collisions");
+        g.obstructed=false;
+        check(port(player,C,WEST)==EnumActionResult.SUCCESS && player.getHeldItemMainhand().isEmpty(), "An ordinary port mounts on the pipe directly");
+        player.setHeldItem(EnumHand.MAIN_HAND,new ItemStack(wrench));
+        check(!click(player,C,UP,hit).isCanceled(), "An unsneaking wrench does not dismantle a part");
         player.setSneaking(true);
-        player.setHeldItem(EnumHand.OFF_HAND, new ItemStack(Items.SHIELD));
-        event = new PlayerInteractEvent.RightClickBlock(player, EnumHand.MAIN_HAND, C, UP, Vec3d.ZERO);
-        StoragePipe.usePart(event);
-        check(event.getUseBlock() == Event.Result.ALLOW, "Off-hand tools cannot block empty-hand removal");
-        PIPE.onBlockActivated(g,C,PIPE.getDefaultState(),player,EnumHand.MAIN_HAND,UP,.5F,.8F,.5F);
-        check(pipe.part(UP) == PipePort.NONE && pipe.pending(UP).isEmpty() && player.inventory.hasItemStack(Manufacturing.own(PipePort.INPUT.id))
-                && g.dropped.size()==1 && g.dropped.get(0).getItem()==Items.COAL, "Dismount returns the port and releases a pending item once");
+        click(player,C,UP,new Vec3d(.15,.625,.5));
+        check(pipe.part(WEST)==PipePort.NONE && pipe.part(UP)==PipePort.STORAGE && !StoragePipe.partsOnly(g.getBlockState(C))
+                && g.dropped.size()==1 && PipePort.of(g.dropped.get(0))==PipePort.OUTPUT, "Wrenching the side of a port targets its actual shape");
+        player.capabilities.isCreativeMode=true;
+        player.setHeldItem(EnumHand.MAIN_HAND,Manufacturing.own(PipePort.INPUT.id));
+        check(port(player,C,DOWN)==EnumActionResult.SUCCESS && !player.getHeldItemMainhand().isEmpty(),
+                "Creative mounting leaves the held item intact");
+        pipe.keep(DOWN,new ItemStack(Items.GOLD_INGOT));
         g.dropped.clear();
-        mount(pipe, EAST, PipePort.OUTPUT);
-        mount(pipe, WEST, PipePort.INPUT);
-        pipe.keep(WEST, new ItemStack(Items.GOLD_INGOT));
-        PIPE.breakBlock(g,C,PIPE.getDefaultState());
-        check(g.getTileEntity(C) == null && g.dropped.size() == 3 && g.dropped.stream().anyMatch(s->s.getItem()==Items.GOLD_INGOT)
+        PIPE.removedByPlayer(PIPE.getDefaultState(),g,C,player,false);
+        check(g.getTileEntity(C)==null && g.dropped.size()==1 && g.dropped.get(0).getItem()==Items.GOLD_INGOT,
+                "Creative mining preserves cargo without duplicating parts");
+
+        g = new Grid();
+        pipe = g.pipe(C,PIPE);
+        mount(pipe,EAST,PipePort.OUTPUT);
+        mount(pipe,WEST,PipePort.INPUT);
+        pipe.keep(WEST,new ItemStack(Items.COAL));
+        PIPE.removedByPlayer(PIPE.getDefaultState(),g,C,player(g),true);
+        check(g.getTileEntity(C)==null && g.dropped.size()==3 && g.dropped.stream().anyMatch(s->s.getItem()==Items.COAL)
                 && g.dropped.stream().anyMatch(s->PipePort.of(s)==PipePort.INPUT)
-                && g.dropped.stream().anyMatch(s->PipePort.of(s)==PipePort.OUTPUT), "Breaking a pipe returns its parts and pending item once");
+                && g.dropped.stream().anyMatch(s->PipePort.of(s)==PipePort.OUTPUT), "Survival mining returns parts and pending items once");
     }
 
     private static void drawerBoundary() {
@@ -290,6 +441,51 @@ final class PipeProbe {
         return checks - before;
     }
 
+    private static void storageOnly() {
+        Grid g = new Grid();
+        PipeTile a=g.pipe(C,PIPE), b=g.pipe(C.east(),PIPE), low=g.pipe(C.east().down(),SEALED);
+        ItemStackHandler in=stock(6), first=stock(63), second=stock(63), third=stock(63);
+        g.inventory(C.west(),EAST,in);
+        g.inventory(low.getPos().east(),WEST,first);
+        g.inventory(C.down(),UP,second);
+        g.inventory(C.up(),DOWN,third);
+        mount(a,WEST,PipePort.INPUT);
+        mount(a,UP,PipePort.STORAGE);
+        mount(a,DOWN,PipePort.STORAGE);
+        mount(low,EAST,PipePort.STORAGE);
+        mount(a,NORTH,PipePort.OUTPUT);
+        g.inventory(C.north(),SOUTH,new ItemStackHandler(1) {
+            @Override public ItemStack insertItem(int slot, ItemStack item, boolean simulate) {
+                throw new AssertionError("Storage networks must not even probe an ordinary output");
+            }
+        });
+        g.tick(a,b,low);
+        check(first.getStackInSlot(0).getCount()==64 && second.getStackInSlot(0).getCount()==63,
+                "Lower pipe coordinates win even on a longer route");
+        g.tick(a,b,low);
+        check(second.getStackInSlot(0).getCount()==64 && third.getStackInSlot(0).getCount()==63,
+                "Down precedes up on the same pipe regardless of installation order");
+        g.tick(a,b,low);
+        check(third.getStackInSlot(0).getCount()==64 && in.getStackInSlot(0).getCount()==3,
+                "The first accepting storage gets the item");
+        g.tick(a,b,low);
+        check(in.getStackInSlot(0).getCount()==3, "No fallback to ordinary outputs after all storage fills");
+        a.keep(WEST,new ItemStack(Items.IRON_INGOT));
+        g.tick(a,b,low);
+        check(!a.pending(WEST).isEmpty() && in.getStackInSlot(0).getCount()==3, "Pending cargo follows the same rule");
+        first.setStackInSlot(0,ItemStack.EMPTY);
+        g.tick(a,b,low);
+        check(a.pending(WEST).isEmpty() && first.getStackInSlot(0).getCount()==1 && in.getStackInSlot(0).getCount()==3,
+                "As soon as storage reopens the original pending item moves first");
+        a.detach(UP);
+        a.detach(DOWN);
+        low.detach(EAST);
+        ItemStackHandler out=stock(0);
+        g.inventory(C.north(),SOUTH,out);
+        g.tick(a,b,low);
+        check(out.getStackInSlot(0).getCount()==1, "Removing the final storage bus restores distribution");
+    }
+
     private static void distribution() {
         Grid g = new Grid();
         PipeTile a = g.pipe(C, PIPE), b = g.pipe(C.east(), SEALED), c = g.pipe(C.east(2), PIPE);
@@ -307,16 +503,17 @@ final class PipeProbe {
         check(a.lights() != 0 && b.lights() != 0 && c.lights() != 0 && branch.lights() == 0,
                 "Only the route to storage lights up");
         g.tick(branch,c,b,a);
-        check(out.getStackInSlot(0).getCount() == 1 && branch.lights() != 0, "Full storage falls back to normal output");
-        out.setStackInSlot(0,new ItemStack(Items.GOLD_INGOT,64));
+        check(out.getStackInSlot(0).isEmpty() && branch.lights()==0 && in.getStackInSlot(0).getCount()==9,
+                "Full storage never falls back to an output");
+        g.tiles.remove(c.getPos().east());
         g.tick(a,b,c,branch);
         g.tick(a,b,c,branch);
-        check(in.getStackInSlot(0).getCount() == 8 && a.lights() == 0 && b.lights() == 0
+        check(in.getStackInSlot(0).getCount() == 9 && out.getStackInSlot(0).isEmpty() && a.lights() == 0 && b.lights() == 0
                 && branch.lights() == 0, "No extraction or residual glow while blocked");
+        g.inventory(c.getPos().east(),WEST,store);
         g.unloaded = C.east();
-        out.setStackInSlot(0,ItemStack.EMPTY);
         g.tick(a);
-        check(in.getStackInSlot(0).getCount() == 8, "Partial network does not load chunks or divert to output");
+        check(in.getStackInSlot(0).getCount() == 9, "Partial network does not load chunks or divert to output");
         g.unloaded = null;
         a.detach(WEST);
         g.tick(a,b,c,branch);
@@ -484,6 +681,16 @@ final class PipeProbe {
         for (StoragePipe pipe : new StoragePipe[]{PIPE,SEALED}) {
             PipeModel renderer = new PipeModel(empty,pipe==SEALED,models,sprites::get);
             junction(pipe, renderer, sprites.get(new ResourceLocation("minecraft:blocks/snow")));
+            if (pipe==PIPE) {
+                IExtendedBlockState state = (IExtendedBlockState) PIPE.getStateFromMeta(1);
+                int shape = PipePort.INPUT.on(0,DOWN.getIndex());
+                List<BakedQuad> quads = renderer.getQuads(state.withProperty(StoragePipe.SHAPE,shape),null,0);
+                check(!quads.isEmpty() && quads.stream().noneMatch(q->q.getSprite()==sprites.get(new ResourceLocation("minecraft:blocks/snow"))),
+                        "Standalone parts have no pipe indicators");
+                for (BakedQuad q : quads) for (int i=0;i<4;i++)
+                    check(Float.intBitsToFloat(q.getVertexData()[i*q.getFormat().getIntegerSize()+1])<=.18751F,
+                            "A standalone bottom port renders at the bottom and has no core");
+            }
             for (EnumFacing dir : VALUES) {
                 for (PipePort port : new PipePort[]{PipePort.INPUT,PipePort.OUTPUT,PipePort.STORAGE,PipePort.ANCHOR}) {
                     int mask = port.on(0,dir.getIndex());

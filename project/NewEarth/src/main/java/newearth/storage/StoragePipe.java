@@ -5,11 +5,11 @@ import java.util.Arrays;
 import java.util.List;
 import javax.annotation.Nullable;
 import micdoodle8.mods.galacticraft.api.block.IPartialSealableBlock;
-import newearth.NewEarth;
 import newearth.client.PipeParticles;
 import net.minecraft.block.Block;
 import net.minecraft.block.material.Material;
 import net.minecraft.block.properties.IProperty;
+import net.minecraft.block.properties.PropertyBool;
 import net.minecraft.block.state.BlockFaceShape;
 import net.minecraft.block.state.BlockStateContainer;
 import net.minecraft.block.state.IBlockState;
@@ -17,6 +17,8 @@ import net.minecraft.client.particle.ParticleManager;
 import net.minecraft.creativetab.CreativeTabs;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.init.Items;
+import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.nbt.NBTTagList;
@@ -24,9 +26,7 @@ import net.minecraft.network.NetworkManager;
 import net.minecraft.network.play.server.SPacketUpdateTileEntity;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.EnumFacing;
-import net.minecraft.util.EnumHand;
 import net.minecraft.util.ITickable;
-import net.minecraft.util.ResourceLocation;
 import net.minecraft.util.math.AxisAlignedBB;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.RayTraceResult;
@@ -38,18 +38,15 @@ import net.minecraft.world.chunk.Chunk;
 import net.minecraftforge.common.property.ExtendedBlockState;
 import net.minecraftforge.common.property.IExtendedBlockState;
 import net.minecraftforge.common.property.IUnlistedProperty;
-import net.minecraftforge.event.entity.player.PlayerInteractEvent;
-import net.minecraftforge.fml.common.Mod;
-import net.minecraftforge.fml.common.eventhandler.Event;
-import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 import net.minecraftforge.fml.relauncher.Side;
 import net.minecraftforge.fml.relauncher.SideOnly;
 import org.apache.logging.log4j.LogManager;
 
-@Mod.EventBusSubscriber(modid = NewEarth.MOD_ID)
 public class StoragePipe extends Block implements IPartialSealableBlock {
     public static final String ID = "storage_pipe";
     public static final String SEALED_ID = "sealed_storage_pipe";
+    // Meta 0 keeps every existing pipe intact. Meta 1 holds only the mounted parts.
+    public static final PropertyBool PARTS_ONLY = PropertyBool.create("parts_only");
     // Three bits per face plus a separate mask for the actual path of recent transfers.
     public static final int LIGHT_SHIFT = 18;
     public static final IUnlistedProperty<Integer> SHAPE = new IUnlistedProperty<Integer>() {
@@ -60,6 +57,7 @@ public class StoragePipe extends Block implements IPartialSealableBlock {
     };
     private static final AxisAlignedBB CENTER = box(3, 3, 3, 13, 13, 13);
     private static final AxisAlignedBB ARM = box(4, 4, 0, 12, 12, 3);
+    private static final AxisAlignedBB STRAIGHT_ARM = box(3, 3, 0, 13, 13, 3);
     private static final AxisAlignedBB SPAN = box(3, 3, 0, 13, 13, 16);
     private static final AxisAlignedBB[] INPUT = {
             box(4, 4, 0, 12, 12, 1), box(5, 5, 1, 11, 11, 2), box(6, 6, 2, 10, 10, 3)
@@ -76,6 +74,7 @@ public class StoragePipe extends Block implements IPartialSealableBlock {
     private StoragePipe(boolean sealed) {
         super(Material.IRON);
         this.sealed = sealed;
+        if (!sealed) setDefaultState(getDefaultState().withProperty(PARTS_ONLY, false));
         setHardness(2F);
         setLightOpacity(sealed ? 255 : 0);
         setCreativeTab(CreativeTabs.MISC);
@@ -87,11 +86,26 @@ public class StoragePipe extends Block implements IPartialSealableBlock {
 
     @Override protected BlockStateContainer createBlockState() {
         // Do not enumerate six independent mount types and light flags in the blockstate registry.
-        return new ExtendedBlockState(this, new IProperty<?>[0], new IUnlistedProperty<?>[]{SHAPE});
+        IProperty<?>[] listed = this instanceof Sealed ? new IProperty<?>[0] : new IProperty<?>[]{PARTS_ONLY};
+        return new ExtendedBlockState(this, listed, new IUnlistedProperty<?>[]{SHAPE});
     }
 
-    @Override public IBlockState getStateFromMeta(int meta) { return getDefaultState(); }
-    @Override public int getMetaFromState(IBlockState state) { return 0; }
+    public static boolean partsOnly(IBlockState state) {
+        return state.getBlock() instanceof StoragePipe && !((StoragePipe) state.getBlock()).sealed
+                && state.getValue(PARTS_ONLY);
+    }
+
+    static boolean connectedPipe(IBlockState state) {
+        return state.getBlock() instanceof StoragePipe && !partsOnly(state);
+    }
+
+    @Override public IBlockState getStateFromMeta(int meta) {
+        return !sealed && meta == 1 ? getDefaultState().withProperty(PARTS_ONLY, true) : getDefaultState();
+    }
+    @Override public int getMetaFromState(IBlockState state) { return partsOnly(state) ? 1 : 0; }
+    @Override public Item getItemDropped(IBlockState state, java.util.Random random, int fortune) {
+        return partsOnly(state) ? Items.AIR : super.getItemDropped(state, random, fortune);
+    }
     @Override public boolean isOpaqueCube(IBlockState state) { return sealed; }
     @Override public boolean isFullCube(IBlockState state) { return sealed; }
     @Override public boolean isSealed(World world, BlockPos pos, EnumFacing side) { return sealed; }
@@ -107,12 +121,13 @@ public class StoragePipe extends Block implements IPartialSealableBlock {
 
     static int shape(IBlockAccess world, BlockPos pos) {
         PipeTile self = tile(world, pos);
+        if (partsOnly(world.getBlockState(pos))) return self == null ? 0 : self.mounts;
         int model = self == null ? 0 : self.mounts | (self.lit << LIGHT_SHIFT);
         for (EnumFacing face : EnumFacing.VALUES) {
             if (PipePort.at(model, face.getIndex()) != PipePort.NONE) continue;
             BlockPos neighbor = pos.offset(face);
             if (world instanceof World && !((World) world).isBlockLoaded(neighbor)) continue;
-            if (!(world.getBlockState(neighbor).getBlock() instanceof StoragePipe)) continue;
+            if (!connectedPipe(world.getBlockState(neighbor))) continue;
             PipeTile other = tile(world, neighbor);
             if (other != null && other.part(face.getOpposite()) == PipePort.NONE)
                 model = PipePort.PIPE.on(model, face.getIndex());
@@ -150,7 +165,7 @@ public class StoragePipe extends Block implements IPartialSealableBlock {
             result.add(rotate(SPAN, straight));
             return result;
         }
-        result.add(CENTER);
+        if (!partsOnly(world.getBlockState(pos))) result.add(CENTER);
         for (EnumFacing side : EnumFacing.VALUES) {
             PipePort part = PipePort.at(model, side.getIndex());
             if (part == PipePort.NONE) continue;
@@ -158,15 +173,14 @@ public class StoragePipe extends Block implements IPartialSealableBlock {
                 result.add(rotate(ARM, side));
                 continue;
             }
-            AxisAlignedBB[] pieces = part == PipePort.INPUT ? INPUT : part == PipePort.OUTPUT ? OUTPUT
-                    : part == PipePort.STORAGE ? STORAGE : ANCHOR;
-            for (AxisAlignedBB piece : pieces) result.add(rotate(piece, side));
+            for (AxisAlignedBB piece : pieces(part)) result.add(rotate(piece, side));
         }
         return result;
     }
 
     @Override public AxisAlignedBB getBoundingBox(IBlockState state, IBlockAccess world, BlockPos pos) {
         List<AxisAlignedBB> boxes = boxes(world, pos);
+        if (boxes.isEmpty()) return new AxisAlignedBB(0, 0, 0, 0, 0, 0);
         AxisAlignedBB bounds = boxes.get(0);
         for (int i = 1; i < boxes.size(); i++) bounds = bounds.union(boxes.get(i));
         return bounds;
@@ -187,71 +201,121 @@ public class StoragePipe extends Block implements IPartialSealableBlock {
         return nearest;
     }
 
-    // Clicking an arm or the outer rim also selects a face hidden behind a machine or a parallel pipe.
-    static EnumFacing selectedFace(EnumFacing hit, double x, double y, double z, boolean sealed) {
-        double best = sealed ? 0.375 : 0.25;
-        EnumFacing selected = hit;
+    static AxisAlignedBB coreBounds(Block block) {
+        return block instanceof Sealed ? FULL_BLOCK_AABB : CENTER;
+    }
+
+    boolean hitsCore(World world, BlockPos pos, Vec3d point) {
+        if (partsOnly(world.getBlockState(pos))) return false;
+        if (coreBounds(this).grow(1e-5).contains(point)) return true;
+        if (sealed) return false;
+        int shape = shape(world, pos);
+        EnumFacing straight = straightSide(shape);
+        if (straight != null) return rotate(SPAN, straight).grow(1e-5).contains(point);
+        for (EnumFacing side : EnumFacing.VALUES)
+            if (PipePort.at(shape, side.getIndex()) == PipePort.PIPE && rotate(ARM, side).grow(1e-5).contains(point))
+                return true;
+        return false;
+    }
+
+    private static AxisAlignedBB[] pieces(PipePort part) {
+        switch (part) {
+            case INPUT: return INPUT;
+            case OUTPUT: return OUTPUT;
+            case STORAGE: return STORAGE;
+            case ANCHOR: return ANCHOR;
+            default: throw new IllegalArgumentException("No mounted shape for " + part);
+        }
+    }
+
+    static AxisAlignedBB partBounds(PipePort part, EnumFacing side, boolean flush) {
+        AxisAlignedBB[] pieces = pieces(part);
+        if (flush) {
+            // The sealed model displays only the front plate, flush against the solid casing.
+            double i = pieces[0].minX;
+            return rotate(new AxisAlignedBB(i, i, 0, 1-i, 1-i, 1D/64), side);
+        }
+        AxisAlignedBB bounds = pieces[0];
+        for (int i = 1; i < pieces.length; i++) bounds = bounds.union(pieces[i]);
+        return rotate(bounds, side);
+    }
+
+    @Nullable EnumFacing partAt(PipeTile pipe, EnumFacing hit, Vec3d local) {
         for (EnumFacing side : EnumFacing.VALUES) {
-            if (side.getAxis() == hit.getAxis()) continue;
-            double offset = side.getXOffset() * (x - 0.5) + side.getYOffset() * (y - 0.5) + side.getZOffset() * (z - 0.5);
-            if (offset > best) {
-                selected = side;
-                best = offset;
+            PipePort part = pipe.part(side);
+            if (part == PipePort.NONE) continue;
+            if (sealed) {
+                if (side == hit && partBounds(part, side, true).grow(1e-5).contains(local)) return side;
+            } else {
+                for (AxisAlignedBB piece : pieces(part))
+                    if (rotate(piece, side).grow(1e-5).contains(local)) return side;
             }
         }
-        return selected;
+        return null;
     }
 
-    // The AE2 items must not place their own cable host in the block beside this pipe.
-    @SubscribeEvent public static void usePart(PlayerInteractEvent.RightClickBlock event) {
-        if (event.getUseBlock() == Event.Result.DENY) return;
-        boolean detach = event.getHand() == EnumHand.MAIN_HAND && event.getItemStack().isEmpty()
-                && event.getEntityPlayer().isSneaking();
-        if (!detach && PipePort.of(event.getItemStack()) == PipePort.NONE) return;
-        if (event.getWorld().getBlockState(event.getPos()).getBlock() instanceof StoragePipe) {
-            event.setUseBlock(Event.Result.ALLOW);
-            event.setUseItem(Event.Result.DENY);
+    static Vec3d local(BlockPos pos, Vec3d point) {
+        return point.subtract(pos.getX(), pos.getY(), pos.getZ());
+    }
+
+    // A cable anchor aimed at the side of a connecting arm cuts that specific link.
+    static EnumFacing anchorSide(World world, BlockPos pos, EnumFacing hit, Vec3d local) {
+        int shape = shape(world, pos);
+        AxisAlignedBB arm = straightSide(shape) == null ? ARM : STRAIGHT_ARM;
+        for (EnumFacing side : EnumFacing.VALUES) {
+            if (PipePort.at(shape, side.getIndex()) != PipePort.PIPE) continue;
+            if (rotate(arm, side).grow(1e-5).contains(local) && !CENTER.grow(1e-5).contains(local)) return side;
         }
+        return hit;
     }
 
-    @Override public boolean onBlockActivated(World world, BlockPos pos, IBlockState state, EntityPlayer player,
-            EnumHand hand, EnumFacing hit, float x, float y, float z) {
-        ItemStack held = player.getHeldItem(hand);
-        boolean remove = hand == EnumHand.MAIN_HAND && player.isSneaking() && held.isEmpty();
-        PipePort part = PipePort.of(held);
-        if (!remove && part == PipePort.NONE) return false;
-        EnumFacing face = selectedFace(hit, x, y, z, sealed);
+    @Override @SideOnly(Side.CLIENT)
+    public AxisAlignedBB getSelectedBoundingBox(IBlockState state, World world, BlockPos pos) {
+        RayTraceResult target = net.minecraft.client.Minecraft.getMinecraft().objectMouseOver;
         PipeTile pipe = tile(world, pos);
-        if (pipe == null || !world.isBlockModifiable(player, pos) || !player.canPlayerEdit(pos, face, held)) return true;
-        if (world.isRemote) return true;
-        if (remove) {
-            if (pipe.part(face) == PipePort.NONE) return true;
-            ItemStack returned = pipe.detach(face);
-            if (!player.capabilities.isCreativeMode && !player.addItemStackToInventory(returned))
-                spawnAsEntity(world, pos, returned);
-        } else {
-            if (part != PipePort.ANCHOR && world.isBlockLoaded(pos.offset(face))
-                    && world.getBlockState(pos.offset(face)).getBlock() instanceof StoragePipe) return true;
-            if (pipe.install(face, part, held) && !player.capabilities.isCreativeMode) held.shrink(1);
+        if (pipe != null && target != null && pos.equals(target.getBlockPos()) && target.hitVec != null) {
+            EnumFacing face = partAt(pipe, target.sideHit, local(pos, target.hitVec));
+            if (face != null) return partBounds(pipe.part(face), face, sealed).offset(pos);
         }
-        return true;
+        if (sealed || partsOnly(state)) return getBoundingBox(state, world, pos).offset(pos);
+        int shape = shape(world, pos);
+        AxisAlignedBB bounds = CENTER;
+        for (EnumFacing face : EnumFacing.VALUES)
+            if (PipePort.at(shape, face.getIndex()) == PipePort.PIPE) bounds = bounds.union(rotate(ARM, face));
+        return bounds.offset(pos);
     }
 
     @Override public ItemStack getPickBlock(IBlockState state, RayTraceResult target, World world, BlockPos pos, EntityPlayer player) {
         PipeTile pipe = tile(world, pos);
         if (pipe != null && target != null && target.hitVec != null && target.sideHit != null) {
-            Vec3d at = target.hitVec.subtract(pos.getX(), pos.getY(), pos.getZ());
-            EnumFacing face = selectedFace(target.sideHit, at.x, at.y, at.z, sealed);
-            if (pipe.part(face) != PipePort.NONE) return pipe.drop(face);
+            EnumFacing face = partAt(pipe, target.sideHit, local(pos, target.hitVec));
+            if (face != null) return pipe.drop(face);
         }
-        return super.getPickBlock(state, target, world, pos, player);
+        return partsOnly(state) ? ItemStack.EMPTY : super.getPickBlock(state, target, world, pos, player);
+    }
+
+    private static boolean changingCore(IBlockState before, IBlockState after) {
+        return before.getBlock() instanceof StoragePipe && after.getBlock() instanceof StoragePipe
+                && partsOnly(before) != partsOnly(after);
+    }
+
+    @Override public boolean removedByPlayer(IBlockState state, World world, BlockPos pos, EntityPlayer player, boolean harvest) {
+        PipeTile pipe = tile(world, pos);
+        if (pipe != null) pipe.creativeBreak = player.capabilities.isCreativeMode;
+        try {
+            return super.removedByPlayer(state, world, pos, player, harvest);
+        } finally {
+            if (pipe != null) pipe.creativeBreak = false;
+        }
     }
 
     @Override public void breakBlock(World world, BlockPos pos, IBlockState state) {
+        // Switching between a sealed casing and a part-only host changes the block ID.
+        if (changingCore(state, world.getBlockState(pos))) return;
         PipeTile pipe = tile(world, pos);
         if (pipe != null && !world.isRemote) {
             for (EnumFacing side : EnumFacing.VALUES) {
-                spawnAsEntity(world, pos, pipe.drop(side));
+                if (!pipe.creativeBreak) spawnAsEntity(world, pos, pipe.drop(side));
                 spawnAsEntity(world, pos, pipe.pending(side));
             }
         }
@@ -260,7 +324,11 @@ public class StoragePipe extends Block implements IPartialSealableBlock {
 
     @Override @SideOnly(Side.CLIENT)
     public boolean addHitEffects(IBlockState state, World world, RayTraceResult target, ParticleManager effects) {
-        return !sealed && PipeParticles.hit(world, target, getDefaultState(), deviceConnections(world, target.getBlockPos()), effects);
+        BlockPos pos = target.getBlockPos();
+        PipeTile pipe = tile(world, pos);
+        EnumFacing side = pipe == null ? null : partAt(pipe, target.sideHit, local(pos, target.hitVec));
+        if (sealed && side == null) return false;
+        return PipeParticles.hit(world, target, getDefaultState(), side == null ? PipePort.NONE : pipe.part(side), effects);
     }
 
     @Override @SideOnly(Side.CLIENT)
@@ -284,7 +352,7 @@ public class StoragePipe extends Block implements IPartialSealableBlock {
         double max = side.getAxisDirection() == EnumFacing.AxisDirection.POSITIVE ? 1 - box.minZ : box.maxZ;
         switch (side.getAxis()) {
             case X: return new AxisAlignedBB(min, box.minY, box.minX, max, box.maxY, box.maxX);
-            case Y: return new AxisAlignedBB(box.minX, min, box.minY, max, box.maxX, box.maxZ);
+            case Y: return new AxisAlignedBB(box.minX, min, box.minY, box.maxX, max, box.maxY);
             default: return new AxisAlignedBB(box.minX, box.minY, min, box.maxX, box.maxY, max);
         }
     }
@@ -302,8 +370,16 @@ public class StoragePipe extends Block implements IPartialSealableBlock {
         int outputCursor;
         long lastScan = Long.MIN_VALUE;
         private boolean loggedFailure;
+        private boolean creativeBreak;
 
         public PipeTile() { Arrays.fill(held, ItemStack.EMPTY); }
+
+        @Override public boolean shouldRefresh(World world, BlockPos pos, IBlockState before, IBlockState after) {
+            return !changingCore(before, after) && super.shouldRefresh(world, pos, before, after);
+        }
+
+        boolean hasParts() { return mounts != 0; }
+        boolean onlyPart(EnumFacing side) { return PipePort.NONE.on(mounts, side.getIndex()) == 0; }
 
         PipePort part(EnumFacing face) { return PipePort.at(mounts, face.getIndex()); }
         ItemStack pending(EnumFacing face) { return held[face.getIndex()]; }
@@ -341,7 +417,7 @@ public class StoragePipe extends Block implements IPartialSealableBlock {
             markDirty();
         }
 
-        private void changed() {
+        void changed() {
             if (world == null) return;
             lit = 0;
             until = null;
@@ -447,7 +523,7 @@ public class StoragePipe extends Block implements IPartialSealableBlock {
             if (world == null || world.isRemote || isInvalid()) return;
             long time = world.getTotalWorldTime();
             expire(time);
-            if (mounts == 0 || time % 8 != 0 || lastScan == time) return;
+            if (mounts == 0 || time % 8 != 0 || lastScan == time || partsOnly(world.getBlockState(pos))) return;
             for (EnumFacing face : EnumFacing.VALUES) if (part(face) == PipePort.INPUT) {
                 try {
                     PipeNetwork.transfer(world, pos, time);

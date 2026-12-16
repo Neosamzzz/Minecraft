@@ -96,8 +96,18 @@ public final class PipeModel extends BakedModelWrapper<IBakedModel> {
     }
 
     @Override public List<BakedQuad> getQuads(@Nullable IBlockState state, @Nullable EnumFacing side, long random) {
-        if (side != null || !(state instanceof IExtendedBlockState)) return originalModel.getQuads(state, side, random);
+        if (!(state instanceof IExtendedBlockState)) return originalModel.getQuads(state, side, random);
         Integer shape = ((IExtendedBlockState) state).getValue(StoragePipe.SHAPE);
+        if (StoragePipe.partsOnly(state)) {
+            if (side != null || shape == null) return java.util.Collections.emptyList();
+            List<BakedQuad> parts = new ArrayList<>();
+            for (EnumFacing face : EnumFacing.VALUES) {
+                PipePort part = PipePort.at(shape, face.getIndex());
+                if (part != PipePort.NONE) parts.addAll(arms.get(face).parts.get(part));
+            }
+            return parts;
+        }
+        if (side != null) return originalModel.getQuads(state, side, random);
         if (shape == null || shape == 0) return originalModel.getQuads(state, null, random);
         EnumFacing straight = sealed ? null : StoragePipe.straightSide(shape);
         List<BakedQuad> quads = new ArrayList<>(straight == null ? originalModel.getQuads(state, null, random)

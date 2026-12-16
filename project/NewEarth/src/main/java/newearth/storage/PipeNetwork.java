@@ -48,7 +48,7 @@ final class PipeNetwork {
     static PipeNetwork scan(World world, BlockPos origin) {
         PipeNetwork network = new PipeNetwork();
         PipeTile root = StoragePipe.tile(world, origin);
-        if (root == null) return network;
+        if (root == null || StoragePipe.partsOnly(world.getBlockState(origin))) return network;
         Queue<BlockPos> queue = new ArrayDeque<>();
         network.pipes.put(origin, root);
         queue.add(origin);
@@ -59,20 +59,25 @@ final class PipeNetwork {
                 PipePort part = pipe.part(face);
                 if (part == PipePort.ANCHOR) continue;
                 BlockPos next = pos.offset(face);
-                if (next.getY() < 0 || next.getY() >= world.getHeight()) continue;
+                if (next.getY() < 0 || next.getY() >= world.getHeight()) {
+                    if (part == PipePort.STORAGE) network.stores.add(new End(pipe, face, null));
+                    continue;
+                }
                 if (!world.isBlockLoaded(next)) {
                     network.incomplete = true;
                     continue;
                 }
-                if (part == PipePort.NONE && !(world.getBlockState(next).getBlock() instanceof StoragePipe)) continue;
-                TileEntity tile = world.getTileEntity(next);
-                if (tile != null && tile.isInvalid()) continue;
-                if (tile instanceof PipeTile) {
-                    PipeTile other = (PipeTile) tile;
-                    if (part == PipePort.NONE && other.part(face.getOpposite()) == PipePort.NONE
+                if (part == PipePort.NONE) {
+                    if (!StoragePipe.connectedPipe(world.getBlockState(next))) continue;
+                    PipeTile other = StoragePipe.tile(world, next);
+                    if (other == null) network.incomplete = true;
+                    else if (other.part(face.getOpposite()) == PipePort.NONE
                             && network.pipes.putIfAbsent(next, other) == null) queue.add(next);
                     continue;
                 }
+                TileEntity tile = world.getTileEntity(next);
+                // An installed storage bus reserves this network even with its inventory removed.
+                if (tile instanceof PipeTile || tile != null && tile.isInvalid()) tile = null;
                 // Workbenches have no tile. The installed face still identifies a JEI endpoint.
                 if (part == PipePort.INPUT) network.inputs.add(new End(pipe, face, tile));
                 if (part == PipePort.OUTPUT) network.outputs.add(new End(pipe, face, tile));
@@ -136,9 +141,8 @@ final class PipeNetwork {
             if (exposed != null && (slot >= exposed.length || !contains(products, exposed[slot]))) continue;
             ItemStack sample = handler == null ? pending : handler.extractItem(slot, 1, true);
             if (sample.isEmpty()) continue;
-            End target = accepting(stores, sample, 0);
-            boolean distribute = target == null;
-            if (distribute) target = accepting(outputs, sample, first.outputCursor);
+            boolean distribute = stores.isEmpty();
+            End target = distribute ? accepting(outputs, sample, first.outputCursor) : accepting(stores, sample, 0);
             if (target == null) continue;
             if (move(source, handler, slot, sample, target)) {
                 if (distribute) first.outputCursor = (outputs.indexOf(target) + 1) % outputs.size();
