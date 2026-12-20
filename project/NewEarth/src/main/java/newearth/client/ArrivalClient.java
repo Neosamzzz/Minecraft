@@ -3,7 +3,6 @@ package newearth.client;
 import java.io.IOException;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiScreen;
-import net.minecraft.client.gui.GuiWinGame;
 import net.minecraft.client.resources.I18n;
 import net.minecraft.util.math.BlockPos;
 import net.minecraftforge.client.event.sound.PlaySoundEvent;
@@ -63,16 +62,14 @@ public final class ArrivalClient extends ArrivalNetwork.ClientBridge {
                 stage = state.stage;
                 if (stage == ArrivalNetwork.POEM) {
                     final String id = session;
-                    screen = new GuiWinGame(true, () -> {
+                    screen = new ArrivalPoem(() -> {
                         // Vanilla invokes this callback and closes the GUI; no vanilla respawn packet is sent.
                         if (id.equals(session)) {
                             stage = ArrivalNetwork.WAIT;
                             ArrivalNetwork.ready(id, false);
                             screen = new Waiting();
                         }
-                    }) {
-                        @Override public boolean doesGuiPauseGame() { return false; }
-                    };
+                    });
                 } else if (stage == ArrivalNetwork.WAIT) screen = new Waiting();
                 else {
                     if (mc.currentScreen == screen) mc.displayGuiScreen(null);
