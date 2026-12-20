@@ -13,16 +13,11 @@
 
 ## TODO
 
-### 抽屉与物流
-
-
-### 运行维护
-
 - [ ] [整合包全部模组的性能排查与优化（#58）](https://github.com/Neosamzzz/Minecraft/issues/58)。
 
 ## 快速开始
 
-需要 **64 位 JDK 8**（含 `java` 和 `javac`）、**Python 3.8+** 和 **Git**。FTB 使用项目内的 Gradle Wrapper，GSLC 与 NewEarth 使用共用 GalaxySpace Wrapper，无需安装全局 Gradle 或 Maven。访问本私有仓库需要相应的 GitHub 权限和本机 Git 凭据。
+需要 **64 位 JDK 8**（含 `java` 和 `javac`）、**Python 3.8+** 和 **Git**。FTB 使用项目内的 Gradle Wrapper，GSLC 与 NewEarth 使用共用 GalaxySpace Wrapper，无需安装全局 Gradle 或 Maven。
 
 构建 NewEarth（包括 `--target all`）还需 **JDK 25** 编译包内地形核心，通过 `NEWEARTH_JAVA_HOME` 指定；Windows 会自动查找 Minecraft 的 `java-runtime-epsilon`。游戏运行与 OTG 组合包安装要求见 [NewEarth 终章维度](project/NewEarth/dimension/README.md#安装与使用)。
 
@@ -78,6 +73,7 @@ build/libs/
 | `py -3 tools/build.py --target ftbquests` | 只构建 FTB Quests |
 | `py -3 tools/build.py --target newearth` | 只构建 NewEarth，自动运行七阶与太阳系隔离检查 |
 | `py -3 tools/build.py --target newearth-server` | 构建独立的服务端无人暂停补丁并运行专项检查，客户端不安装 |
+| `py -3 tools/build.py --target saplanting` | 构建落苗生根服务端修复 |
 | `py -3 tools/build.py --target all` | 依次构建 GSLC、FTB Quests、NewEarth，任一目标失败就停止 |
 | `py -3 tools/build.py --help` | 查看完整参数 |
 
@@ -124,6 +120,7 @@ Minecraft/
 │   │   ├── gradle.properties   # 版本与依赖配置
 │   │   ├── README.md
 │   │   └── RELEASES.md
+│   ├── Saplanting/             # 落苗生根服务端修复
 │   └── NewEarth/
 │       ├── src/                # 模组源码与测试
 │       ├── items/              # 物品与制造设计
@@ -149,7 +146,12 @@ Minecraft/
 ├── .local/                     # 本机环境
 ├── server/                     # 服务端实例
 ├── AGENTS.md
+├── LICENSE
 └── README.md
 ```
 
 共用资料从 [docs](docs/README.md) 查阅。构建工具检查：`python3 -m unittest discover -s tools/tests`。GSLC 路径检查：`python3 -m unittest discover -s project/GSLC/tests`。
+
+## 许可
+
+本仓库的原创部分采用 [MIT](LICENSE) 许可。`dependencies/`、FTB Quests 源码、附带的 JAR 及其他第三方内容沿用各自的许可。
