@@ -9,6 +9,7 @@ tools/updater/
 ├── publish_one_click.py   双击发布
 ├── publish.py             发布命令和参数
 ├── update.ps1             客户端同步
+├── test_server.py         测试服打包、更新和安装
 └── README.md
 ```
 
@@ -83,6 +84,29 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "C:\...\versions\1.12.2-NewE
 - 日志：`.updater\update.log`
 
 `removed` 记录历史发布过、当前发布源已移除的 JAR 路径。JAR 重新加入发布源后会从删除清单移出。
+
+## 测试服自动更新
+
+推送到 `main` → GitHub 测试并构建 → 更新 Releases 里的 `test` 测试版 → 测试服每分钟检查一次，有新版就停服、替换、启动。构建失败时测试服保持原样。玩家的正式版仍由 `publish_one_click.py` 发布，互不影响。
+
+- 替换 `NewEarth`、`FTBQuests`、`GSLaunchCompat` 三个 JAR，`config/ftbquests/normal/` 整个目录，以及 `config/ExtraPlanets.cfg`、`config/GalaxySpace/dimensions.conf`。其他模组、配置和存档不动
+- 不等玩家下线，不备份存档，只用于测试服。在服务器上直接改的任务会被下次更新覆盖，改动要提交到仓库
+- 手动停掉的服务器只换文件，不会被启动
+- 换下的上一版文件在服务器目录的 `.test-update/previous/`
+- 能推送 `main` 的人等于能在测试服上运行代码
+
+首次安装，或 `test_server.py` 有改动时，把它传到服务器再执行（账号需要免密 sudo，服务名为 `minecraft.service`）：
+
+```bash
+python3 test_server.py install --server ~/NewEarth-Server
+```
+
+查看记录和暂停：
+
+```bash
+journalctl -u newearth-test-update -n 50
+sudo systemctl disable --now newearth-test-update.timer
+```
 
 ## 注意
 

@@ -1,0 +1,82 @@
+name: 测试服
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['**.md', LICENSE]
+  pull_request:
+    paths-ignore: ['**.md', LICENSE]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: 测试并构建
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - name: Python 测试
+        run: |
+          python3 -m unittest discover -s tools/tests
+          python3 -m unittest discover -s project/GSLC/tests
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: |
+            25
+            8
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ hashFiles('project/**/*.gradle', 'project/**/gradle.properties', 'project/**/gradle-wrapper.properties', 'dependencies/GalaxySpace/*.gradle', 'dependencies/GalaxySpace/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: gradle-
+      - name: 构建三个模组
+        run: JAVA_HOME="$JAVA_HOME_8_X64" NEWEARTH_JAVA_HOME="$JAVA_HOME_25_X64" python3 tools/build.py --target all
+      - name: 打包
+        run: python3 tools/updater/test_server.py pack --output out --commit "$GITHUB_SHA"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: test-build
+          path: out/
+          if-no-files-found: error
+
+  release:
+    name: 更新测试版下载
+    needs: build
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: test-build
+          path: out
+      - name: 发布到 test
+        run: |
+          notes="main 的最新构建（${GITHUB_SHA::7}），测试服会自动安装。玩家正式版仍由更新器分发。"
+          if gh release view test >/dev/null 2>&1; then
+            gh api -X PATCH "repos/$GH_REPO/git/refs/tags/test" -f sha="$GITHUB_SHA" -F force=true >/dev/null
+            gh release edit test --prerelease --title 测试版 --notes "$notes"
+          else
+            gh release create test --prerelease --target "$GITHUB_SHA" --title 测试版 --notes "$notes"
+          fi
+          # latest.json 最后上传：服务器看到它时，更新包已经就位。
+          gh release upload test out/*.jar out/test-server.zip --clobber
+          gh release upload test out/latest.json --clobber
+          gh release view test --json assets --jq '.assets[].name' | while read -r name; do
+            [ -e "out/$name" ] || gh release delete-asset test "$name" --yes
+          done
