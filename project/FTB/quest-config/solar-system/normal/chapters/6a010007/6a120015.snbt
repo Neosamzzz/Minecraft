@@ -1,17 +1,17 @@
 {
   "title": "邻星作客",
-  "description": "抵达 比邻星 b",
+  "description": "抵达比邻星 b",
   "icon": "minecraft:compass",
   "x": -9.375,
   "y": -3.4375,
   "text": [
-    "山地、海岸和海洋，都在另一颗太阳下。景色熟悉，也别急着摘下氧气装备。"
+    "有山，有海，头顶是另一颗太阳。看着眼熟，氧气面罩可别急着摘。"
   ],
   "optional": true,
   "tasks": [
     {
       "uid": "6a220015",
-      "title": "邻星作客",
+      "title": "抵达比邻星 b",
       "type": "ftbquests:dimension",
       "dim": -1025
     }

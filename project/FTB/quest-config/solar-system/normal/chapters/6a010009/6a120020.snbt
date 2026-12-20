@@ -5,13 +5,13 @@
   "x": -9.375,
   "y": -4.375,
   "text": [
-    "蓝色的树林还算好理解。那边的矿石树，又是怎么回事？"
+    "蓝色的树还说得过去，长矿石的树是怎么回事？"
   ],
   "optional": false,
   "tasks": [
     {
       "uid": "6a220020",
-      "title": "宇宙开始自由发挥",
+      "title": "抵达 EP Kepler-22b",
       "type": "ftbquests:dimension",
       "dim": -22
     }

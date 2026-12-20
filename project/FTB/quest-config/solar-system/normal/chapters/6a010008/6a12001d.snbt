@@ -5,13 +5,13 @@
   "x": 7.8125,
   "y": -0.625,
   "text": [
-    "这玩意力气大"
+    "这玩意儿，力气大。"
   ],
   "optional": false,
   "tasks": [
     {
       "uid": "6a22001d",
-      "title": "这里怎么空着",
+      "title": "获得等离子引擎",
       "type": "ftbquests:item",
       "items": [
         {

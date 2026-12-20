@@ -1,17 +1,17 @@
 {
   "title": "钻石也有调色盘",
-  "description": "获得 EP 彩色钻石任一种，`tier11_items:0～4`",
+  "description": "获得任意一种 EP 彩色钻石",
   "icon": "extraplanets:tier11_items 1 0",
   "x": 1.25,
   "y": -2.5,
   "text": [
-    "蓝、红、紫、黄、绿。带回第一种，再慢慢凑齐剩下的颜色。"
+    "蓝、红、紫、黄、绿，先带回一种。能源核心要五种凑齐。"
   ],
   "optional": false,
   "tasks": [
     {
       "uid": "6a220022",
-      "title": "钻石也有调色盘",
+      "title": "获得任意一种 EP 彩色钻石",
       "type": "ftbquests:item",
       "items": [
         {

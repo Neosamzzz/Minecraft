@@ -5,13 +5,13 @@
   "x": -8.4375,
   "y": 5.625,
   "text": [
-    "七阶要用的新材料，在这里加工。"
+    "七阶要用的新材料，从这里出炉。"
   ],
   "optional": false,
   "tasks": [
     {
       "uid": "6a220010",
-      "title": "材料也换代",
+      "title": "获得材料制造台",
       "type": "ftbquests:item",
       "items": [
         {

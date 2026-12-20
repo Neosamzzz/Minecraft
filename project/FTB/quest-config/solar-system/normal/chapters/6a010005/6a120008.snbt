@@ -1,17 +1,17 @@
 {
-  "title": "俺寻思之力",
+  "title": "又考一证",
   "description": "获得 GS 六阶火箭认证",
   "icon": "galaxyspace:rocket_modules 1 10",
   "x": -4.21875,
   "y": -1.40625,
   "text": [
-    "下一艘火箭。"
+    "下一艘火箭，批了。"
   ],
   "optional": false,
   "tasks": [
     {
       "uid": "6a220008",
-      "title": "航线继续加长",
+      "title": "获得 GS 六阶火箭认证",
       "type": "ftbquests:item",
       "items": [
         {

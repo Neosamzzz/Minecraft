@@ -5,13 +5,13 @@
   "x": -1.21875,
   "y": -6.25,
   "text": [
-    "地牢里藏着六阶火箭认证。"
+    "光环底下有座地牢，六阶火箭认证就在里面。"
   ],
   "optional": false,
   "tasks": [
     {
       "uid": "6a220007",
-      "title": "光环之下",
+      "title": "抵达 EP 土星",
       "type": "ftbquests:dimension",
       "dim": -16
     }

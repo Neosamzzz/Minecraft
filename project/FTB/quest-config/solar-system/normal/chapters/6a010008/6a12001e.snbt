@@ -5,13 +5,13 @@
   "x": -7.8125,
   "y": -0.625,
   "text": [
-    "熟悉的面板接上了新的晶圆。"
+    "面板还是熟悉的样子，晶圆换成了新的。"
   ],
   "optional": false,
   "tasks": [
     {
       "uid": "6a22001e",
-      "title": "把航线接起来",
+      "title": "获得九阶控制面板",
       "type": "ftbquests:item",
       "items": [
         {

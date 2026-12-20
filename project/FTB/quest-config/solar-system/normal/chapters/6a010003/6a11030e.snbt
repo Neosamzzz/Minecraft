@@ -1,11 +1,11 @@
 {
-  "title": "全自动黑奴",
+  "title": "全自动矿工",
   "description": "获得自动采矿机",
   "icon": "galacticraftplanets:astro_miner 1 0",
   "x": -8.5625,
   "y": 7.375,
   "text": [
-    "不动了就抽两下。"
+    "不动了？先看看是不是没电。"
   ],
   "optional": true,
   "tasks": [

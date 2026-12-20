@@ -1,17 +1,17 @@
 {
   "title": "眼花缭乱",
-  "description": "获得 EP 铂锭或压缩铂，`tier11_items:5/6`",
+  "description": "获得 EP 铂锭或压缩铂",
   "icon": "extraplanets:tier11_items 1 5",
   "x": -4.6875,
   "y": 0.625,
   "text": [
-    "看完那些抢眼的颜色，记得把铂也装进货舱。核心还等着它。"
+    "彩色的看够了，记得把铂装上。能源核心要用。"
   ],
   "optional": false,
   "tasks": [
     {
       "uid": "6a220021",
-      "title": "眼花缭乱，也别漏了铂",
+      "title": "获得 EP 铂锭或压缩铂",
       "type": "ftbquests:item",
       "items": [
         {

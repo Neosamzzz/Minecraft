@@ -5,13 +5,13 @@
   "x": 0.0,
   "y": -2.40625,
   "text": [
-    "木星是太阳系中体积最大、自转最快的行星。"
+    "体积全太阳系第一，转得也最快。胖归胖，很灵活。"
   ],
   "optional": false,
   "tasks": [
     {
       "uid": "6a220004",
-      "title": "不只是背景",
+      "title": "抵达 EP 木星",
       "type": "ftbquests:dimension",
       "dim": -15
     }

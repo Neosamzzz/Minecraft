@@ -5,13 +5,13 @@
   "x": 4.0625,
   "y": 7.1875,
   "text": [
-    "飞船可以换，引擎也能接着升级。"
+    "把引擎和图纸放到一起，俺寻思能升级。"
   ],
   "optional": false,
   "tasks": [
     {
       "uid": "6a22000a",
-      "title": "引擎也有工作台",
+      "title": "获得引擎升级台",
       "type": "ftbquests:item",
       "items": [
         {

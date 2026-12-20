@@ -1,29 +1,29 @@
 {
   "title": "更遥远的地方",
-  "description": "抵达 任一常规系外目的地",
+  "description": "抵达比邻星 b、巴纳德 C 或巴纳德 C1",
   "icon": "minecraft:compass",
   "x": -2.8125,
   "y": -7.8125,
   "text": [
-    "这一次，目的地围绕着另一颗恒星。我们离开了太阳系。"
+    "头顶换了一颗恒星。这一次，我们真的离开了太阳系。"
   ],
   "optional": false,
   "tasks": [
     {
       "uid": "6a220014",
-      "title": "更遥远的地方",
+      "title": "抵达比邻星 b",
       "type": "ftbquests:dimension",
       "dim": -1025
     },
     {
       "uid": "6a22f001",
-      "title": "更遥远的地方",
+      "title": "抵达巴纳德 C",
       "type": "ftbquests:dimension",
       "dim": -1030
     },
     {
       "uid": "6a22f002",
-      "title": "更遥远的地方",
+      "title": "抵达巴纳德 C1",
       "type": "ftbquests:dimension",
       "dim": -1031
     }

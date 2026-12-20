@@ -5,13 +5,13 @@
   "x": -3.75,
   "y": 0.0,
   "text": [
-    "使用电推，绿色环保。"
+    "改用电推，绿色环保。六级火箭去阋神星，也得靠它。"
   ],
   "optional": false,
   "tasks": [
     {
       "uid": "6a220006",
-      "title": "换种推法",
+      "title": "获得 GS 离子引擎",
       "type": "ftbquests:item",
       "items": [
         {

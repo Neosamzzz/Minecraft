@@ -5,13 +5,13 @@
   "x": 12.5,
   "y": -6.71875,
   "text": [
-    "铀矿之外，不像自然形成的结构。"
+    "这里除了铀矿，还有些不像天然形成的东西。"
   ],
   "optional": true,
   "tasks": [
     {
       "uid": "6a220003",
-      "title": "小行星的另一面",
+      "title": "抵达 EP 谷神星",
       "type": "ftbquests:dimension",
       "dim": -20
     }

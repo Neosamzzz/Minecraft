@@ -1,11 +1,11 @@
 {
-  "title": "像她的眼睛一样深遂",
+  "title": "像她的眼睛一样深邃",
   "description": "获得蓝宝石",
   "icon": "galacticraftcore:item_basic_moon 1 2",
   "x": 11.8125,
   "y": -0.875,
   "text": [
-    "可选收藏。"
+    "可选收藏，好看就是理由。"
   ],
   "optional": true,
   "tasks": [

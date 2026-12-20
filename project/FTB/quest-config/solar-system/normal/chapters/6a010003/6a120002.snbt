@@ -1,17 +1,17 @@
 {
-  "title": "变大变高",
+  "title": "持证上岗",
   "description": "获得 GS 四阶火箭认证",
   "icon": "galaxyspace:rocket_modules 1 8",
   "x": 1.25,
   "y": -1.5625,
   "text": [
-    "认证带回来了，接下来换一套装配办法。"
+    "认证到手，四级火箭可以开工了。"
   ],
   "optional": false,
   "tasks": [
     {
       "uid": "6a220002",
-      "title": "换条路，再出发",
+      "title": "获得 GS 四阶火箭认证",
       "type": "ftbquests:item",
       "items": [
         {

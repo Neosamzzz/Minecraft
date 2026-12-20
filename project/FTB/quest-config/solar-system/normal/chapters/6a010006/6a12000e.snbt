@@ -5,13 +5,13 @@
   "x": 2.8125,
   "y": -2.1875,
   "text": [
-    "离子引擎改装好，再把航线指向这里。"
+    "坐六级火箭来，得先装好离子引擎。"
   ],
   "optional": false,
   "tasks": [
     {
       "uid": "6a22000e",
-      "title": "换个引擎再来",
+      "title": "抵达 EP 阋神星",
       "type": "ftbquests:dimension",
       "dim": -21
     }

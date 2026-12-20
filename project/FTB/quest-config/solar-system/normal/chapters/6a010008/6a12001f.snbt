@@ -5,13 +5,13 @@
   "x": 0.0,
   "y": 4.6875,
   "text": [
-    "给同行的朋友留好位置，下一段旅程，一起出发。"
+    "六个座位，叫上朋友，一起出发。"
   ],
   "optional": false,
   "tasks": [
     {
       "uid": "6a22001f",
-      "title": "都上船了吗",
+      "title": "获得九阶六座飞船",
       "type": "ftbquests:item",
       "items": [
         {

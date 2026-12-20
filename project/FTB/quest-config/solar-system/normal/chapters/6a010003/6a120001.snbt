@@ -5,13 +5,13 @@
   "x": 0.9375,
   "y": -4.84375,
   "text": [
-    "四阶火箭认证。"
+    "这回是 EP 的水星，地牢里有四阶火箭认证。"
   ],
   "optional": false,
   "tasks": [
     {
       "uid": "6a220001",
-      "title": "另一面水星",
+      "title": "抵达 EP 水星",
       "type": "ftbquests:dimension",
       "dim": -13
     }

@@ -5,13 +5,13 @@
   "x": 10.3125,
   "y": -6.25,
   "text": [
-    "找到地牢里的升级台图纸，带回去给引擎换个工位。"
+    "地牢里有引擎升级台的图纸，记得带回家。"
   ],
   "optional": false,
   "tasks": [
     {
       "uid": "6a220009",
-      "title": "光环之外",
+      "title": "抵达 EP 天王星",
       "type": "ftbquests:dimension",
       "dim": -17
     }

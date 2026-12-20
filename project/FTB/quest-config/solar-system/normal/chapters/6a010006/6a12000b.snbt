@@ -5,13 +5,13 @@
   "x": -7.03125,
   "y": -7.1875,
   "text": [
-    "锌、宝石和冰之外，地牢里还有制造台的图纸。"
+    "除了锌、宝石和冰，地牢里还有材料制造台的图纸。"
   ],
   "optional": false,
   "tasks": [
     {
       "uid": "6a22000b",
-      "title": "更深的蓝",
+      "title": "抵达 EP 海王星",
       "type": "ftbquests:dimension",
       "dim": -18
     }

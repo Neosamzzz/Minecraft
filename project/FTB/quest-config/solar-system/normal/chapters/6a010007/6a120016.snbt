@@ -1,17 +1,17 @@
 {
   "title": "重返绿野",
-  "description": "抵达 巴纳德 C",
+  "description": "抵达巴纳德 C",
   "icon": "minecraft:compass",
   "x": 0.625,
   "y": -4.0625,
   "text": [
-    "森林、河流，还有紫色的木头。这趟先从树上找点收获。"
+    "森林、河流，还有紫色的木头。先砍几棵树带走吧。"
   ],
   "optional": false,
   "tasks": [
     {
       "uid": "6a220016",
-      "title": "绿色重返视野",
+      "title": "抵达巴纳德 C",
       "type": "ftbquests:dimension",
       "dim": -1030
     }
