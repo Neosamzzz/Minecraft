@@ -1,14 +1,16 @@
-# 客户端 mods 更新器
+# 玩家更新器
 
-以指定本地客户端 `mods/` 下的 JAR 为发布源，玩家在 PCL 启动前自动同步。地形文件、配置、存档和按键随整合包交付或由玩家本地管理。
+`NewEarthUpdater.exe` 是给玩家用的单个程序，双击就能更新，不需要安装其他东西，也不依赖启动器。
 
 ## 结构
 
 ```
 tools/updater/
+├── client/                更新器源码（C#，需要 .NET Framework 4.6.1 以上，Windows 10 和 11 自带）
+├── build.py               编译更新器
 ├── publish_one_click.py   双击发布
 ├── publish.py             发布命令和参数
-├── update.ps1             客户端同步
+├── update.ps1             旧版 PowerShell 更新器
 ├── test_server.py         测试服打包、更新和安装
 └── README.md
 ```
@@ -17,8 +19,51 @@ OSS 上的布局：
 
 ```
 newearth/manifest.json
+newearth/NewEarthUpdater.exe      第一次使用的玩家从这里下载
 newearth/files/sha256/<SHA-256>
 ```
+
+## 玩家使用
+
+1. 第一次安装时，先在 PCL 里装好 Cleanroom 版本并启动一次。
+2. 双击 `NewEarthUpdater.exe`。它会自动找到装了 NewEarth 的游戏目录，找不到时手动选 `.minecraft` 或版本文件夹。
+3. 点“更新到 x.x.x”。
+
+程序没有签名，Windows 第一次打开会提示未知发布者，点“更多信息 → 仍要运行”。
+
+- **修复**：重新核对全部模组，换掉损坏或缺少的文件，并把整合包配置恢复成默认。
+- **退回**：换回上一次更新前的文件。退回后启动游戏时不再自动装刚才那一版，发布下一版或手动点更新后恢复。
+- **启动前自动更新**：窗口里可以复制 PCL 的启动命令，填到“版本设置 → 启动前执行命令”，并勾选“等待命令执行完成”。没有更新时不显示窗口，更新失败时仍可进游戏。
+
+用过旧版 `update.ps1` 的玩家运行一次新程序就行，PCL 里的旧命令会自动转到新程序，旧脚本留在 `update.ps1.old`。
+
+## 更新范围
+
+- 模组：清单里的 JAR 缺失或内容不同就下载。同一模组的其他版本和重复文件移到 `.updater\replaced\`。历史上发布过、现在已移除的 JAR 会删除。
+- 配置：`ExtraPlanets.cfg`、`GalaxySpace/dimensions.conf`、`aquaacrobaticsunofficial.cfg`、`futuremc/futuremc.cfg`。只在整合包的配置有新版本时写入，平时不管本地改动。
+- 不碰：玩家自己的其他模组、停用的模组、链接、按键、画面设置、存档和其他配置。
+- 玩家改过的同名文件，覆盖前先备份到 `.updater\replaced\`。
+- 本地的 NewEarth 比线上新时不往回换，只有点“修复”才会换成线上版本。
+
+## 安全处理
+
+- 每个文件核对 SHA-256。清单最多尝试 4 次，文件最多 6 次，从断点继续，偶数次尝试绕过系统代理直连。
+- 全部下载并校验后才替换。文件被占用时等待约 10 秒，仍失败就退回原样。中途断电或关闭程序，下次打开先恢复。
+- 清单只能写 `mods/` 下的 JAR 和 `config/` 下的配置文本。
+- 清单里的更新器版本更高时，程序先换上新的自己，再继续更新模组。
+- 记录在实例的 `.updater\`：`update.log` 是日志，`undo\` 是上一版，`replaced\` 是备份。
+
+命令行参数：`--auto` 供启动器调用。`--headless` 不显示窗口，可配合 `--check`（只列出变化）、`--repair`、`--undo`。`--instance <目录>` 指定实例，`--url <地址>` 指定下载源。
+
+## 编译
+
+```powershell
+py -3 tools/build.py --target updater
+```
+
+使用 Windows 自带的编译器，输出到 `build/libs/`。改动更新器后把 `client/Program.cs` 里的 `Version` 加大，下次发布会分发给所有玩家。推送后 GitHub 会在 Windows 上编译并检查，程序和窗口截图在那次运行的 Artifacts 里。
+
+本地检查：编译后运行 `py -3 -m unittest discover -s tools/tests -p test_updater.py`。
 
 ## 发布
 
@@ -32,58 +77,21 @@ $env:ALIYUN_OSS_SK = "<AccessKeySecret>"
 
 bucket 设为公共读，RAM 子账号只给 `newearth/` 前缀的读写权限。AK/SK 只放环境变量，不进仓库。
 
-双击 `publish_one_click.py` 可直接发布，窗口会保留结果。脚本先读取当前进程的 OSS 凭据，再查 Windows 用户和系统环境变量。上传完成后会从公开地址读回清单校验。
-
-也可在终端发布：
+发布源是 `.local/test-instance.txt` 所指的客户端实例，也可用 `--instance <路径>` 指定。先把要发布的 JAR 放进它的 `mods/`，再双击 `publish_one_click.py`，或运行：
 
 ```powershell
 py -3 tools/updater/publish.py
 ```
 
-- 默认读取 `.local/test-instance.txt` 所指的实例。可用 `--instance <路径>` 显式指定
-- 同一哈希的文件共享下载对象，上传完成后再发布本地实例生成的新清单
-- 同一模组有多个 JAR 时停止发布并列出文件，只留一个后再发布
-- 仅发布 `.jar` 文件，排除服务端专用 JAR、点开头的文件和目录，以及文件系统链接
-- 客户端可读取原有按文件名分发的清单，下一次发布统一采用 SHA-256 路径
+第一次发布会询问正式服地址（主机:端口），保存在 `.local/release-server.txt`。
 
-本地验证（不上传）：
-
-```powershell
-py -3 tools/updater/publish.py --local build/checks/updater/out
-```
-
-## 客户端
-
-把 `update.ps1` 放到实例目录：
-
-```
-versions\1.12.2-NewEarth-Cleanroom\.updater\update.ps1
-```
-
-PCL 版本设置 → 启动前执行命令，填：
-
-```
-powershell -NoProfile -ExecutionPolicy Bypass -File "C:\...\versions\1.12.2-NewEarth-Cleanroom\.updater\update.ps1"
-```
-
-并勾选“等待命令执行完成”。这个命令每台机器只需要配置一次。
-
-## 行为
-
-每次启动对清单中的本地文件计算 SHA-256，只处理有变化的 JAR：
-
-- JAR 在发布清单里且本地缺失或哈希不同 → 下载到 `.updater\cache\`
-- JAR 在清单的 `removed` 列表里，且本地文件确由更新器安装 → 删除。玩家自己装的同名模组保留。首次运行还没有安装记录，先移到 `.updater\replaced\`
-- 清单外的 JAR 若内容与清单内的文件相同，或带有清单内某个模组的入口类，视为重复或其他版本 → 移到 `.updater\replaced\`，不直接删除
-- 玩家自己的其他模组、停用的模组和链接都不动。与整合包文件同名的，覆盖前先备份到 `.updater\replaced\`
-- 整合包要写入的位置若是链接或文件夹，则停止更新，不改动任何模组
-- 跳过旧清单里的非 JAR 条目
-- 清单最多尝试 4 次，每个 JAR 最多 6 次，从断点继续。偶数次尝试绕过系统代理直连
-- 全部下载并校验后才替换。下载失败时继续使用原来的模组，已下载的内容留到下次启动接着用
-- 替换时旧 JAR 先移到 `.updater\rollback\`。文件被占用会等待重试，仍失败就退回原样。中途断电或关闭窗口，下次启动会先恢复
-- 日志：`.updater\update.log`
-
-`removed` 记录历史发布过、当前发布源已移除的 JAR 路径。JAR 重新加入发布源后会从删除清单移出。
+- 上传前核对两件事：NewEarth 版本已在 `project/NewEarth/RELEASES.md` 标为 Stable；与正式服正在运行的版本一致。正式服关着时可加 `--skip-server-check`
+- 更新说明取自 `RELEASES.md`，配置取自仓库的 `config/`
+- 更新器版本变大时在本机编译并一起上传，否则沿用线上那份
+- 同一哈希只上传一次。清单最后上传，并从公开地址读回校验
+- 同一模组有多个 JAR 时停止发布并列出文件
+- 排除服务端专用 JAR、点开头的文件和目录，以及文件系统链接
+- `--dry-run` 只统计和核对。`--local build/checks/updater/out` 只写到本地目录，不核对版本
 
 ## 测试服自动更新
 
@@ -108,7 +116,9 @@ journalctl -u newearth-test-update -n 50
 sudo systemctl disable --now newearth-test-update.timer
 ```
 
-## 注意
+## 旧版 update.ps1
 
-- `update.ps1` 必须带 UTF-8 BOM，否则 Windows PowerShell 5.1 会按 ANSI 读取，中文字符串报语法错误。修改后重新保存时保留 BOM。
-- 模组文件名里有 `[ ]` 和中文。脚本内部读写文件一律用 .NET API（`File.Copy`、`Directory.CreateDirectory`），不要改成 `Move-Item`／`Remove-Item` 的 `-Path`：PowerShell 会把方括号当通配符，直接报「无法找到指定的文件」。
+仍在使用它的玩家可以照常更新模组，但不会更新配置，也不能退回。
+
+- 必须带 UTF-8 BOM，否则 Windows PowerShell 5.1 会按 ANSI 读取，中文字符串报语法错误。
+- 模组文件名里有 `[ ]` 和中文，读写文件一律用 .NET API，不要改成 `Move-Item`／`Remove-Item` 的 `-Path`。

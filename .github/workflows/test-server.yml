@@ -3,9 +3,9 @@ name: 测试服
 on:
   push:
     branches: [main]
-    paths-ignore: ['**.md', LICENSE]
+    paths-ignore: ['**.md', LICENSE, 'tools/updater/client/**', .github/workflows/updater.yml]
   pull_request:
-    paths-ignore: ['**.md', LICENSE]
+    paths-ignore: ['**.md', LICENSE, 'tools/updater/client/**', .github/workflows/updater.yml]
   workflow_dispatch:
 
 permissions:

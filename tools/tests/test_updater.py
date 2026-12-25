@@ -1,0 +1,609 @@
+"""用会出故障的本地服务器检查玩家更新器和发布脚本。
+
+更新器部分需要先运行 tools/build.py --target updater，没有程序时跳过。
+"""
+import hashlib
+import http.server
+import io
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import unittest
+from unittest import mock
+import urllib.parse
+import zipfile
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / 'tools/updater'))
+import publish  # noqa: E402
+
+EXE = Path(os.environ.get('UPDATER_EXE', ROOT / 'build/libs/NewEarthUpdater.exe'))
+WINDOWS = os.name == 'nt'
+RUNNER = [] if WINDOWS else ['mono']
+ENTRY = 'newearth/NewEarth.class'
+V27, V28 = 'mods/NewEarth-2.0.27.jar', 'mods/NewEarth-2.0.28.jar'
+ODD, LIB, CFG = 'mods/[玉 🔍] Jade.jar', 'mods/1.12.2/lib.jar', 'config/GalaxySpace/dimensions.conf'
+
+
+def sha(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def blob(name, version):
+    return ('%s:%s;' % (name, version)).encode() * 30000
+
+
+def jar(*names):
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, 'w') as archive:
+        for name in names:
+            archive.writestr(zipfile.ZipInfo(name), name * 50)
+    return out.getvalue()
+
+
+class Server:
+    """按计划出错的下载服务器。faults 的键是对象路径，值是依次发生的故障。"""
+
+    def __init__(self):
+        self.files, self.faults, self.requests = {}, {}, []
+        owner = self
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+
+            def do_GET(self):
+                key, span = urllib.parse.unquote(self.path).lstrip('/'), self.headers.get('Range')
+                owner.requests.append((key, span))
+                planned = owner.faults.get(key, [])
+                fault = planned.pop(0) if planned else None
+                body = owner.files.get(key)
+                if fault == '500' or body is None:
+                    self.send_error(500 if fault else 404)
+                    return
+                if fault == 'html':
+                    body = b'<html>login</html>'
+                elif fault == 'corrupt':
+                    body = b'X' * len(body)
+                match = re.match(r'bytes=(\d+)-$', span or '')
+                start = int(match[1]) if match else 0
+                self.send_response(206 if match else 200)
+                if match:
+                    self.send_header('Content-Range', 'bytes %d-%d/%d' % (start, len(body) - 1, len(body)))
+                part = body[start:]
+                self.send_header('Content-Length', str(len(part)))
+                self.end_headers()
+                if fault == 'cut':
+                    self.wfile.write(part[:len(part) // 2])
+                    self.wfile.flush()
+                    self.close_connection = True
+                    self.connection.shutdown(2)
+                    return
+                self.wfile.write(part)
+
+        self.http = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Handler)
+        threading.Thread(target=self.http.serve_forever, daemon=True).start()
+        self.url = 'http://127.0.0.1:%d' % self.http.server_port
+
+    def put(self, data):
+        self.files['files/sha256/' + sha(data)] = data
+        return {'key': 'files/sha256/' + sha(data), 'sha256': sha(data), 'size': len(data)}
+
+    def publish(self, version, mods, removed=(), configs=None, **more):
+        files = []
+        for path, data in mods.items():
+            files.append({'path': path, **self.put(data), **({'classes': [ENTRY]} if 'NewEarth-' in path else {})})
+        manifest = {'version': version, 'removed': list(removed), 'files': files, **more}
+        if configs is not None:
+            manifest['configs'] = [{'path': path, **self.put(data)} for path, data in configs.items()]
+        self.files['manifest.json'] = json.dumps(manifest, ensure_ascii=False).encode()
+
+
+class UpdaterCase(unittest.TestCase):
+    def setUp(self):
+        self.server = Server()
+        self.addCleanup(self.server.http.server_close)
+        self.addCleanup(self.server.http.shutdown)
+        temporary = tempfile.TemporaryDirectory(prefix='更新 器[1] ', ignore_cleanup_errors=True)
+        self.addCleanup(temporary.cleanup)
+        self.game = Path(temporary.name) / '实例'
+        self.own = {'mods/mine.jar': b'mine', 'mods/empty.jar': b'', 'mods/own/cool (2).jar': jar('cool/Cool.class'),
+                    'mods/addon.jar': jar('newearth/rocket/Models.class'), 'mods/off.jar.disabled': b'off', 'mods/opt.cfg': b'cfg', 'options.txt': b'keys'}
+        self.old = {V27: jar(ENTRY, 'v27'), LIB: blob('lib', 1), 'mods/gone.jar': b'gone'}
+        self.new = {V28: jar(ENTRY, 'v28'), LIB: blob('lib', 2), ODD: blob('jade', 1)}
+        self.put({**self.own, **self.old})
+        self.server.publish('t28', self.new, ['mods/gone.jar', V27], {CFG: b'a=1\n'})
+        self.updated = {**self.own, **self.new, CFG: b'a=1\n'}
+
+    def put(self, files):
+        for name, data in files.items():
+            target = self.game / name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(data)
+
+    def files(self):
+        return {path.relative_to(self.game).as_posix(): path.read_bytes() for path in self.game.rglob('*')
+                if path.is_file() and '.updater' not in path.relative_to(self.game).parts}
+
+    def backup(self, name):
+        return (self.game / '.updater/replaced' / name).read_bytes()
+
+    def command(self, *args, exe=EXE, url=None):
+        return [*RUNNER, str(exe), '--headless', '--instance', str(self.game), '--url', url or self.server.url, *args]
+
+    def run_updater(self, *args, code=0, **options):
+        result = subprocess.run(self.command(*args, **options), capture_output=True, timeout=150)
+        log = self.game / '.updater/update.log'
+        self.log = (log.read_text('utf-8-sig') if log.exists() else '') + result.stderr.decode(errors='replace')
+        self.assertEqual(result.returncode, code, self.log)
+        return self.log
+
+    def check(self, expected):
+        actual = self.files()
+        self.assertEqual(sorted(actual), sorted(expected), self.log)
+        self.assertEqual(actual, expected)
+        left = {path.name for path in (self.game / '.updater').iterdir()}
+        self.assertLessEqual(left, {'NewEarthUpdater.exe', 'state.json', 'update.log', 'update.lock', 'undo', 'replaced', 'installed.txt', 'update.ps1', 'update.ps1.old'})
+
+
+@unittest.skipUnless(EXE.is_file() and (WINDOWS or shutil.which('mono')), '没有编译好的更新器')
+class UpdaterTests(UpdaterCase):
+    def test_update_then_nothing_to_do(self):
+        self.run_updater()
+        self.check(self.updated)
+        self.assertEqual(self.backup(V27), self.old[V27])
+        self.server.requests.clear()
+        self.assertIn('已是最新', self.run_updater())
+        self.assertEqual(len(self.server.requests), 1)
+        self.check(self.updated)
+
+    def test_check_changes_nothing(self):
+        before = self.files()
+        self.assertIn('将下载：' + V28, self.run_updater('--check'))
+        self.assertEqual(self.files(), before)
+
+    def test_unstable_network_resumes(self):
+        key = 'files/sha256/' + sha(self.new[ODD])
+        self.server.faults = {'manifest.json': ['500', 'html'], key: ['cut', '500', 'cut']}
+        self.run_updater()
+        self.check(self.updated)
+        self.assertTrue(any(span for name, span in self.server.requests if name == key))
+
+    def test_failed_download_keeps_game_and_progress(self):
+        key = 'files/sha256/' + sha(self.new[ODD])
+        self.server.faults = {key: ['cut'] + ['500'] * 5}
+        before = self.files()
+        self.assertIn('下载没有完成', self.run_updater())
+        self.assertEqual(self.files(), before)
+        self.server.requests.clear()
+        self.run_updater()
+        self.check(self.updated)
+        self.assertTrue([span for name, span in self.server.requests if name == key][0])
+
+    def test_corrupt_download_is_rejected(self):
+        self.server.faults = {'files/sha256/' + sha(self.new[ODD]): ['corrupt'] * 6}
+        before = self.files()
+        self.run_updater()
+        self.assertEqual(self.files(), before)
+
+    def test_offline_keeps_game(self):
+        before = self.files()
+        self.assertIn('连不上更新服务器', self.run_updater(url='http://127.0.0.1:9'))
+        self.assertEqual(self.files(), before)
+
+    def test_undo_restores_exactly_and_is_not_reinstalled(self):
+        before = self.files()
+        self.run_updater()
+        self.run_updater('--undo')
+        self.check(before)
+        self.assertIn('已退回上一版，跳过', self.run_updater())
+        self.check(before)
+        self.server.publish('t29', self.new, ['mods/gone.jar', V27], {CFG: b'a=1\n'})
+        self.run_updater()
+        self.check(self.updated)
+
+    def test_undo_twice_returns_to_new_version(self):
+        self.run_updater()
+        self.run_updater('--undo')
+        self.run_updater('--undo')
+        self.check(self.updated)
+
+    def test_undo_keeps_players_edits_in_backup(self):
+        self.run_updater()
+        self.put({LIB: b'edited'})
+        self.run_updater('--undo')
+        self.assertEqual(self.files()[LIB], self.old[LIB])
+        self.assertEqual(self.backup(LIB), b'edited')
+
+    def test_config_is_written_once_and_repair_resets_it(self):
+        self.put({CFG: b'mine'})
+        self.run_updater()
+        self.assertEqual(self.backup(CFG), b'mine')
+        self.put({CFG: b'a=1\nrewritten by the game\n'})
+        self.run_updater()
+        self.assertEqual(self.files()[CFG], b'a=1\nrewritten by the game\n')
+        self.server.publish('t29', self.new, configs={CFG: b'a=2\n'})
+        self.run_updater()
+        self.assertEqual(self.files()[CFG], b'a=2\n')
+        self.put({CFG: b'broken'})
+        (self.game / LIB).write_bytes(b'broken')
+        self.run_updater('--repair')
+        self.assertEqual(self.files()[CFG], b'a=2\n')
+        self.assertEqual(self.files()[LIB], self.new[LIB])
+
+    def test_retired_config_is_removed(self):
+        self.run_updater()
+        self.server.publish('t29', self.new, configs={})
+        self.run_updater()
+        self.assertNotIn(CFG, self.files())
+        self.assertEqual(self.backup(CFG), b'a=1\n')
+
+    def test_old_manifest_without_new_fields(self):
+        self.server.publish('old', self.new, ['mods/gone.jar', V27])
+        self.run_updater()
+        self.updated.pop(CFG)
+        self.check(self.updated)
+
+    def test_newer_local_version_is_left_alone(self):
+        (self.game / V27).unlink()
+        self.put({'mods/NewEarth-2.0.30.jar': jar(ENTRY, 'v30')})
+        before = self.files()
+        self.assertIn('不处理', self.run_updater())
+        self.assertEqual(self.files(), before)
+        self.run_updater('--repair')
+        self.check(self.updated)
+        self.assertEqual(self.backup('mods/NewEarth-2.0.30.jar'), jar(ENTRY, 'v30'))
+
+    def test_duplicates_move_to_backup(self):
+        self.put({'mods/own/NewEarth-2.0.20.jar': jar(ENTRY, 'v20'), 'mods/copy (1).jar': self.new[ODD], 'mods/NewEarth-2.0.21.jar.disabled': jar(ENTRY, 'v21')})
+        self.run_updater()
+        self.check({**self.updated, 'mods/NewEarth-2.0.21.jar.disabled': jar(ENTRY, 'v21')})
+        self.assertEqual(self.backup('mods/copy (1).jar'), self.new[ODD])
+
+    def test_players_mod_with_retired_name_survives(self):
+        self.run_updater()
+        self.put({'mods/gone.jar': b'players own'})
+        for _ in range(2):
+            self.run_updater()
+        self.assertEqual(self.files()['mods/gone.jar'], b'players own')
+
+    def test_retired_mod_is_deleted(self):
+        self.run_updater()
+        self.server.publish('t29', {V28: self.new[V28]}, [ODD, LIB], {CFG: b'a=1\n'})
+        self.run_updater()
+        self.assertNotIn(ODD, self.files())
+        self.assertFalse((self.game / '.updater/replaced' / ODD).exists())
+
+    def test_takes_over_powershell_updater(self):
+        lines = [sha(data) + '\t' + name[5:].replace('/', '\\') for name, data in self.old.items()]
+        self.put({'.updater/installed.txt': '\r\n'.join(lines).encode(), '.updater/update.ps1': '\ufeff# 旧脚本'.encode()})
+        self.run_updater()
+        self.check(self.updated)
+        self.assertIn('--auto', (self.game / '.updater/update.ps1').read_text('utf-8-sig'))
+        self.assertEqual((self.game / '.updater/update.ps1.old').read_bytes(), '\ufeff# 旧脚本'.encode())
+        self.assertFalse((self.game / '.updater/replaced/mods/gone.jar').exists())
+
+    def test_recovers_powershell_interruption(self):
+        before = self.files()
+        self.put({'.updater/rollback/1.12.2/lib.jar': self.old[LIB], LIB: b'half', ODD: b'half', '.updater/apply.txt': (ODD[5:] + '\n').encode()})
+        self.run_updater(url='http://127.0.0.1:9')
+        self.assertEqual(self.files(), before)
+
+    def test_recovers_own_interruption(self):
+        before = self.files()
+        self.put({'.updater/pending/files/' + LIB: self.old[LIB], LIB: b'half', ODD: b'half', '.updater/pending/journal.txt': ('A %s\nO %s\nO %s\n' % (ODD, LIB, V27)).encode()})
+        self.run_updater(url='http://127.0.0.1:9')
+        self.assertEqual(self.files(), before)
+
+    def test_damaged_records(self):
+        self.put({'.updater/state.json': b'{"files": [', '.updater/installed.txt': b'\xff\xfe garbage\n\t\nno tab\n'})
+        self.run_updater()
+        self.assertEqual(self.files()[V28], self.new[V28])
+
+    def test_empty_instance(self):
+        shutil.rmtree(self.game)
+        self.game.mkdir()
+        self.run_updater()
+        self.check({**self.new, CFG: b'a=1\n'})
+
+    def test_target_is_folder(self):
+        self.put({ODD + '/x.txt': b'x'})
+        before = self.files()
+        self.assertIn('是文件夹', self.run_updater())
+        self.assertEqual(self.files(), before)
+
+    def test_unsafe_manifest_paths(self):
+        before = self.files()
+        for root, path in (('files', 'mods/../evil.jar'), ('files', 'evil/x.jar'), ('files', 'mods/a:b.jar'), ('configs', 'config/../../x.cfg'), ('configs', 'config/run.exe'), ('configs', 'options.txt')):
+            with self.subTest(path=path):
+                self.server.publish('bad', self.new, configs={})
+                manifest = json.loads(self.server.files['manifest.json'])
+                manifest[root].append({'path': path, **self.server.put(b'evil')})
+                self.server.files['manifest.json'] = json.dumps(manifest).encode()
+                self.assertIn('本次未更新', self.run_updater())
+                self.assertEqual(self.files(), before)
+
+    def test_two_at_once(self):
+        self.server.faults = {'files/sha256/' + sha(self.new[ODD]): ['cut', 'cut']}
+        both = [subprocess.Popen(self.command(), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) for _ in range(2)]
+        codes = sorted(process.wait(120) for process in both)
+        self.assertIn(codes, ([0, 0], [0, 1]))
+        self.log = ''
+        self.check(self.updated)
+
+    def test_broken_self_update_does_not_block_mods(self):
+        self.server.publish('t28', self.new, ['mods/gone.jar', V27], {CFG: b'a=1\n'},
+                            updater={'version': '99.0.0', 'key': 'files/sha256/' + 'a' * 64, 'sha256': 'a' * 64, 'size': 9})
+        self.assertIn('更新器没有更新', self.run_updater())
+        self.check(self.updated)
+
+
+@unittest.skipUnless(WINDOWS and EXE.is_file(), '只在 Windows 上检查')
+class WindowsUpdaterTests(UpdaterCase):
+    def lock(self, name, share, seconds):
+        script = "$f=[IO.File]::Open($env:LOCKED,'Open','Read','%s');'ready';Start-Sleep %d;$f.Dispose()" % (share, seconds)
+        process = subprocess.Popen(['powershell', '-NoProfile', '-Command', script], env={**os.environ, 'LOCKED': str(self.game / name)}, stdout=subprocess.PIPE)
+        self.addCleanup(lambda: (process.kill(), process.wait(), process.stdout.close()))
+        self.assertIn(b'ready', process.stdout.readline())
+        return process
+
+    def test_running_game_blocks_replacement_only(self):
+        process = self.lock(LIB, 'Read', 90)
+        before = self.files()
+        self.assertIn('正被占用', self.run_updater())
+        self.assertEqual(self.files(), before)
+        process.kill()
+        process.wait()
+        self.server.requests.clear()
+        self.run_updater()
+        self.check(self.updated)
+        self.assertEqual(len(self.server.requests), 1)
+
+    def test_short_lock_is_waited_out(self):
+        self.lock(LIB, 'Read', 4)
+        self.run_updater()
+        self.check(self.updated)
+
+    def test_locked_own_mod_is_skipped(self):
+        process = self.lock('mods/mine.jar', 'None', 90)
+        self.assertIn('跳过无法读取的模组：mods/mine.jar', self.run_updater())
+        process.kill()
+        process.wait()
+        self.check(self.updated)
+
+    def test_read_only_files(self):
+        for name in self.old:
+            os.chmod(self.game / name, 0o444)
+        self.run_updater()
+        self.check(self.updated)
+
+    def test_links_are_not_followed(self):
+        outside = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, outside, True)
+        (outside / 'linked.jar').write_bytes(jar(ENTRY, 'v1'))
+        subprocess.run(['cmd', '/c', 'mklink', '/J', str(self.game / 'mods/links'), str(outside)], check=True, capture_output=True)
+        self.run_updater()
+        self.assertEqual((outside / 'linked.jar').read_bytes(), jar(ENTRY, 'v1'))
+        self.assertEqual((self.game / V28).read_bytes(), self.new[V28])
+        os.rmdir(self.game / 'mods/links')
+        shutil.move(self.game / 'mods/1.12.2', outside / 'moved')
+        subprocess.run(['cmd', '/c', 'mklink', '/J', str(self.game / 'mods/1.12.2'), str(outside / 'moved')], check=True, capture_output=True)
+        self.server.publish('t29', {**self.new, LIB: blob('lib', 3)})
+        self.assertIn('是链接', self.run_updater())
+        self.assertEqual((outside / 'moved/lib.jar').read_bytes(), self.new[LIB])
+        os.rmdir(self.game / 'mods/1.12.2')
+
+    def test_killed_while_replacing(self):
+        before = self.files()
+        big = {'mods/big%d.jar' % index: os.urandom(20 << 20) for index in range(6)}
+        self.server.publish('t28', {**self.new, **big}, ['mods/gone.jar', V27], {CFG: b'a=1\n'})
+        process = subprocess.Popen(self.command())
+        journal, deadline = self.game / '.updater/pending/journal.txt', time.time() + 60
+        while not journal.exists():
+            self.assertLess(time.time(), deadline)
+            self.assertIsNone(process.poll())
+            time.sleep(0.002)
+        process.kill()
+        process.wait()
+        self.run_updater(url='http://127.0.0.1:9')
+        self.assertEqual(self.files(), before)
+        self.run_updater()
+        self.check({**self.updated, **big})
+
+    def test_self_update_restarts_and_finishes(self):
+        newer = os.environ.get('UPDATER_EXE_NEXT')
+        if not newer:
+            self.skipTest('没有更高版本的更新器')
+        data = Path(newer).read_bytes()
+        self.server.publish('t28', self.new, ['mods/gone.jar', V27], {CFG: b'a=1\n'}, updater={'version': '99.0.0', **self.server.put(data)})
+        exe = self.game.parent / '下载 目录/NewEarth 更新器.exe'
+        exe.parent.mkdir()
+        shutil.copy(EXE, exe)
+        self.run_updater(exe=exe)
+        self.check(self.updated)
+        self.assertEqual(exe.read_bytes(), data)
+        self.assertEqual((self.game / '.updater/NewEarthUpdater.exe').read_bytes(), data)
+        self.run_updater(exe=exe)
+        self.assertEqual([path.name for path in exe.parent.iterdir()], [exe.name])
+
+    def test_powershell_command_still_works(self):
+        self.put({'.updater/update.ps1': '\ufeff# 旧脚本'.encode()})
+        self.run_updater()
+        self.put({LIB: b'broken'})
+        script = self.game / '.updater/update.ps1'
+        # 脚本不带地址参数，这里只确认它能找到并等待新程序。
+        script.write_text(script.read_text('utf-8-sig').replace("'--auto'", "'--headless --url " + self.server.url + "'"), 'utf-8-sig')
+        result = subprocess.run(['powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', str(script)], capture_output=True, timeout=120)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.files()[LIB], self.new[LIB])
+
+    # ---- 窗口 ----
+
+    def open_window(self, *args):
+        process = subprocess.Popen([str(EXE), '--instance', str(self.game), '--url', self.server.url, *args])
+        self.addCleanup(lambda: (process.kill(), process.wait()))
+        return process
+
+    def wait_text(self, process, text, seconds=40):
+        """等窗口里出现某段文字，返回窗口和控件句柄。"""
+        import ctypes
+        from ctypes import wintypes
+        user = ctypes.windll.user32
+        kind = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+        user.SendMessageW.argtypes = [wintypes.HWND, wintypes.UINT, ctypes.c_size_t, ctypes.c_void_p]
+
+        def read(handle):
+            buffer = ctypes.create_unicode_buffer(2000)
+            user.SendMessageW(handle, 0x000D, 2000, ctypes.cast(buffer, ctypes.c_void_p))
+            return buffer.value
+
+        deadline, seen = time.time() + seconds, []
+        while time.time() < deadline:
+            seen = []
+
+            def child(handle, _, top=None):
+                seen.append((top, handle, read(handle)))
+                return True
+
+            def window(top, _):
+                owner = wintypes.DWORD()
+                user.GetWindowThreadProcessId(top, ctypes.byref(owner))
+                if owner.value == process.pid and user.IsWindowVisible(top):
+                    user.EnumChildWindows(top, kind(lambda handle, extra: child(handle, extra, top)), 0)
+                return True
+
+            user.EnumWindows(kind(window), 0)
+            for top, handle, value in seen:
+                if text in value:
+                    return top, handle
+            if process.poll() is not None:
+                break
+            time.sleep(0.05)
+        self.fail('窗口里没有“%s”，只有 %s' % (text, [value for _, _, value in seen]))
+
+    def click(self, handle):
+        import ctypes
+        ctypes.windll.user32.PostMessageW(handle, 0x00F5, 0, 0)
+
+    def shot(self, name):
+        folder = os.environ.get('UPDATER_SHOTS')
+        if folder:
+            time.sleep(0.5)
+            Path(folder).mkdir(parents=True, exist_ok=True)
+            script = ('Add-Type -A System.Windows.Forms,System.Drawing;$s=[Windows.Forms.Screen]::PrimaryScreen.Bounds;$b=New-Object Drawing.Bitmap $s.Width,$s.Height;'
+                      '[Drawing.Graphics]::FromImage($b).CopyFromScreen($s.Location,[Drawing.Point]::Empty,$s.Size);$b.Save($env:SHOT)')
+            subprocess.run(['powershell', '-NoProfile', '-Command', script], env={**os.environ, 'SHOT': str(Path(folder) / (name + '.png'))}, check=True)
+
+    def publish_for_window(self):
+        notes = [{'version': '2.0.28', 'lines': ['工作台新增无序合成配方，1 个任意颜色的羊毛可拆成 4 根线。', '客户端和服务端同步更新。']}]
+        self.server.publish('t28', self.new, ['mods/gone.jar', V27], {CFG: b'a=1\n'}, notes=notes)
+
+    def test_window_updates_and_goes_back(self):
+        before = self.files()
+        self.publish_for_window()
+        process = self.open_window()
+        _, button = self.wait_text(process, '更新到 2.0.28')
+        self.shot('1-有更新')
+        self.click(button)
+        self.wait_text(process, '更新完成')
+        self.log = ''
+        self.check(self.updated)
+        self.shot('2-更新完成')
+        self.click(self.wait_text(process, '退回 2.0.27')[1])
+        self.shot('3-退回确认')
+        self.click(self.wait_text(process, '确定' if self.chinese() else 'OK')[1])
+        self.wait_text(process, '已经退回')
+        self.check(before)
+        self.shot('4-已退回')
+
+    @staticmethod
+    def chinese():
+        import ctypes
+        return ctypes.windll.kernel32.GetUserDefaultUILanguage() & 0x3FF == 4
+
+    def test_window_reports_problems(self):
+        self.server.files.clear()
+        self.wait_text(self.open_window(), '重试')
+        self.shot('5-连不上')
+
+    def test_launcher_opens_window_only_for_updates(self):
+        self.publish_for_window()
+        self.assertEqual(self.open_window('--auto').wait(60), 0)
+        self.log = ''
+        self.check(self.updated)
+        started = time.time()
+        self.assertEqual(self.open_window('--auto').wait(60), 0)
+        self.assertLess(time.time() - started, 15)
+
+    def test_launcher_continues_after_failure(self):
+        self.publish_for_window()
+        self.server.faults = {'files/sha256/' + sha(self.new[ODD]): ['500'] * 99}
+        before = self.files()
+        process = self.open_window('--auto')
+        _, button = self.wait_text(process, '启动游戏', 60)
+        self.shot('6-启动前更新失败')
+        self.click(button)
+        self.assertEqual(process.wait(30), 0)
+        self.assertEqual(self.files(), before)
+
+    def test_published_manifest_can_be_read(self):
+        before = self.files()
+        self.assertIn('将下载：mods/', self.run_updater('--check', url='https://java-studyweb.oss-cn-beijing.aliyuncs.com/newearth'))
+        self.assertEqual(self.files(), before)
+
+
+class PublishTests(unittest.TestCase):
+    TEXT = '# 说明\n\n## 2.0.30\n- 新 `内容`，见[文档](a.md)。\n\n## 2.0.29(Stable)\n- 旧内容。\n'
+
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.instance, self.out = Path(temporary.name) / 'game', Path(temporary.name) / 'out'
+        (self.instance / 'mods').mkdir(parents=True)
+        (self.instance / 'mods/NewEarth-2.0.29.jar').write_bytes(jar(ENTRY))
+        (self.instance / 'mods/other.jar').write_bytes(jar('other/Other.class'))
+
+    def test_release_notes_and_stable_mark(self):
+        releases = publish.read_releases(self.TEXT)
+        self.assertEqual(releases[0], {'version': '2.0.30', 'stable': False, 'lines': ['新 内容，见文档。']})
+        self.assertEqual([item['version'] for item in publish.player_notes(releases, '2.0.29')], ['2.0.29'])
+        publish.check_stable(releases, '2.0.29')
+        for version in ('2.0.30', '2.0.31'):
+            with self.assertRaises(RuntimeError):
+                publish.check_stable(releases, version)
+
+    def test_exactly_one_newearth(self):
+        for names in ([], ['mods/NewEarth-2.0.1.jar', 'mods/NewEarth-2.0.2.jar']):
+            with self.assertRaises(RuntimeError):
+                publish.pack_version([{'path': name} for name in names])
+
+    def test_server_must_run_the_same_version(self):
+        with mock.patch.object(publish, 'server_address', return_value='x:1'), mock.patch.object(publish, 'server_mods', return_value={'newearth': '2.0.29'}):
+            publish.check_server('2.0.29')
+            with self.assertRaises(RuntimeError):
+                publish.check_server('2.0.30')
+
+    def test_local_publish_carries_configs_and_updater(self):
+        updater = {'version': '99.0.0', 'key': 'files/sha256/' + 'b' * 64, 'sha256': 'b' * 64, 'size': 5}
+        self.out.mkdir()
+        (self.out / 'manifest.json').write_text(json.dumps({'files': [{'path': 'mods/gone.jar', 'key': 'x'}], 'removed': ['mods/older.jar'], 'updater': updater}))
+        publish.publish_local_run(self.instance, self.out)
+        manifest = json.loads((self.out / 'manifest.json').read_text('utf-8'))
+        self.assertEqual(manifest['pack'], '2.0.29')
+        self.assertEqual(manifest['removed'], ['mods/gone.jar', 'mods/older.jar'])
+        self.assertEqual(manifest['updater'], updater)
+        self.assertEqual(manifest['notes'][0]['version'], '2.0.29')
+        self.assertEqual([item['path'] for item in manifest['configs']], ['config/' + name for name in publish.CONFIGS])
+        for item in [*manifest['files'], *manifest['configs']]:
+            self.assertEqual(sha((self.out / item['key']).read_bytes()), item['sha256'])
+
+
+if __name__ == '__main__':
+    unittest.main()

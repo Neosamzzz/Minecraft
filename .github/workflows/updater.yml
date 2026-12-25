@@ -1,0 +1,46 @@
+name: 更新器
+
+on:
+  push:
+    branches: [main]
+    paths: ['tools/updater/client/**', 'tools/updater/build.py', 'tools/updater/publish.py', 'tools/tests/test_updater.py', '.github/workflows/updater.yml']
+  pull_request:
+    paths: ['tools/updater/client/**', 'tools/updater/build.py', 'tools/updater/publish.py', 'tools/tests/test_updater.py', '.github/workflows/updater.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    name: 编译并检查
+    runs-on: windows-latest
+    timeout-minutes: 20
+    env:
+      PYTHONUTF8: 1
+    steps:
+      - uses: actions/checkout@v7
+      - name: 编译
+        run: |
+          # 另编一份高版本，用来检查更新器自己的更新。
+          $source = 'tools/updater/client/Program.cs'
+          $text = [IO.File]::ReadAllText($source)
+          [IO.File]::WriteAllText($source, ($text -replace 'const string Version = "[\d.]+"', 'const string Version = "99.0.0"'))
+          python tools/build.py --target updater
+          Move-Item build/libs/NewEarthUpdater.exe "$env:RUNNER_TEMP/next.exe"
+          [IO.File]::WriteAllText($source, $text)
+          python tools/build.py --target updater
+      - uses: actions/upload-artifact@v7
+        with:
+          name: NewEarthUpdater
+          path: build/libs/NewEarthUpdater.exe
+      - name: 检查
+        run: |
+          $env:UPDATER_EXE_NEXT = "$env:RUNNER_TEMP/next.exe"
+          $env:UPDATER_SHOTS = "$env:RUNNER_TEMP/shots"
+          python -m unittest discover -s tools/tests -p test_updater.py -v
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: 窗口截图
+          path: ${{ runner.temp }}/shots

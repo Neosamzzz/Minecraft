@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""把客户端实例 mods/ 下的 JAR 发布到 OSS，并生成 manifest.json。
+"""把客户端实例 mods/ 下的 JAR、仓库里的整合包配置和更新器发布到 OSS，并生成 manifest.json。
 
 用法：
     py -3 tools/updater/publish.py --local build/checks/updater/out
@@ -8,6 +8,9 @@
 
 OSS 上传需要环境变量：
     ALIYUN_OSS_AK / ALIYUN_OSS_SK
+
+上传前先核对：NewEarth 已在 RELEASES.md 标为 Stable，且版本和正式服正在运行的一致。
+正式服地址写在 .local/release-server.txt，内容为 主机:端口。
 
 发布顺序固定为：先传文件，最后传 manifest.json。
 manifest 里的 removed 记录过往版本分发过、当前版本已移除的 JAR 路径，
@@ -19,6 +22,8 @@ import argparse
 import hashlib
 import json
 import os
+import re
+import socket
 import stat
 import struct
 import sys
@@ -29,7 +34,14 @@ import zipfile
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
-INSTANCE_FILE = Path(__file__).resolve().parents[2] / ".local" / "test-instance.txt"
+ROOT = Path(__file__).resolve().parents[2]
+INSTANCE_FILE = ROOT / ".local" / "test-instance.txt"
+SERVER_FILE = ROOT / ".local" / "release-server.txt"
+RELEASES_FILE = ROOT / "project" / "NewEarth" / "RELEASES.md"
+# 两端必须一致的固定配置。AE2 的配置由 NewEarth 启动时按项合入，不整份分发。
+CONFIGS = ("ExtraPlanets.cfg", "GalaxySpace/dimensions.conf", "aquaacrobaticsunofficial.cfg", "futuremc/futuremc.cfg")
+UPDATER_NAME = "NewEarthUpdater.exe"
+NOTES_KEPT = 8
 DEFAULT_BUCKET = "java-studyweb"
 DEFAULT_ENDPOINT = "https://oss-cn-beijing.aliyuncs.com"
 DEFAULT_PREFIX = "newearth/"
@@ -212,11 +224,162 @@ def raise_walk_error(error):
 
 def load_previous_local(out_dir):
     manifest = out_dir / MANIFEST_NAME
-    if not manifest.is_file():
-        return {}, []
-    data = json.loads(manifest.read_text(encoding="utf-8"))
-    files = {item["path"]: item.get("key") for item in data.get("files", [])}
-    return files, list(data.get("removed", []))
+    return json.loads(manifest.read_text(encoding="utf-8")) if manifest.is_file() else {}
+
+
+def published_keys(previous):
+    items = [*previous.get("files", []), *previous.get("configs", []), previous.get("updater") or {}]
+    return {item["key"] for item in items if item.get("key")}
+
+
+def number(version):
+    return tuple(int(part) for part in version.split("."))
+
+
+def pack_version(files):
+    """发布源里的 NewEarth 版本。"""
+    names = [re.fullmatch(r"NewEarth-(\d+\.\d+\.\d+)\.jar", item["path"].rsplit("/", 1)[-1]) for item in files]
+    found = [match.group(1) for match in names if match]
+    if len(found) != 1:
+        raise RuntimeError("发布源里应当正好有一个 NewEarth-<版本>.jar，现在有 %d 个" % len(found))
+    return found[0]
+
+
+def read_releases(text):
+    """RELEASES.md 的各节：版本、是否 Stable、说明。"""
+    releases = []
+    for part in re.split(r"^## ", text, flags=re.M)[1:]:
+        title, _, body = part.partition("\n")
+        match = re.fullmatch(r"(\d+\.\d+\.\d+)\s*(\(Stable\))?\s*", title)
+        if match:
+            lines = [re.sub(r"[`*]|\[([^]]*)\]\([^)]*\)", r"\1", line[2:]).strip() for line in body.splitlines() if line.startswith("- ")]
+            releases.append({"version": match.group(1), "stable": bool(match.group(2)), "lines": lines})
+    return releases
+
+
+def player_notes(releases, pack):
+    return [
+        {"version": item["version"], "lines": item["lines"]}
+        for item in releases if number(item["version"]) <= number(pack)
+    ][:NOTES_KEPT]
+
+
+def check_stable(releases, pack):
+    if not any(item["version"] == pack and item["stable"] for item in releases):
+        raise RuntimeError("NewEarth %s 没有在 RELEASES.md 标为 Stable，不能发给玩家" % pack)
+
+
+def server_mods(address, timeout=10):
+    """读取服务器列表里公开的模组版本，不需要登录。"""
+    host, _, port = address.strip().rpartition(":")
+    if not host or not port.isdigit():
+        raise ValueError("正式服地址应为 主机:端口，现在是：" + address)
+
+    def varint(value):
+        out = bytearray()
+        while True:
+            value, low = value >> 7, value & 127
+            out.append(low | (128 if value else 0))
+            if not value:
+                return bytes(out)
+
+    def read_varint(stream):
+        value = shift = 0
+        while True:
+            byte = stream.read(1)
+            if not byte:
+                raise OSError("服务器提前断开")
+            value |= (byte[0] & 127) << shift
+            shift += 7
+            if byte[0] < 128:
+                return value
+
+    name = host.encode("idna")
+    hello = b"\0" + varint(340) + varint(len(name)) + name + struct.pack(">H", int(port)) + b"\1"
+    with socket.create_connection((host, int(port)), timeout) as connection:
+        connection.sendall(varint(len(hello)) + hello + b"\1\0")
+        with connection.makefile("rb") as stream:
+            read_varint(stream)
+            read_varint(stream)
+            size = read_varint(stream)
+            body = stream.read(size)
+    if len(body) != size:
+        raise OSError("服务器提前断开")
+    return {item["modid"]: item["version"] for item in json.loads(body).get("modinfo", {}).get("modList", [])}
+
+
+def server_address():
+    if SERVER_FILE.is_file():
+        return SERVER_FILE.read_text(encoding="utf-8-sig").strip()
+    if not sys.stdin.isatty():
+        raise RuntimeError("请把正式服地址（主机:端口）写进 .local/release-server.txt")
+    address = input("第一次发布，请输入正式服地址（主机:端口）：").strip()
+    server_mods(address)
+    SERVER_FILE.parent.mkdir(exist_ok=True)
+    SERVER_FILE.write_text(address + "\n", encoding="utf-8")
+    return address
+
+
+def check_server(pack):
+    try:
+        running = with_retry(lambda: server_mods(server_address())).get("newearth")
+    except OSError as error:
+        raise RuntimeError("读不到正式服的版本（%s）。服务器开着再发布，或加 --skip-server-check" % error) from None
+    if running != pack:
+        raise RuntimeError("要发布的是 NewEarth %s，正式服运行的是 %s。版本不同玩家进不了服，请先统一版本" % (pack, running or "未知版本"))
+    log("正式服也是 NewEarth " + pack)
+
+
+def blob_item(path, data):
+    digest = hashlib.sha256(data).hexdigest()
+    return {"path": path, "key": "files/sha256/" + digest, "sha256": digest, "size": len(data)}
+
+
+def collect_configs(blobs):
+    items = []
+    for name in CONFIGS:
+        # Windows 检出时可能换成 CRLF，统一后同一份配置在哪台电脑发布都是同一个哈希。
+        data = (ROOT / "config" / name).read_bytes().replace(b"\r\n", b"\n")
+        item = blob_item("config/" + name, data)
+        blobs[item["key"]] = data
+        items.append(item)
+    return items
+
+
+def collect_updater(previous, blobs):
+    """更新器版本号变大才重新编译和分发，否则沿用线上那份。"""
+    import build
+
+    published = previous.get("updater")
+    version = build.version()
+    if published and number(published["version"]) >= number(version):
+        return published
+    if not build.compiler():
+        log("这台电脑不能编译更新器，沿用线上的 " + (published["version"] if published else "空缺"))
+        return published
+    data = build.build_updater(ROOT).read_bytes()
+    item = blob_item(UPDATER_NAME, data)
+    blobs[item["key"]] = data
+    log("更新器 %s（%.0f KB）" % (version, len(data) / 1024))
+    return {"version": version, "key": item["key"], "sha256": item["sha256"], "size": item["size"]}
+
+
+def prepare(instance, previous):
+    """整理出这次要发布的全部内容。返回清单、需要上传的条目和内存里的文件。"""
+    files = collect(instance)
+    pack = pack_version(files)
+    releases = read_releases(RELEASES_FILE.read_text(encoding="utf-8"))
+    blobs = {}
+    configs = collect_configs(blobs)
+    updater = collect_updater(previous, blobs)
+    manifest = build_manifest(files, compute_removed(files, previous))
+    manifest.update(pack=pack, notes=player_notes(releases, pack), configs=configs)
+    if updater:
+        manifest["updater"] = updater
+    entries = [*files, *configs]
+    if updater and updater["key"] in blobs:
+        entries.append({"path": UPDATER_NAME, **updater})
+    return manifest, entries, blobs, releases
 
 
 def with_retry(action, attempts=5):
@@ -237,18 +400,16 @@ def load_previous_oss(bucket, prefix):
     try:
         body = with_retry(lambda: bucket.get_object(prefix + MANIFEST_NAME).read())
     except oss2.exceptions.NoSuchKey:
-        return {}, []
-    data = json.loads(body.decode("utf-8"))
-    files = {item["path"]: item.get("key") for item in data.get("files", [])}
-    return files, list(data.get("removed", []))
+        return {}
+    return json.loads(body.decode("utf-8"))
 
 
-def compute_removed(files, previous, previous_removed):
+def compute_removed(files, previous):
     """累积历史移除项，避免玩家跨版本升级时漏删。"""
     current = {item["path"].casefold() for item in files}
     historical = {
         path.casefold(): path
-        for path in [*previous_removed, *previous]
+        for path in [*previous.get("removed", []), *(item["path"] for item in previous.get("files", []))]
         if path.lower().endswith(".jar")
     }
     return sorted(path for folded, path in historical.items() if folded not in current)
@@ -264,8 +425,8 @@ def build_manifest(files, removed):
     }
 
 
-def pending_files(files, previous):
-    known = set(previous.values())
+def pending_files(files, known):
+    known = set(known)
     pending = []
     for item in files:
         if item["key"] not in known:
@@ -274,8 +435,8 @@ def pending_files(files, previous):
     return pending
 
 
-def read_verified(instance, item):
-    data = (instance / item["path"]).read_bytes()
+def read_verified(instance, item, blobs):
+    data = blobs[item["key"]] if item["key"] in blobs else (instance / item["path"]).read_bytes()
     if hashlib.sha256(data).hexdigest() != item["sha256"]:
         raise RuntimeError("生成清单后源文件发生变化：" + item["path"])
     return data
@@ -323,23 +484,20 @@ def summarize(files, pending, removed):
 
 
 def publish_local_run(instance, out_dir):
-    files = collect(instance)
-    previous, previous_removed = load_previous_local(out_dir)
-    existing = {path: key for path, key in previous.items() if key and (out_dir / key).is_file()}
-    pending = pending_files(files, existing)
-    removed = compute_removed(files, previous, previous_removed)
-    summarize(files, pending, removed)
+    previous = load_previous_local(out_dir)
+    manifest, entries, blobs, _ = prepare(instance, previous)
+    pending = pending_files(entries, {key for key in published_keys(previous) if (out_dir / key).is_file()})
+    summarize(entries, pending, manifest["removed"])
 
     out_dir.mkdir(parents=True, exist_ok=True)
     (out_dir / "files").mkdir(exist_ok=True)
     for index, item in enumerate(pending, 1):
         target = out_dir / item["key"]
         target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_bytes(read_verified(instance, item))
+        target.write_bytes(read_verified(instance, item, blobs))
         if index % 50 == 0 or index == len(pending):
             log("  写入 %d/%d" % (index, len(pending)))
 
-    manifest = build_manifest(files, removed)
     with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=out_dir, delete=False) as handle:
         path = Path(handle.name)
         try:
@@ -352,14 +510,14 @@ def publish_local_run(instance, out_dir):
     log("本地输出：" + str(out_dir))
 
 
-def publish_oss(instance, bucket_name, endpoint, prefix, jobs, dry_run):
+def publish_oss(instance, bucket_name, endpoint, prefix, jobs, dry_run, skip_server_check=False):
     import oss2
 
     ak, sk = oss_credentials()
     if not ak or not sk:
         if dry_run:
-            files = collect(instance)
-            summarize(files, files, [])
+            manifest, entries, _, _ = prepare(instance, {})
+            summarize(entries, entries, [])
             log("缺少 ALIYUN_OSS_AK / ALIYUN_OSS_SK，无法读取上一版清单；以上按全量统计")
             return
         sys.exit("缺少 ALIYUN_OSS_AK / ALIYUN_OSS_SK 环境变量")
@@ -367,11 +525,15 @@ def publish_oss(instance, bucket_name, endpoint, prefix, jobs, dry_run):
     if "://" not in endpoint:
         endpoint = "https://" + endpoint
     bucket = oss2.Bucket(oss2.Auth(ak, sk), endpoint, bucket_name)
-    files = collect(instance)
-    previous, previous_removed = load_previous_oss(bucket, prefix)
-    pending = pending_files(files, previous)
-    removed = compute_removed(files, previous, previous_removed)
-    summarize(files, pending, removed)
+    previous = load_previous_oss(bucket, prefix)
+    manifest, entries, blobs, releases = prepare(instance, previous)
+    pending = pending_files(entries, published_keys(previous))
+    summarize(entries, pending, manifest["removed"])
+    check_stable(releases, manifest["pack"])
+    if skip_server_check:
+        log("已跳过正式服版本核对")
+    else:
+        check_server(manifest["pack"])
 
     if dry_run:
         log("--dry-run：不上传")
@@ -386,9 +548,9 @@ def publish_oss(instance, bucket_name, endpoint, prefix, jobs, dry_run):
 
         def upload(item):
             key = prefix + item["key"]
-            data = read_verified(instance, item)
+            data = read_verified(instance, item, blobs)
             headers = {
-                "Content-Type": "application/java-archive",
+                "Content-Type": "application/java-archive" if item["path"].endswith(".jar") else "application/octet-stream",
                 "Cache-Control": "public, max-age=31536000, immutable",
                 "x-oss-object-acl": "public-read",
             }
@@ -408,7 +570,12 @@ def publish_oss(instance, bucket_name, endpoint, prefix, jobs, dry_run):
                     if done % 50 == 0 or done == total:
                         log("  上传 %d/%d（%.1f MB）" % (done, total, done_bytes / MB))
 
-    manifest = build_manifest(files, removed)
+    updater = manifest.get("updater")
+    if updater and updater["key"] in blobs:
+        # 固定地址，发给第一次使用的玩家。
+        headers = {"Content-Type": "application/octet-stream", "Cache-Control": "no-cache", "x-oss-object-acl": "public-read"}
+        with_retry(lambda: bucket.put_object(prefix + UPDATER_NAME, blobs[updater["key"]], headers=headers))
+
     key = prefix + MANIFEST_NAME
     payload = json.dumps(manifest, ensure_ascii=False, indent=2).encode("utf-8")
     manifest_headers = {
@@ -428,18 +595,21 @@ def publish_oss(instance, bucket_name, endpoint, prefix, jobs, dry_run):
         raise RuntimeError("已写入清单，但公开地址读回的内容不一致")
     log("公开清单校验通过")
     scheme, host = endpoint.rstrip("/").split("://", 1)
-    log("OSS 地址：%s://%s.%s/%s%s" % (scheme, bucket_name, host, prefix, MANIFEST_NAME))
+    log("NewEarth %s 已发布：%s://%s.%s/%s%s" % (manifest["pack"], scheme, bucket_name, host, prefix, MANIFEST_NAME))
+    if updater:
+        log("更新器下载地址：%s://%s.%s/%s%s" % (scheme, bucket_name, host, prefix, UPDATER_NAME))
 
 
 def main():
-    parser = argparse.ArgumentParser(description="发布客户端 mods/ 下的 JAR 到 OSS")
+    parser = argparse.ArgumentParser(description="发布模组、整合包配置和更新器到 OSS")
     parser.add_argument("--instance", type=Path, help="发布源，默认读取 .local/test-instance.txt")
     parser.add_argument("--local", type=Path, help="只写到本地目录，不上传")
     parser.add_argument("--bucket", default=DEFAULT_BUCKET)
     parser.add_argument("--endpoint", default=DEFAULT_ENDPOINT)
     parser.add_argument("--prefix", default=DEFAULT_PREFIX)
     parser.add_argument("--jobs", type=int, default=8, help="并发上传数，默认 8")
-    parser.add_argument("--dry-run", action="store_true", help="只统计，不上传")
+    parser.add_argument("--dry-run", action="store_true", help="只统计和核对，不上传")
+    parser.add_argument("--skip-server-check", action="store_true", help="不核对正式服版本")
     args = parser.parse_args()
 
     if args.instance is None:
@@ -458,7 +628,7 @@ def main():
             sys.exit("缺少 OSS SDK，请先运行 py -3 -m pip install oss2")
 
         try:
-            publish_oss(instance, args.bucket, args.endpoint, args.prefix, args.jobs, args.dry_run)
+            publish_oss(instance, args.bucket, args.endpoint, args.prefix, args.jobs, args.dry_run, args.skip_server_check)
         except oss2.exceptions.OssError as error:
             sys.exit("OSS 请求失败：" + oss_error(error))
 
