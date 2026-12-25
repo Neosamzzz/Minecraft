@@ -76,6 +76,9 @@ namespace NewEarthUpdater
         readonly Bar bar = new Bar();
         readonly Button main = new Button(), repair = new Button(), undo = new Button();
         readonly LinkLabel change = new LinkLabel(), launcher = new LinkLabel(), log = new LinkLabel();
+        readonly Panel chooser = new Panel();
+        readonly TextBox path = new TextBox();
+        readonly Button browse = new Button();
         readonly System.Windows.Forms.Timer countdown = new System.Windows.Forms.Timer { Interval = 1000 };
 
         string folder, undoVersion;
@@ -84,7 +87,9 @@ namespace NewEarthUpdater
         Plan plan;
         Engine engine;
         Action mainAction;
-        bool busy;
+        List<string> candidates = new List<string>();
+        Picker picker;
+        bool busy, choosing;
         int left;
 
         public int ExitCode;
@@ -120,7 +125,39 @@ namespace NewEarthUpdater
             notes.ForeColor = Look.Ink;
             notes.Font = Look.Text(9.5f);
             notes.AccessibleName = "更新内容";
-            notes.TabIndex = 5;
+            notes.TabIndex = 6;
+
+            chooser.SetBounds(20, 116, 520, 184);
+            chooser.Visible = false;
+            var ask = new Label { Text = "游戏目录：.minecraft，或者 versions 里的版本文件夹" };
+            ask.SetBounds(0, 0, 520, 20);
+            path.SetBounds(0, 27, 424, 24);
+            path.AccessibleName = "游戏目录";
+            path.TabIndex = 0;
+            path.TextChanged += (sender, e) => { if (choosing && !busy) PathButton(); };
+            path.KeyDown += (sender, e) =>
+            {
+                if (e.KeyCode != Keys.Enter) return;
+                e.SuppressKeyPress = true;
+                if (mainAction != null) mainAction();
+            };
+            browse.SetBounds(432, 25, 88, 28);
+            browse.TabIndex = 1;
+            browse.Text = "浏览…";
+            browse.Click += (sender, e) => Browse();
+            var hint = new Label { Text = "可以在资源管理器的地址栏复制路径，粘贴到上面。\n也可以直接把文件夹拖进这个窗口。", ForeColor = Look.Quiet };
+            hint.SetBounds(0, 66, 520, 44);
+            chooser.Controls.AddRange(new Control[] { ask, path, browse, hint });
+            if (!options.Auto)
+            {
+                AllowDrop = true;
+                DragEnter += (sender, e) => e.Effect = !busy && e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Copy : DragDropEffects.None;
+                DragDrop += (sender, e) =>
+                {
+                    var dropped = e.Data.GetData(DataFormats.FileDrop) as string[];
+                    if (dropped != null && dropped.Length > 0) Post(() => TryFolder(dropped[0]));
+                };
+            }
 
             status.SetBounds(20, 312, 520, 40);
             status.TextAlign = ContentAlignment.BottomLeft;
@@ -128,29 +165,29 @@ namespace NewEarthUpdater
             bar.TabStop = false;
 
             main.SetBounds(380, 382, 160, 36);
-            main.TabIndex = 0;
+            main.TabIndex = 1;
             main.FlatStyle = FlatStyle.Flat;
             main.FlatAppearance.BorderSize = 0;
             main.FlatAppearance.MouseDownBackColor = main.FlatAppearance.MouseOverBackColor = Look.GoldDown;
             main.Font = Look.Text(10.5f, FontStyle.Bold);
             main.Click += (sender, e) => { if (mainAction != null) mainAction(); };
             repair.SetBounds(20, 382, 84, 36);
-            repair.TabIndex = 1;
+            repair.TabIndex = 2;
             repair.Text = "修复";
             repair.Click += (sender, e) => AskRepair();
             undo.SetBounds(112, 382, 136, 36);
-            undo.TabIndex = 2;
+            undo.TabIndex = 3;
             undo.Click += (sender, e) => AskUndo();
 
             folderLabel.SetBounds(20, 436, 288, 20);
             folderLabel.AutoEllipsis = true;
             folderLabel.ForeColor = Look.Quiet;
-            Link(change, "更换目录", 316, 64, 3, ChooseFolder);
-            Link(launcher, "启动前自动更新", 384, 100, 4, ShowLauncher);
-            Link(log, "日志", 490, 50, 6, OpenLog);
+            Link(change, "更换目录", 316, 64, 4, ToggleChooser);
+            Link(launcher, "启动前自动更新", 384, 100, 5, ShowLauncher);
+            Link(log, "日志", 490, 50, 7, OpenLog);
             log.TextAlign = ContentAlignment.TopRight;
 
-            Controls.AddRange(new Control[] { header, main, repair, undo, change, launcher, notes, log, status, bar, folderLabel });
+            Controls.AddRange(new Control[] { header, chooser, main, repair, undo, change, launcher, notes, log, status, bar, folderLabel });
             countdown.Tick += (sender, e) => { if (--left <= 0) Close(); else main.Text = "启动游戏（" + left + "）"; };
             ResumeLayout(false);
             Main(null, null);
@@ -188,6 +225,12 @@ namespace NewEarthUpdater
             base.OnFormClosing(e);
         }
 
+        protected override void OnFormClosed(FormClosedEventArgs e)
+        {
+            StopBrowsing();
+            base.OnFormClosed(e);
+        }
+
         // ---- 显示 ----
 
         void Say(string text, bool bad = false)
@@ -207,11 +250,14 @@ namespace NewEarthUpdater
 
         void Tools(bool enabled)
         {
-            repair.Enabled = enabled && manifest != null;
-            undo.Enabled = enabled && undoVersion != null;
+            repair.Enabled = enabled && !choosing && manifest != null;
+            undo.Enabled = enabled && !choosing && undoVersion != null;
             undo.Text = string.IsNullOrEmpty(undoVersion) ? "退回上一版" : "退回 " + undoVersion;
-            change.Enabled = enabled;
-            launcher.Enabled = log.Enabled = enabled && folder != null;
+            change.Enabled = enabled && !(choosing && folder == null);
+            change.Text = choosing && folder != null ? "返回" : "更换目录";
+            launcher.Enabled = enabled && folder != null;
+            log.Enabled = enabled;
+            path.Enabled = browse.Enabled = enabled;
             folderLabel.Text = folder ?? "还没有选择游戏目录";
         }
 
@@ -301,6 +347,7 @@ namespace NewEarthUpdater
                 catch (Exception error)
                 {
                     problem = error;
+                    if (!(error is UpdateException)) Journal.Write("出错：" + error);
                     if (engine != null)
                     {
                         engine.Log("本次未更新：" + error.Message);
@@ -326,6 +373,11 @@ namespace NewEarthUpdater
         void Fail(Exception error)
         {
             bar.Part = 0;
+            if (choosing || folder == null)
+            {
+                Choose("出错了：" + error.Message, true);
+                return;
+            }
             header.Line = plan != null && plan.Installed != null ? "已装 " + plan.Installed : "没有更新成功";
             Say(error is UpdateException ? error.Message : "出错了：" + error.Message, true);
             if (options.Auto && ExitCode == 0)
@@ -335,32 +387,42 @@ namespace NewEarthUpdater
                 Main("启动游戏（10）", Close);
                 countdown.Start();
             }
-            else if (folder == null) Main("选择游戏目录", ChooseFolder);
             else Main("重试", CheckNow);
         }
 
+        /// <summary>一边找一边就能手动填，先有结果的算数。</summary>
         void FindFolder()
         {
             header.Line = "第一次使用";
-            List<string> found = null;
-            Work("正在找装了 NewEarth 的游戏目录…", () => found = Locator.Search(), () =>
+            Choose("正在找装了 NewEarth 的游戏目录，也可以直接填。");
+            var thread = new Thread(() =>
             {
-                if (found.Count == 1) Post(() => Use(found[0]));
-                else if (found.Count > 1) Post(() => Pick(found));
-                else
+                var found = new List<string>();
+                try { found = Locator.Search(); }
+                catch (Exception error) { Journal.Write("查找目录出错：" + error); }
+                Journal.Write("找到 " + found.Count + " 个游戏目录");
+                Post(() =>
                 {
-                    Say("没找到装了 NewEarth 的游戏目录。请手动选一下，选 .minecraft 或版本文件夹都行。");
-                    Main("选择游戏目录", ChooseFolder);
-                }
+                    if (folder != null || busy) return;
+                    candidates = found;
+                    if (picker != null || path.TextLength > 0) return;
+                    if (found.Count == 1) Use(found[0]);
+                    else if (found.Count > 1) Pick(found);
+                    else Say("没找到装了 NewEarth 的游戏目录，请手动选一下。");
+                });
             });
+            thread.IsBackground = true;
+            thread.Start();
         }
 
-        void Use(string path)
+        void Use(string chosen)
         {
-            folder = path;
+            CloseChooser();
+            folder = chosen;
             manifest = null;
             plan = null;
             undoVersion = null;
+            notes.Clear();
             CheckNow();
         }
 
@@ -438,18 +500,104 @@ namespace NewEarthUpdater
 
         // ---- 目录和启动器 ----
 
-        void ChooseFolder()
+        void Choose(string text, bool bad = false)
+        {
+            choosing = true;
+            notes.Visible = false;
+            chooser.Visible = true;
+            Say(text, bad);
+            PathButton();
+            Tools(true);
+            path.Focus();
+        }
+
+        void CloseChooser()
+        {
+            StopBrowsing();
+            choosing = false;
+            chooser.Visible = false;
+            notes.Visible = true;
+            path.Clear();
+        }
+
+        void ToggleChooser()
         {
             if (busy) return;
-            using (var dialog = new FolderBrowserDialog { Description = "选择 .minecraft，或者里面 versions 下的版本文件夹", ShowNewFolderButton = false })
+            if (!choosing)
             {
-                if (folder != null) dialog.SelectedPath = folder;
-                if (dialog.ShowDialog(this) != DialogResult.OK) return;
-                var found = Locator.Resolve(dialog.SelectedPath);
-                if (found.Count == 1) Use(found[0]);
-                else if (found.Count > 1) Pick(found);
-                else MessageBox.Show(this, "这里没有游戏版本。请选 .minecraft，或者 versions 下带 mods 的版本文件夹。\n\n第一次安装时，先用 PCL 装好 Cleanroom 版本并启动一次。", "选择游戏目录", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                Choose("换到另一个游戏目录。");
+                return;
             }
+            CloseChooser();
+            if (plan == null) CheckNow();
+            else
+            {
+                ShowPlan(null);
+                Tools(true);
+            }
+        }
+
+        /// <summary>填了路径就用它。没填时，如果自动找到了几个，可以回去选。</summary>
+        void PathButton()
+        {
+            if (path.Text.Trim().Length > 0) Main("用这个目录", () => TryFolder(path.Text));
+            else if (candidates.Count > 1) Main("从找到的里选", () => Pick(candidates));
+            else Main("用这个目录", null);
+        }
+
+        void TryFolder(string text)
+        {
+            if (busy) return;
+            StopBrowsing();
+            if (!choosing) Choose("");
+            path.Text = text;
+            List<string> found = null;
+            Work("正在看这个目录…", () => found = Locator.Resolve(text), () =>
+            {
+                PathButton();
+                if (found.Count == 1) Post(() => Use(found[0]));
+                else if (found.Count > 1) Post(() => Pick(found));
+                else Say("这里没有游戏版本。请选 .minecraft，或者 versions 里的版本文件夹。第一次安装时，先用 PCL 装好 Cleanroom 版本并启动一次。", true);
+            });
+        }
+
+        void Browse()
+        {
+            if (picker != null)
+            {
+                StopBrowsing();
+                Say("已停止浏览。");
+                return;
+            }
+            try
+            {
+                picker = new Picker(options.Browser, folder, chosen =>
+                {
+                    StopBrowsing();
+                    if (chosen == null) Say("没有选目录。");
+                    else TryFolder(chosen);
+                }, reason =>
+                {
+                    StopBrowsing();
+                    Say(reason, true);
+                    path.Focus();
+                });
+            }
+            catch (System.ComponentModel.Win32Exception error)
+            {
+                Journal.Write("浏览窗口打不开：" + error.Message);
+                Say("浏览窗口打不开。请把路径粘贴到上面，或把文件夹拖进来。", true);
+                return;
+            }
+            browse.Text = "停止浏览";
+            Say("请在弹出的窗口里选文件夹。");
+        }
+
+        void StopBrowsing()
+        {
+            if (picker != null) picker.Dispose();
+            picker = null;
+            browse.Text = "浏览…";
         }
 
         void Pick(List<string> found)
@@ -457,10 +605,10 @@ namespace NewEarthUpdater
             using (var dialog = new PickWindow(found))
             {
                 if (dialog.ShowDialog(this) == DialogResult.OK) Use(dialog.Chosen);
-                else if (folder == null)
+                else if (choosing)
                 {
                     Say("找到了 " + found.Count + " 个游戏目录，选一个才能继续。");
-                    Main("选择游戏目录", () => Pick(found));
+                    PathButton();
                 }
             }
         }
@@ -473,7 +621,7 @@ namespace NewEarthUpdater
 
         void OpenLog()
         {
-            var file = Path.Combine(folder, ".updater", "update.log");
+            var file = choosing || folder == null ? Journal.File : Path.Combine(folder, ".updater", "update.log");
             if (File.Exists(file)) Process.Start("notepad.exe", "\"" + file + "\"");
             else Say("还没有日志。");
         }

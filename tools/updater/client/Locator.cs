@@ -14,7 +14,7 @@ namespace NewEarthUpdater
     {
         static string Settings
         {
-            get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NewEarthUpdater", "instance.txt"); }
+            get { return Path.Combine(Journal.Folder, "instance.txt"); }
         }
 
         public static void Remember(string folder)
@@ -58,14 +58,29 @@ namespace NewEarthUpdater
             }
         }
 
-        /// <summary>玩家选的可能是 mods、.minecraft 或某个版本目录，都换算成实例目录。</summary>
-        public static List<string> Resolve(string folder)
+        /// <summary>玩家给的可能是 mods、versions、.minecraft、某个版本目录或里面的文件，都换算成实例目录。</summary>
+        public static List<string> Resolve(string text)
         {
-            if (Path.GetFileName(folder).Equals("mods", StringComparison.OrdinalIgnoreCase)) folder = Path.GetDirectoryName(folder);
-            var found = Instances(folder).Concat(Instances(Path.Combine(folder, ".minecraft"))).Where(HasPack).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-            if (found.Count > 0) return found;
-            // 还没装过 NewEarth 的实例也接受，前提是它确实是一个游戏目录。
-            if (Directory.Exists(Path.Combine(folder, "mods")) || File.Exists(Path.Combine(folder, Path.GetFileName(folder) + ".json"))) found.Add(folder);
+            var found = new List<string>();
+            try
+            {
+                var folder = Environment.ExpandEnvironmentVariables(text.Trim().Trim('"').Trim());
+                if (!Path.IsPathRooted(folder)) return found;
+                folder = Path.GetFullPath(folder);
+                if (File.Exists(folder)) folder = Path.GetDirectoryName(folder);
+                if (!Directory.Exists(folder)) return found;
+                if (folder.Length > Path.GetPathRoot(folder).Length) folder = folder.TrimEnd(Path.DirectorySeparatorChar);
+                var name = Path.GetFileName(folder);
+                if (name.Equals("mods", StringComparison.OrdinalIgnoreCase) || name.Equals("versions", StringComparison.OrdinalIgnoreCase)) folder = Path.GetDirectoryName(folder);
+                found = Instances(folder).Concat(Instances(Path.Combine(folder, ".minecraft"))).Where(HasPack).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+                if (found.Count > 0) return found;
+                // 还没装过 NewEarth 的实例也接受，前提是它确实是一个游戏目录。
+                if (Directory.Exists(Path.Combine(folder, "mods")) || File.Exists(Path.Combine(folder, Path.GetFileName(folder) + ".json"))) found.Add(folder);
+            }
+            catch (Exception error)
+            {
+                if (!(error is IOException || error is UnauthorizedAccessException || error is ArgumentException || error is NotSupportedException || error is System.Security.SecurityException)) throw;
+            }
             return found;
         }
 

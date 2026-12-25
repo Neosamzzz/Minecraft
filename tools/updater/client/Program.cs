@@ -21,20 +21,24 @@ namespace NewEarthUpdater
     static class Program
     {
         // 发布新的更新器前改这里。玩家手上的更新器版本更低时会自动换新。
-        public const string Version = "1.0.0";
+        public const string Version = "1.0.1";
 
         [STAThread]
         static int Main(string[] args)
         {
             ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072;
             var options = new Options(args);
+            Journal.Watch();
+            if (options.Pick != null) return Picker.Run(options.Pick, options.Folder);
             CleanOldSelf();
             if (options.Headless) return Headless(options);
 
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
             if (options.Auto) return Auto(options);
+            Journal.Write("打开更新器 " + Version);
             Application.Run(new MainWindow(options, options.Folder ?? Locator.Known(), null));
+            Journal.Write("正常关闭");
             return 0;
         }
 
@@ -193,7 +197,7 @@ namespace NewEarthUpdater
     sealed class Options
     {
         public readonly bool Auto, Headless, Check, Repair, Undo, Updated;
-        public readonly string Folder, Url = Engine.DefaultUrl;
+        public readonly string Folder, Pick, Url = Engine.DefaultUrl, Browser = Application.ExecutablePath;
         readonly string[] raw;
 
         public Options(string[] args)
@@ -212,6 +216,8 @@ namespace NewEarthUpdater
                     case "--updated": Updated = true; break;
                     case "--instance": if (more) Folder = args[++index]; break;
                     case "--url": if (more) Url = args[++index]; break;
+                    case "--pick": if (more) Pick = args[++index]; break;
+                    case "--browser": if (more) Browser = args[++index]; break;
                 }
             }
         }
@@ -222,7 +228,7 @@ namespace NewEarthUpdater
         }
 
         // Windows 参数规则：引号前和结尾处的反斜杠要成倍。
-        static string Quote(string value)
+        public static string Quote(string value)
         {
             var text = new StringBuilder("\"");
             var slashes = 0;

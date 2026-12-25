@@ -22,6 +22,7 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'tools/updater'))
+import build as updater_build  # noqa: E402
 import publish  # noqa: E402
 
 EXE = Path(os.environ.get('UPDATER_EXE', ROOT / 'build/libs/NewEarthUpdater.exe'))
@@ -446,8 +447,9 @@ class WindowsUpdaterTests(UpdaterCase):
 
     # ---- 窗口 ----
 
-    def open_window(self, *args):
-        process = subprocess.Popen([str(EXE), '--instance', str(self.game), '--url', self.server.url, *args])
+    def open_window(self, *args, known=True):
+        """known=False 时像第一次使用那样，不知道游戏在哪。"""
+        process = subprocess.Popen([str(EXE), *(['--instance', str(self.game)] if known else []), '--url', self.server.url, *args])
         self.addCleanup(lambda: (process.kill(), process.wait()))
         return process
 
@@ -532,6 +534,118 @@ class WindowsUpdaterTests(UpdaterCase):
         self.server.files.clear()
         self.wait_text(self.open_window(), '重试')
         self.shot('5-连不上')
+
+    # 代替系统的选择窗口。文件名决定行为：崩溃、开着窗口卡死、连窗口都没出来、返回一个目录。
+    STAND_IN = '''
+        using System; using System.IO; using System.Runtime.InteropServices; using System.Threading; using System.Windows.Forms;
+        static class P {
+            [DllImport("kernel32.dll")] static extern void ExitProcess(uint code);
+            [STAThread] static void Main(string[] args) {
+                var me = Path.GetFileNameWithoutExtension(Application.ExecutablePath);
+                if (me == "crash") { Thread.Sleep(500); ExitProcess(0xC0000005); }
+                if (me == "silent") Thread.Sleep(-1);
+                if (me == "hang") { var form = new Form { Text = "stuck" }; form.Shown += (s, e) => Thread.Sleep(-1); Application.Run(form); }
+                File.Copy(Path.ChangeExtension(Application.ExecutablePath, ".txt"), args[1] + ".part"); File.Move(args[1] + ".part", args[1]);
+                Thread.Sleep(-1);
+            }
+        }'''
+
+    def stand_in(self, name):
+        folder = Path(tempfile.mkdtemp(prefix='picker '))
+        self.addCleanup(shutil.rmtree, folder, ignore_errors=True)
+        (folder / 'p.cs').write_text(self.STAND_IN, 'utf-8')
+        program = folder / (name + '.exe')
+        subprocess.run([updater_build.compiler(), '-nologo', '-target:winexe', '-out:' + str(program), '-r:System.Windows.Forms.dll', str(folder / 'p.cs')],
+                       check=True, capture_output=True)
+        (folder / (name + '.txt')).write_text(str(self.game), 'utf-8')
+        return str(program)
+
+    def type_path(self, process, text):
+        """往唯一的输入框里填字。"""
+        import ctypes
+        from ctypes import wintypes
+        user, found = ctypes.windll.user32, []
+        top, _ = self.wait_text(process, '浏览…')
+        name = ctypes.create_unicode_buffer(200)
+
+        def child(handle, _):
+            user.GetClassNameW(handle, name, 200)
+            if '.EDIT.' in name.value.upper():
+                found.append(handle)
+            return True
+
+        user.EnumChildWindows(top, ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)(child), 0)
+        self.assertEqual(len(found), 1)
+        deadline = time.time() + 20
+        while not user.IsWindowEnabled(found[0]) and time.time() < deadline:
+            time.sleep(0.05)
+        user.SendMessageW(found[0], 0x000C, 0, ctypes.cast(ctypes.c_wchar_p(text), ctypes.c_void_p))
+
+    def test_first_use_accepts_a_pasted_path(self):
+        self.publish_for_window()
+        process = self.open_window(known=False)
+        self.wait_text(process, '没找到装了 NewEarth 的游戏目录', 90)
+        self.shot('7-第一次使用')
+        for wrong in ('abc', str(self.game.parent), 'C:\\no\\such', 'a<b>|c', '\\\\'):
+            self.type_path(process, wrong)
+            self.click(self.wait_text(process, '用这个目录')[1])
+            time.sleep(0.5)
+            self.wait_text(process, '这里没有游戏版本')
+            self.type_path(process, '')
+        self.type_path(process, ' "%s" ' % (self.game / 'mods'))
+        self.click(self.wait_text(process, '用这个目录')[1])
+        self.wait_text(process, '更新到 2.0.28')
+
+    def test_folder_window_trouble_does_not_stop_updater(self):
+        self.publish_for_window()
+        for name, message in (('crash', '意外关闭'), ('hang', '没有反应'), ('silent', '没有反应')):
+            with self.subTest(name):
+                process = self.open_window('--browser', self.stand_in(name), known=False)
+                self.click(self.wait_text(process, '浏览…')[1])
+                self.wait_text(process, message, 60)
+                self.shot('8-浏览窗口' + name)
+                self.type_path(process, str(self.game))
+                self.click(self.wait_text(process, '用这个目录')[1])
+                self.wait_text(process, '更新到 2.0.28')
+                process.kill()
+                process.wait()
+
+    def test_folder_window_answer_is_used(self):
+        self.publish_for_window()
+        process = self.open_window('--browser', self.stand_in('answer'), known=False)
+        self.click(self.wait_text(process, '浏览…')[1])
+        self.wait_text(process, '更新到 2.0.28')
+
+    def test_real_folder_window(self):
+        """真正打开系统的选择窗口，确认默认目录，点按钮后写出这个目录。"""
+        answer = self.game.parent / 'answer.txt'
+        for button, expected in ((1, str(self.game)), (2, '')):
+            process = subprocess.Popen([str(EXE), '--pick', str(answer), '--instance', str(self.game)])
+            self.addCleanup(lambda running=process: (running.kill(), running.wait()))
+            top, _ = self.wait_text(process, '实例')
+            time.sleep(1)
+            self.shot('9-系统选择窗口%d' % button)
+            import ctypes
+            ctypes.windll.user32.PostMessageW(top, 0x0111, button, 0)
+            process.wait(30)
+            self.assertEqual(answer.read_text('utf-8'), expected)
+            answer.unlink()
+
+    def test_change_folder_and_return(self):
+        self.publish_for_window()
+        process = self.open_window()
+        self.wait_text(process, '更新到 2.0.28')
+        self.click_link(process, '更换目录')
+        self.wait_text(process, '用这个目录')
+        self.shot('10-更换目录')
+        self.click_link(process, '返回')
+        self.wait_text(process, '更新到 2.0.28')
+
+    def click_link(self, process, text):
+        import ctypes
+        handle = self.wait_text(process, text)[1]
+        for message, held in ((0x0200, 0), (0x0201, 1), (0x0202, 0)):
+            ctypes.windll.user32.PostMessageW(handle, message, held, 8 << 16 | 12)
 
     def test_launcher_opens_window_only_for_updates(self):
         self.publish_for_window()

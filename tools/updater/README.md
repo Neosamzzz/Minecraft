@@ -26,7 +26,7 @@ newearth/files/sha256/<SHA-256>
 ## 玩家使用
 
 1. 第一次安装时，先在 PCL 里装好 Cleanroom 版本并启动一次。
-2. 双击 `NewEarthUpdater.exe`。它会自动找到装了 NewEarth 的游戏目录，找不到时手动选 `.minecraft` 或版本文件夹。
+2. 双击 `NewEarthUpdater.exe`。它会自动找到装了 NewEarth 的游戏目录，找不到时粘贴 `.minecraft` 或版本文件夹的路径，也可以把文件夹拖进窗口，或点“浏览”。
 3. 点“更新到 x.x.x”。
 
 程序没有签名，Windows 第一次打开会提示未知发布者，点“更多信息 → 仍要运行”。
@@ -51,6 +51,8 @@ newearth/files/sha256/<SHA-256>
 - 全部下载并校验后才替换。文件被占用时等待约 10 秒，仍失败就退回原样。中途断电或关闭程序，下次打开先恢复。
 - 清单只能写 `mods/` 下的 JAR 和 `config/` 下的配置文本。
 - 清单里的更新器版本更高时，程序先换上新的自己，再继续更新模组。
+- “浏览”打开的系统窗口在单独的进程里。它崩溃或 15 秒没有反应时会被关掉，更新器提示改用粘贴或拖入。
+- 更新器自己的启动、选目录和异常记录在 `%LocalAppData%\NewEarthUpdater\updater.log`。
 - 记录在实例的 `.updater\`：`update.log` 是日志，`undo\` 是上一版，`replaced\` 是备份。
 
 命令行参数：`--auto` 供启动器调用。`--headless` 不显示窗口，可配合 `--check`（只列出变化）、`--repair`、`--undo`。`--instance <目录>` 指定实例，`--url <地址>` 指定下载源。
