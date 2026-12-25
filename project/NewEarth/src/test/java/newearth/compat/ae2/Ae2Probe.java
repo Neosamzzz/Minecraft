@@ -115,6 +115,17 @@ public final class Ae2Probe {
                 Ae2Integration.rewriteRecipe(other,"other_mod");
                 check(other.toString().contains("itemIlluminatedPanel"), "Unrelated mod recipes not rewritten");
             }
+            for (String name : new String[]{"network/blocks/inscribers", "network/parts/import_bus", "network/parts/import_bus_fluid",
+                    "network/parts/storage_bus", "network/parts/storage_bus_fluid", "network/parts/oredict_storage_bus"}) {
+                com.google.gson.JsonObject recipe = new com.google.gson.JsonParser().parse(new String(
+                        read(jar, "assets/appliedenergistics2/recipes/" + name + ".json"), "UTF-8")).getAsJsonObject();
+                check(recipe.toString().contains("minecraft:sticky_piston"), "Upstream recipe needs a sticky piston: " + name);
+                String output = recipe.get("result").toString();
+                Ae2Integration.rewriteRecipe(recipe, "appliedenergistics2");
+                check(!recipe.toString().contains("sticky_piston") && recipe.toString().contains("\"minecraft:piston\""),
+                        "Plain piston replaces the sticky piston: " + name);
+                check(recipe.get("result").toString().equals(output), "Piston recipe output unchanged: " + name);
+            }
             for (String name : new String[]{"network/blocks/controller", "misc/grindstone_crank", "tools/paintballs_lumen_pink"}) {
                 com.google.gson.JsonObject recipe = new com.google.gson.JsonParser().parse(new String(
                         read(jar, "assets/appliedenergistics2/recipes/" + name + ".json"), "UTF-8")).getAsJsonObject();

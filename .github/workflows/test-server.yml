@@ -28,7 +28,7 @@ jobs:
           python3 -m unittest discover -s project/GSLC/tests
       - uses: actions/setup-java@v6
         with:
-          distribution: temurin
+          distribution: corretto
           java-version: |
             25
             8

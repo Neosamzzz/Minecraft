@@ -147,6 +147,8 @@ public final class Ae2Integration {
                 return "stonebrick";
             case "appliedenergistics2:fluix_block":
                 return "iron_block";
+            case "minecraft:sticky_piston":
+                return "piston";
             case "material.fluid_cell1k_part":
                 return "bucket";
             case "material.fluid_cell4k_part":
