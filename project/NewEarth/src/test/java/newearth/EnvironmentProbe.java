@@ -33,6 +33,7 @@ public final class EnvironmentProbe implements Opcodes {
         check("minecraft:wool".equals(filter.getAsJsonObject("key").getAsJsonObject("C").get("item").getAsString())
                 && filter.getAsJsonObject("key").getAsJsonObject("C").get("data").getAsInt() == 32767,
                 "Machine filter accepts any wool instead of retired spacesuit cloth");
+        verifyRemoteVersion();
         ItemStack head = suit("head"), chest = suit("chest"), legs = suit("legs"), feet = suit("feet");
         check(EnvironmentHooks.gsSuit(head, chest, legs, feet), "Full GS suit protects");
         check(EnvironmentHooks.gsSuit(piece("galaxyspace:space_suit_light_head"), chest, legs, feet), "Light and ordinary GS pieces can mix");
@@ -69,6 +70,17 @@ public final class EnvironmentProbe implements Opcodes {
         arrivalPersistence();
         arrivalLoadBudget();
         System.out.println("NewEarth environment: " + checks + " checks passed (isolated; no world or survival session)");
+    }
+
+    private static void verifyRemoteVersion() throws Exception {
+        // A version without brackets is only a recommendation and accepts every client.
+        net.minecraftforge.fml.common.versioning.VersionRange range = net.minecraftforge.fml.common.versioning.VersionRange
+                .createFromVersionSpec(NewEarth.class.getAnnotation(net.minecraftforge.fml.common.Mod.class).acceptableRemoteVersions());
+        check(range.containsVersion(new net.minecraftforge.fml.common.versioning.DefaultArtifactVersion(NewEarth.VERSION)),
+                "Matching NewEarth version can join");
+        for (String other : new String[] {"2.0.28", "2.0.29", NewEarth.VERSION + ".1", "99.0.0"})
+            check(!range.containsVersion(new net.minecraftforge.fml.common.versioning.DefaultArtifactVersion(other)),
+                    "Different NewEarth version cannot join: " + other);
     }
 
     private static void verifyPreDimensionMetadata() {

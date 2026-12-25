@@ -15,10 +15,10 @@ import org.apache.logging.log4j.Logger;
 
 @Mod(modid = NewEarth.MOD_ID, name = "NewEarth", version = NewEarth.VERSION,
         dependencies = "required-after:galacticraftcore;required-after:galaxyspace;required-after:extraplanets;after:appliedenergistics2",
-        acceptableRemoteVersions = NewEarth.VERSION)
+        acceptableRemoteVersions = "[" + NewEarth.VERSION + "]")
 public final class NewEarth {
     public static final String MOD_ID = "newearth";
-    public static final String VERSION = "2.0.29";
+    public static final String VERSION = "2.0.30";
     static final Logger LOG = LogManager.getLogger("NewEarth");
 
     @Mod.Instance(MOD_ID)
