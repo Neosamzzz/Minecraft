@@ -189,9 +189,11 @@ public final class Ae2Probe {
             check(monitor.get("ingredients").toString().contains("material.silicon_print"), "Silicon plate has a monitor recipe");
             net.minecraft.init.Bootstrap.register();
             checkBusPorts(jar, transformer);
+            checkInscriberFaces(jar, transformer);
             try (java.net.URLClassLoader upstream = new java.net.URLClassLoader(
                     new java.net.URL[]{runtimeJar.toURI().toURL()}, Ae2Probe.class.getClassLoader())) {
                 checkPressingRecipes(upstream);
+                checkInscriberPort(upstream);
                 checkPairingPlayerSlots(upstream);
             }
             checkOreDefinitions(jar);
@@ -249,6 +251,60 @@ public final class Ae2Probe {
                         (ItemStack) bottom.get(0)), "Processor uses a silicon plate");
             }
         }
+    }
+    private static void checkInscriberFaces(ZipFile jar, newearth.ContentTransformer transformer) throws Exception {
+        String type = "appeng.tile.misc.TileInscriber";
+        byte[] patched = transformer.transform(type, type, read(jar, type.replace('.', '/') + ".class"));
+        check(transformer.transform(type, type, patched) == patched, "Inscriber port is installed once");
+        int faces = 0;
+        for (MethodNode method : node(patched).methods) {
+            if (method.name.equals("<init>")) new Analyzer<BasicValue>(new BasicVerifier()).analyze(type, method);
+            if (!method.name.equals("getItemHandlerForSide")) continue;
+            new Analyzer<BasicValue>(new BasicVerifier()).analyze(type, method);
+            check(method.instructions.size() == 3 && ((FieldInsnNode) method.instructions.get(1)).name.equals("newearth$port"),
+                    "Every inscriber face returns the same stored port");
+            faces++;
+        }
+        check(faces == 1, "Inscriber face lookup found");
+    }
+    /** Mirrors how the interface tests every pattern ingredient first, then sends them one by one. */
+    private static boolean pushPattern(net.minecraftforge.items.IItemHandler port, ItemStack... pattern) {
+        for (ItemStack stack : pattern) if (!offer(port, stack, true).isEmpty()) return false;
+        for (ItemStack stack : pattern) check(offer(port, stack, false).isEmpty(), "Accepted ingredient is delivered: " + stack);
+        return true;
+    }
+    private static ItemStack offer(net.minecraftforge.items.IItemHandler port, ItemStack stack, boolean simulate) {
+        ItemStack rest = stack.copy();
+        for (int slot = 0; slot < port.getSlots() && !rest.isEmpty(); slot++) rest = port.insertItem(slot, rest, simulate);
+        return rest;
+    }
+    private static void checkInscriberPort(ClassLoader upstream) throws Exception {
+        InscriberPort.learnPlates(Ae2Integration.pressingRecipes(upstream, new ItemStack(Items.COAL, 1, 2), Items.STICK, true));
+        net.minecraftforge.items.ItemStackHandler[] slots = new net.minecraftforge.items.ItemStackHandler[3];
+        for (int i = 0; i < 3; i++) slots[i] = new net.minecraftforge.items.ItemStackHandler(i == 2 ? 2 : 1) {
+            @Override public int getSlotLimit(int slot) { return slot == 1 ? 64 : 1; }
+        };
+        InscriberPort port = new InscriberPort(slots[0], slots[1], slots[2]);
+        ItemStack redstone = new ItemStack(Items.REDSTONE), silicon = new ItemStack(Items.STICK, 1, 20);
+        ItemStack[] boards = {new ItemStack(Items.STICK, 1, 18), new ItemStack(Items.STICK, 1, 16), new ItemStack(Items.STICK, 1, 17)};
+        for (ItemStack board : boards) for (ItemStack[] pattern : new ItemStack[][]{{board, redstone, silicon}, {silicon, redstone, board}, {redstone, silicon, board}}) {
+            check(pushPattern(port, pattern), "One face takes a whole processor pattern in any order");
+            check(ItemStack.areItemStacksEqual(slots[0].getStackInSlot(0), board) && ItemStack.areItemStacksEqual(slots[1].getStackInSlot(0), silicon)
+                    && ItemStack.areItemStacksEqual(slots[2].getStackInSlot(0), redstone), "Ingredients reach their own slots");
+            for (ItemStack[] next : new ItemStack[][]{pattern, {boards[0], redstone, silicon}, {new ItemStack(Items.GOLD_INGOT)}})
+                check(!pushPattern(port, next), "A loaded inscriber refuses the next pattern as a whole");
+            for (int slot = 0; slot < 4; slot++) check(port.extractItem(slot, 64, false).isEmpty(), "Ingredients stay inside");
+            for (net.minecraftforge.items.ItemStackHandler slot : slots) slot.setStackInSlot(0, ItemStack.EMPTY);
+        }
+        check(pushPattern(port, new ItemStack(Items.GOLD_INGOT)) && slots[2].getStackInSlot(0).getItem() == Items.GOLD_INGOT,
+                "Board pressing uses the middle slot");
+        check(!pushPattern(port, boards[0], redstone, silicon) && slots[0].getStackInSlot(0).isEmpty(),
+                "Nothing is sent while a board is being pressed");
+        slots[2].setStackInSlot(0, ItemStack.EMPTY);
+        slots[2].setStackInSlot(1, boards[0].copy());
+        check(ItemStack.areItemStacksEqual(port.extractItem(3, 64, false), boards[0]), "Any face hands out the product");
+        check(offer(port, boards[0], false).isEmpty() && !offer(port, boards[1], true).isEmpty() && slots[1].getStackInSlot(0).isEmpty(),
+                "Boards never spill into the silicon slot");
     }
     private static void checkBusPorts(ZipFile jar, newearth.ContentTransformer transformer) throws Exception {
         for (String target : Arrays.asList("appeng.parts.automation.PartSharedItemBus",

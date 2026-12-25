@@ -19,6 +19,7 @@ public final class ContentTransformer implements IClassTransformer, Opcodes {
             return disableBooleanMethod(filterAe2Features(bytes), "showPlacementPreview", "()Z");
         if ("appeng.items.storage.AbstractStorageCell".equals(transformedName))
             return disableBooleanMethod(bytes, "disassembleDrive", "(Lnet/minecraft/item/ItemStack;Lnet/minecraft/world/World;Lnet/minecraft/entity/player/EntityPlayer;)Z");
+        if ("appeng.tile.misc.TileInscriber".equals(transformedName)) return shareInscriberFaces(bytes);
         if ("appeng.tile.misc.TileSecurityStation".equals(transformedName)) return disableBooleanMethod(bytes, "isSecurityEnabled", "()Z");
         if ("com.mjr.extraplanets.recipes.ExtraPlanets_Recipes".equals(transformedName)
                 || "com.mjr.extraplanets.ExtraPlanets".equals(transformedName))
@@ -245,6 +246,47 @@ public final class ContentTransformer implements IClassTransformer, Opcodes {
         if (replaced != 2 || configReads != 1 || installed != 0 || installedConfigReads != 0)
             throw new IllegalStateException("Unsupported AE2 feature initialization");
         ClassWriter writer = new ClassWriter(0);
+        node.accept(writer);
+        return writer.toByteArray();
+    }
+
+    /** The port lives in a field because storage buses rescan whenever a face returns a different handler. */
+    private static byte[] shareInscriberFaces(byte[] bytes) {
+        String port = "newearth$port", type = "newearth/compat/ae2/InscriberPort", handler = "Lnet/minecraftforge/items/IItemHandler;";
+        ClassNode node = new ClassNode();
+        new ClassReader(bytes).accept(node, 0);
+        for (FieldNode field : node.fields) if (field.name.equals(port)) return bytes;
+        int created = 0, exposed = 0;
+        for (MethodNode method : node.methods) {
+            if (method.name.equals("<init>")) {
+                for (AbstractInsnNode instruction : method.instructions.toArray()) if (instruction.getOpcode() == RETURN) {
+                    InsnList create = new InsnList();
+                    create.add(new VarInsnNode(ALOAD, 0));
+                    create.add(new TypeInsnNode(NEW, type));
+                    create.add(new InsnNode(DUP));
+                    for (String face : new String[]{"topItemHandlerExtern", "bottomItemHandlerExtern", "sideItemHandlerExtern"}) {
+                        create.add(new VarInsnNode(ALOAD, 0));
+                        create.add(new FieldInsnNode(GETFIELD, node.name, face, handler));
+                    }
+                    create.add(new MethodInsnNode(INVOKESPECIAL, type, "<init>", "(" + handler + handler + handler + ")V", false));
+                    create.add(new FieldInsnNode(PUTFIELD, node.name, port, handler));
+                    method.instructions.insertBefore(instruction, create);
+                    created++;
+                }
+            } else if (method.name.equals("getItemHandlerForSide")
+                    && method.desc.equals("(Lnet/minecraft/util/EnumFacing;)" + handler)) {
+                method.instructions.clear();
+                method.tryCatchBlocks.clear();
+                if (method.localVariables != null) method.localVariables.clear();
+                method.instructions.add(new VarInsnNode(ALOAD, 0));
+                method.instructions.add(new FieldInsnNode(GETFIELD, node.name, port, handler));
+                method.instructions.add(new InsnNode(ARETURN));
+                exposed++;
+            }
+        }
+        if (created != 1 || exposed != 1) throw new IllegalStateException("Unsupported AE2 inscriber");
+        node.fields.add(new FieldNode(ACC_PRIVATE | ACC_FINAL, port, handler, null, null));
+        ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_MAXS);
         node.accept(writer);
         return writer.toByteArray();
     }

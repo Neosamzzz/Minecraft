@@ -244,8 +244,9 @@ public final class Ae2Integration {
             Class<?> recipeType = Class.forName("appeng.api.features.IInscriberRecipe");
             java.lang.reflect.Method addRecipe = Class.forName("appeng.api.features.IInscriberRegistry")
                     .getMethod("addRecipe", recipeType);
-            for (Object recipe : pressingRecipes(Ae2Integration.class.getClassLoader(), new ItemStack(gc, 1, 2), material, processors))
-                addRecipe.invoke(inscriber, recipe);
+            List<Object> recipes = pressingRecipes(Ae2Integration.class.getClassLoader(), new ItemStack(gc, 1, 2), material, processors);
+            for (Object recipe : recipes) addRecipe.invoke(inscriber, recipe);
+            InscriberPort.learnPlates(recipes);
         } catch (ReflectiveOperationException error) {
             throw new IllegalStateException("Cannot register the NewEarth inscriber recipes", error);
         }
