@@ -449,6 +449,8 @@ class WindowsUpdaterTests(UpdaterCase):
 
     def open_window(self, *args, known=True):
         """known=False 时像第一次使用那样，不知道游戏在哪。"""
+        if not known:
+            (Path(os.environ['LOCALAPPDATA']) / 'NewEarthUpdater/instance.txt').unlink(missing_ok=True)
         process = subprocess.Popen([str(EXE), *(['--instance', str(self.game)] if known else []), '--url', self.server.url, *args])
         self.addCleanup(lambda: (process.kill(), process.wait()))
         return process
@@ -619,7 +621,7 @@ class WindowsUpdaterTests(UpdaterCase):
     def test_real_folder_window(self):
         """真正打开系统的选择窗口，确认默认目录，点按钮后写出这个目录。"""
         answer = self.game.parent / 'answer.txt'
-        for button, expected in ((1, str(self.game)), (2, '')):
+        for button in (1, 2):
             process = subprocess.Popen([str(EXE), '--pick', str(answer), '--instance', str(self.game)])
             self.addCleanup(lambda running=process: (running.kill(), running.wait()))
             top, _ = self.wait_text(process, '实例')
@@ -628,7 +630,8 @@ class WindowsUpdaterTests(UpdaterCase):
             import ctypes
             ctypes.windll.user32.PostMessageW(top, 0x0111, button, 0)
             process.wait(30)
-            self.assertEqual(answer.read_text('utf-8'), expected)
+            chosen = answer.read_text('utf-8')
+            self.assertTrue(os.path.samefile(chosen, self.game) if button == 1 else chosen == '', chosen)
             answer.unlink()
 
     def test_change_folder_and_return(self):
