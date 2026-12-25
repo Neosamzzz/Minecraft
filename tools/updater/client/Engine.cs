@@ -168,7 +168,8 @@ namespace NewEarthUpdater
 
         static string Under(string root, string path) { return Path.Combine(root, path.Replace('/', Path.DirectorySeparatorChar)); }
 
-        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+        // 系统结构里的时间按 4 字节对齐，不写 Pack 会读错后面的 Tag。
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode, Pack = 4)]
         struct FindData
         {
             public uint Attributes;

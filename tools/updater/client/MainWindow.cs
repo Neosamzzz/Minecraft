@@ -330,7 +330,7 @@ namespace NewEarthUpdater
             Say(error is UpdateException ? error.Message : "出错了：" + error.Message, true);
             if (options.Auto && ExitCode == 0)
             {
-                Say(status.Text + "\n先用现有的模组启动。", true);
+                header.Line = "这次没有更新，先用现有的模组启动";
                 left = 10;
                 Main("启动游戏（10）", Close);
                 countdown.Start();
@@ -391,7 +391,8 @@ namespace NewEarthUpdater
         void Compare()
         {
             plan = engine.Compare(manifest, false);
-            undoVersion = engine.UndoVersion();
+            // 已经退回过时，换回新版就是“更新”，不再给一个相反的“退回”。
+            undoVersion = plan.Skipped ? null : engine.UndoVersion();
         }
 
         void Change(bool full)
@@ -420,7 +421,7 @@ namespace NewEarthUpdater
         void AskUndo()
         {
             var target = string.IsNullOrEmpty(undoVersion) ? "上一版" : " " + undoVersion;
-            if (!Confirm("要退回" + target + "吗？\n\n服务器要求 NewEarth 版本一致，退回后可能进不了服。以后想换回来，再点更新。", "退回上一版")) return;
+            if (!Confirm("要退回" + target + " 吗？\n\n服务器要求 NewEarth 版本一致，退回后可能进不了服。以后想换回来，再点更新。", "退回上一版")) return;
             Work("正在换回上一版…", () =>
             {
                 engine = new Engine(folder, options.Url, this);
