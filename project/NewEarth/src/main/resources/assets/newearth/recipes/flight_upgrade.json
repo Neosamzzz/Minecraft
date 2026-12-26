@@ -1,0 +1,11 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": ["PEP", "BCB", "PEP"],
+  "key": {
+    "P": {"item": "galaxyspace:hdp", "data": 1},
+    "E": {"item": "galaxyspace:rocket_parts", "data": 12},
+    "B": {"item": "galaxyspace:rocket_parts", "data": 13},
+    "C": {"item": "newearth:flight_core"}
+  },
+  "result": {"item": "newearth:flight_upgrade", "count": 1}
+}

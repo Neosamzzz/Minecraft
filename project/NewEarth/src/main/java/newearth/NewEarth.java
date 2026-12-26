@@ -18,7 +18,7 @@ import org.apache.logging.log4j.Logger;
         acceptableRemoteVersions = "[" + NewEarth.VERSION + "]")
 public final class NewEarth {
     public static final String MOD_ID = "newearth";
-    public static final String VERSION = "2.0.31";
+    public static final String VERSION = "2.0.32";
     static final Logger LOG = LogManager.getLogger("NewEarth");
 
     @Mod.Instance(MOD_ID)
@@ -31,7 +31,9 @@ public final class NewEarth {
         newearth.worldgen.WorldGenConfig.load(event.getModConfigurationDirectory());
         newearth.dimension.ArrivalNetwork.init();
         newearth.storage.TransferNetwork.init();
+        newearth.scout.Scout.register(this);
         if (event.getSide().isClient()) {
+            newearth.scout.RideClient.register();
             newearth.client.RocketRenderer.register();
             newearth.client.DrawerAutoRefill.register();
             if(net.minecraftforge.fml.common.Loader.isModLoaded("jei"))newearth.client.DrawerTransferJei.register();

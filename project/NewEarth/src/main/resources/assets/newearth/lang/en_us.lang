@@ -160,3 +160,12 @@ newearth.ae2.pair.input=Input
 newearth.ae2.pair.output=Paired
 newearth.ae2.pair.input_tip=Insert a wireless terminal to bind it to this network.
 newearth.ae2.pair.output_tip=Take the paired terminal and use it within wireless coverage in this dimension.
+
+entity.newearth.scout.name=Light Explorer
+item.newearth.packed_scout.name=Light Explorer
+tile.newearth.scout_pad.name=Explorer Charging Plate
+tile.newearth.wreck.name=Aircraft Wreck
+item.newearth.flight_core.name=Flight Core
+item.newearth.flight_upgrade.name=Flight Conversion Kit
+newearth.flight_upgrade.hint=Use on a parked, empty explorer. Press R while driving to transform.
+newearth.flight_core.hint=Recover from an orange access port at a crash site on Saturn.

@@ -1,0 +1,11 @@
+{
+  "parent": "newearth:item/flight_core",
+  "textures": {
+    "edge": "blocks/concrete_light_blue",
+    "light": "blocks/gold_block",
+    "lens": "blocks/sea_lantern"
+  },
+  "display": {
+    "gui": {"rotation": [26, 54, 0], "scale": [0.95, 0.95, 0.95]}
+  }
+}

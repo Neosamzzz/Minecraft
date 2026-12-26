@@ -175,3 +175,12 @@ newearth.ae2.pair.input=待配对
 newearth.ae2.pair.output=已配对
 newearth.ae2.pair.input_tip=放入手持无线设备，绑定到此网络。
 newearth.ae2.pair.output_tip=取出已配对的设备，在同维度的无线覆盖范围内使用。
+
+entity.newearth.scout.name=轻型探索车
+item.newearth.packed_scout.name=轻型探索车
+tile.newearth.scout_pad.name=探索车充电板
+tile.newearth.wreck.name=飞行器残骸
+item.newearth.flight_core.name=飞行核心
+item.newearth.flight_upgrade.name=飞行改装件
+newearth.flight_upgrade.hint=手持右键停稳的空车安装，驾驶时按 R 切换形态
+newearth.flight_core.hint=在土星坠毁现场的橙色检修口回收

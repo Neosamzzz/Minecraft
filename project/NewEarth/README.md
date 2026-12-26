@@ -23,6 +23,12 @@ $env:NEWEARTH_RUNTIME_MODS = '<游戏实例>/mods'
 .\dependencies\GalaxySpace\gradlew.bat -p project/NewEarth --offline drawerAutoRefillCheck drawerTransferCheck disenchanterCheck ae2Check
 ```
 
+## 探索车
+
+[制造、回收和驾驶方式](items/README.md#轻型探索车)见物品与制造。构建时从仓库内的 ExtraPlanets 源码编译 `IPowerable` 接口，游戏运行时由 ExtraPlanets 提供该接口。
+
+`src/main/resources/assets/newearth/scout/` 随模组打包。`scout.bin.gz` 包含车型与飞行形态的网格和姿态帧，`pivot.dat` 包含同步的座位轨迹与碰撞范围，调整变形动作时两者需要配套更新。`wreck.bin.gz` 用于渲染土星残骸和可取出的核心。
+
 ## 七阶火箭外观
 
 七阶内置[冰蓝星舰](rocket/pack/assets/newearth/models/rocket)，背包、手持和发射台共用同一套模型。原始模型高 30 格，构建时从资源包目录直接取用 OBJ 和 MTL，游戏内等比缩放到 15 格。已安装旧版附加模组的玩家请在「选项 → 资源包」中停用 `Starship-Energy-T7`，以免它覆盖发射台上的尺寸。

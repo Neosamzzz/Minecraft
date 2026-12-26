@@ -1,0 +1,11 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": ["TMT", "WAW", "TMT"],
+  "key": {
+    "T": {"item": "galacticraftplanets:item_basic_asteroids", "data": 5},
+    "M": {"item": "extraplanets:compressed_mercury"},
+    "W": {"item": "galacticraftcore:buggymat", "data": 0},
+    "A": {"item": "galacticraftcore:basic_item", "data": 14}
+  },
+  "result": {"item": "newearth:packed_scout", "count": 1}
+}

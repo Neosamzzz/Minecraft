@@ -1,0 +1,11 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": ["SAS", "CWC", "SAS"],
+  "key": {
+    "S": {"item": "galacticraftcore:basic_item", "data": 9},
+    "A": {"item": "galacticraftcore:basic_item", "data": 8},
+    "C": {"item": "galacticraftcore:basic_item", "data": 6},
+    "W": {"item": "galacticraftcore:basic_item", "data": 13}
+  },
+  "result": {"item": "newearth:scout_pad", "count": 25}
+}
