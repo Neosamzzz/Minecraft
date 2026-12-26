@@ -54,6 +54,7 @@ public final class TransferProfiles {
         add("newearth.AssemblyStationContainer", "newearth.assembly_station", range(0, 7), range(0, 7));
         nasa(GC + "core.inventory.ContainerSchematicTier1Rocket", "galacticraft.rocketT1", 17, 12);
         nasa(GC + "core.inventory.ContainerBuggyBench", "galacticraft.buggy", 19);
+        nasa("newearth.scout.ScoutBench", "newearth.scout", newearth.scout.ScoutBench.INPUT_COUNT);
         nasa(GC + "planets.mars.inventory.ContainerSchematicTier2Rocket", "galacticraft.rocketT2", 21, 15);
         nasa(GC + "planets.asteroids.inventory.ContainerSchematicTier3Rocket", "galacticraft.rocketT3", 21, 15);
         nasa(GC + "planets.mars.inventory.ContainerSchematicCargoRocket", "galacticraft.cargoRocket", 16, 11);

@@ -24,6 +24,23 @@ public final class ManufacturingHooks {
                 ? modules(4) : new ItemStack(Items.IRON_INGOT, 4);
         return null;
     }
+    public static void putDungeonReward(net.minecraft.inventory.IInventory chest, int slot, ItemStack reward, Entity boss) {
+        chest.setInventorySlotContents(slot, reward);
+        if (boss.world.isRemote || licenseMeta(boss.world.provider.getClass().getName()) != 8) return;
+        ItemStack plan = new ItemStack(newearth.scout.Scout.SCHEMATIC);
+        if (!addExtraLoot(chest, slot, plan)) boss.entityDropItem(plan, 0.5f);
+    }
+
+    static boolean addExtraLoot(net.minecraft.inventory.IInventory chest, int reserved, ItemStack extra) {
+        for (int i = 0; i < chest.getSizeInventory(); i++) {
+            if (i == reserved || !chest.getStackInSlot(i).isEmpty()) continue;
+            chest.setInventorySlotContents(i, extra);
+            chest.markDirty();
+            return true;
+        }
+        return false;
+    }
+
     /** GS rocket-module metas already accepted by the tier 4/5/6 rocket recipes. */
     static int licenseMeta(String provider) {
         if (!provider.startsWith("com.mjr.extraplanets.planets.")) return -1;

@@ -178,6 +178,9 @@ newearth.ae2.pair.output_tip=取出已配对的设备，在同维度的无线覆
 
 entity.newearth.scout.name=轻型探索车
 item.newearth.packed_scout.name=轻型探索车
+item.newearth.scout_schematic.name=轻型探索车设计图
+newearth.scout_schematic.hint=从 EP 水星地牢宝箱取得，在 NASA 工作台解锁
+newearth.scout_bench.title=轻型探索车 · NASA 工作台
 tile.newearth.scout_pad.name=探索车充电板
 tile.newearth.wreck.name=飞行器残骸
 item.newearth.flight_core.name=飞行核心

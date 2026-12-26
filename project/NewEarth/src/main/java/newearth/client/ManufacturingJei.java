@@ -3,6 +3,7 @@ package newearth.client;
 import java.util.*;
 import newearth.ItemCatalogue;
 import newearth.Manufacturing;
+import newearth.scout.ScoutBench;
 import mezz.jei.api.*;
 import mezz.jei.api.gui.*;
 import mezz.jei.api.ingredients.IIngredients;
@@ -20,9 +21,13 @@ public final class ManufacturingJei implements IModPlugin {
         }
         registration.addRecipeCategories(new AssemblyCategory(helper));
         registration.addRecipeCategories(new DisassemblyCategory(helper));
+        registration.addRecipeCategories(new ExplorerCategory(helper));
     }
 
     @Override public void register(IModRegistry registry) {
+        registry.addRecipes(Collections.singletonList(new ExplorerRecipe()), "newearth.scout");
+        registry.addRecipeCatalyst(new ItemStack(micdoodle8.mods.galacticraft.core.GCBlocks.nasaWorkbench), "newearth.scout");
+        registry.addIngredientInfo(new ItemStack(newearth.scout.Scout.SCHEMATIC), ItemStack.class, "newearth.scout_schematic.hint");
         for (String id : new String[]{"material_station", "engine_station"}) {
             List<Wrapper> recipes = new ArrayList<>();
             for (Manufacturing.Batch batch : Manufacturing.batches())
@@ -45,6 +50,33 @@ public final class ManufacturingJei implements IModPlugin {
         for (String id : new String[] {"storage_pipe", "sealed_storage_pipe", "pipe_import_bus", "pipe_export_bus", "material_station",
                 "engine_station", "assembly_station", "disassembly_station"})
             registry.addIngredientInfo(Manufacturing.own(id), ItemStack.class, "jei.newearth.info." + id);
+    }
+
+    private static final class ExplorerRecipe implements IRecipeWrapper {
+        @Override public void getIngredients(IIngredients ingredients) {
+            ingredients.setInputs(ItemStack.class, ScoutBench.inputs());
+            ingredients.setOutput(ItemStack.class, ScoutBench.result());
+        }
+    }
+
+    private static final class ExplorerCategory implements IRecipeCategory<ExplorerRecipe> {
+        private final IDrawable background, icon;
+        ExplorerCategory(IGuiHelper helper) {
+            background = helper.createDrawable(new net.minecraft.util.ResourceLocation(
+                    "galacticraftcore", "textures/gui/buggybench.png"), 12, 34, 156, 96);
+            icon = helper.createDrawableIngredient(new ItemStack(newearth.scout.Scout.SCHEMATIC));
+        }
+        @Override public String getUid() { return "newearth.scout"; }
+        @Override public String getTitle() { return net.minecraft.client.resources.I18n.format("newearth.scout_bench.title"); }
+        @Override public String getModName() { return "NewEarth"; }
+        @Override public IDrawable getBackground() { return background; }
+        @Override public IDrawable getIcon() { return icon; }
+        @Override public void setRecipe(IRecipeLayout layout, ExplorerRecipe recipe, IIngredients ingredients) {
+            for (int i = 0; i < ScoutBench.INPUT_COUNT; i++)
+                layout.getItemStacks().init(i, true, ScoutBench.x(i)-13, ScoutBench.y(i)-35);
+            layout.getItemStacks().init(ScoutBench.INPUT_COUNT, false, 129, 71);
+            layout.getItemStacks().set(ingredients);
+        }
     }
 
     private static final class Wrapper implements IRecipeWrapper {

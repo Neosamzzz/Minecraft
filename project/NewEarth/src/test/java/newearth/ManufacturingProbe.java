@@ -308,6 +308,16 @@ public final class ManufacturingProbe {
         }
         check(ManufacturingHooks.licenseMeta("galaxyspace.systems.SolarSystem.planets.mercury.dimension.WorldProviderMercury")<0,"GS Mercury does not share the EP licence reward");
         check(ManufacturingHooks.licenseMeta("com.mjr.extraplanets.planets.Pluto.WorldProviderPluto")<0,"Later dungeons keep their blueprint rewards");
+        InventoryBasic chest = new InventoryBasic("Mercury", true, 3);
+        ItemStack license = new ItemStack(Items.PAPER);
+        ItemStack schematic = new ItemStack(Items.MAP);
+        chest.setInventorySlotContents(0, new ItemStack(Items.IRON_INGOT));
+        chest.setInventorySlotContents(1, license);
+        check(ManufacturingHooks.addExtraLoot(chest, 1, schematic)
+                && chest.getStackInSlot(1) == license && chest.getStackInSlot(2) == schematic,
+                "Explorer schematic and T4 licence coexist in the same chest");
+        check(!ManufacturingHooks.addExtraLoot(chest, 1, new ItemStack(Items.DIAMOND))
+                && chest.getStackInSlot(0).getItem() == Items.IRON_INGOT, "Full chest keeps all rewards");
         for(String part:Manufacturing.PARTS)check(!part.matches("blueprint_t[456]"),"Retired paper blueprints are not registered");
         JsonArray recipes=new JsonParser().parse(new InputStreamReader(ManufacturingProbe.class.getResourceAsStream("/assets/newearth/manufacturing.json"),"UTF-8")).getAsJsonArray();
         check(!recipes.toString().matches("(?s).*newearth:blueprint_t[456].*"),"Manufacturing data has no retired paper blueprint conversions");
@@ -573,6 +583,7 @@ public final class ManufacturingProbe {
     }
     private static void verifyInstalled(File directory,JsonArray recipes) throws Exception {
         Set<String> required=new HashSet<>(Arrays.asList("micdoodle8.mods.galacticraft.core.entities.EntitySkeletonBoss","galaxyspace.core.prefab.items.rockets.ItemTier6Rocket","galaxyspace.core.prefab.entities.EntityTier6Rocket","galaxyspace.systems.SolarSystem.moons.io.entities.EntityBossGhast"));
+        required.add("micdoodle8.mods.galacticraft.core.entities.EntityBossBase");
         Map<String,Set<String>> fields=new HashMap<>();int bosses=0;
         for(File file:directory.listFiles((dir,name)->name.endsWith(".jar"))) try(JarFile jar=new JarFile(file)) {
             for(Enumeration<JarEntry> entries=jar.entries();entries.hasMoreElements();) {

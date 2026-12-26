@@ -22,7 +22,10 @@ public final class PackedScout extends Item {
     @net.minecraftforge.fml.relauncher.SideOnly(net.minecraftforge.fml.relauncher.Side.CLIENT)
     @Override public void addInformation(ItemStack stack,World w,List<String> info,ITooltipFlag flag){
         NBTTagCompound n=stack.getSubCompound("Scout");
-        if(n==null)n=factoryState();
+        if(n==null){
+            info.add("§7"+net.minecraft.client.resources.I18n.format("newearth.scout_schematic.hint"));
+            n=factoryState();
+        }
         info.add(n.getBoolean("FlightUpgrade")?"§b已安装飞行改装件 · R 切换形态":"§7陆地型 · 可安装飞行改装件");
         info.add("§b电量  "+(int)n.getDouble("Energy")+" / "+Rover.CAPACITY);
         info.add("§7后备箱  "+n.getCompoundTag("Cargo").getTagList("Items",10).tagCount()+" / "+Cargo.SIZE+" 格");

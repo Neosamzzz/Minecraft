@@ -163,6 +163,9 @@ newearth.ae2.pair.output_tip=Take the paired terminal and use it within wireless
 
 entity.newearth.scout.name=Light Explorer
 item.newearth.packed_scout.name=Light Explorer
+item.newearth.scout_schematic.name=Light Explorer Schematic
+newearth.scout_schematic.hint=Find in an EP Mercury dungeon chest and unlock at a NASA Workbench
+newearth.scout_bench.title=Light Explorer · NASA Workbench
 tile.newearth.scout_pad.name=Explorer Charging Plate
 tile.newearth.wreck.name=Aircraft Wreck
 item.newearth.flight_core.name=Flight Core

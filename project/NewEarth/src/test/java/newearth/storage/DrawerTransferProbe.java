@@ -264,6 +264,16 @@ public final class DrawerTransferProbe {
         check(!TransferNetwork.allowed(workbench,new TransferNetwork.Fill(1,"minecraft.crafting",Arrays.asList(request(10,stone(1))))),"Forged player inventory target rejected");
         check(!TransferNetwork.allowed(workbench,new TransferNetwork.Fill(1,"minecraft.crafting",Arrays.asList(request(1,stone(1)),request(1,stone(1))))),"Duplicate network targets rejected");
         check(!TransferNetwork.allowed(workbench,new TransferNetwork.Fill(1,"wrong.category",Arrays.asList(request(1,stone(1))))),"Forged recipe category rejected");
+        // This probe bootstraps vanilla only. Give the GC parts distinct items and real metadata.
+        micdoodle8.mods.galacticraft.core.GCItems.partBuggy = new net.minecraft.item.Item().setHasSubtypes(true);
+        micdoodle8.mods.galacticraft.core.GCItems.basicItem = new net.minecraft.item.Item().setHasSubtypes(true);
+        micdoodle8.mods.galacticraft.planets.asteroids.items.AsteroidsItems.basicItem = new net.minecraft.item.Item().setHasSubtypes(true);
+        net.minecraftforge.fml.common.registry.ForgeRegistries.ITEMS.register(
+                new net.minecraft.item.Item().setRegistryName("extraplanets:compressed_mercury"));
+        newearth.scout.ScoutBench.register();
+        check(micdoodle8.mods.galacticraft.api.recipe.SchematicRegistry.getMatchingRecipeForItemStack(
+                new ItemStack(newearth.scout.Scout.SCHEMATIC)) instanceof newearth.scout.ScoutBench.Page,
+                "GC resolves the Mercury schematic to the explorer page");
         for(TransferProfiles.Profile profile:TransferProfiles.all())if(profile.nasa) {
             Class<?> type=Class.forName(profile.container);Container container;
             try { container=(Container)type.getConstructor(net.minecraft.entity.player.InventoryPlayer.class,
@@ -275,6 +285,21 @@ public final class DrawerTransferProbe {
             int index=0;
             for(int target:slots.values())check(container.getSlot(target).getSlotIndex()==profile.targets[index++],"Actual NASA inventory index "+profile.container);
             check(origin.equals(TransferProfiles.anchor(container)),"NASA anchor comes from the actual workbench slot");
+            if (container instanceof newearth.scout.ScoutBench) {
+                List<ItemStack> parts = newearth.scout.ScoutBench.inputs();
+                check(parts.size()==16 && slots.size()==16, "Explorer uses the complete two-seat chassis");
+                for(int i=0;i<parts.size();i++) {
+                    check(!container.getSlot(0).getHasStack(),"Incomplete explorer cannot be taken");
+                    Slot target=container.getSlot(slots.get(i));
+                    check(target.isItemValid(parts.get(i)) && !target.isItemValid(stone(1)),"Explorer part fit");
+                    // The isolated server player has no connection for GC's cosmetic spark packet.
+                    target.inventory.setInventorySlotContents(target.getSlotIndex(), parts.get(i));
+                }
+                check(ItemStack.areItemStacksEqual(container.getSlot(0).getStack(),newearth.scout.ScoutBench.result()),
+                        "Full NASA chassis produces the vehicle");
+                container.getSlot(0).onTake(player,container.getSlot(0).decrStackSize(1));
+                for(int i=0;i<=16;i++)check(!container.getSlot(i).getHasStack(),"Each input consumed once");
+            }
         }
     }
     private static void returns(EntityPlayer player,net.minecraft.world.World world,net.minecraft.util.math.BlockPos origin)throws Exception {

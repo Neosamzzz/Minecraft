@@ -12,12 +12,30 @@ public final class ManufacturingTransformer implements IClassTransformer, Opcode
         boolean boss=n!=null && (n.equals("micdoodle8.mods.galacticraft.core.entities.EntitySkeletonBoss")
                 || n.startsWith("com.mjr.extraplanets.entities.bosses.")
                 || n.equals("galaxyspace.systems.SolarSystem.moons.io.entities.EntityBossGhast"));
+        boolean bossBase="micdoodle8.mods.galacticraft.core.entities.EntityBossBase".equals(n);
         boolean item="galaxyspace.core.prefab.items.rockets.ItemTier6Rocket".equals(n);
         boolean rocket="galaxyspace.core.prefab.entities.EntityTier6Rocket".equals(n);
         boolean table="galaxyspace.systems.SolarSystem.planets.overworld.gui.GuiModificationTable".equals(n);
-        if(!(boss||item||rocket||table)) return bytes;
+        if(!(boss||bossBase||item||rocket||table)) return bytes;
         ClassNode c=new ClassNode();new ClassReader(bytes).accept(c,0);int changes=0;
         for(MethodNode m:c.methods) {
+            // GC clears and fills the chest before selecting a random slot for the guaranteed reward.
+            // Only intercept that last write, so the extra page cannot replace the rocket licence.
+            if(bossBase) {
+                boolean reward=false;
+                for(AbstractInsnNode i:m.instructions.toArray()) if(i instanceof MethodInsnNode) {
+                    MethodInsnNode call=(MethodInsnNode)i;
+                    if(call.name.equals("getGuaranteedLoot")) reward=true;
+                    if(!reward || !call.owner.equals("micdoodle8/mods/galacticraft/core/tile/TileEntityTreasureChest")
+                            || !(call.name.equals("func_70299_a") || call.name.equals("setInventorySlotContents"))
+                            || !call.desc.equals("(ILnet/minecraft/item/ItemStack;)V")) continue;
+                    m.instructions.insertBefore(i,new VarInsnNode(ALOAD,0));
+                    m.instructions.set(i,new MethodInsnNode(INVOKESTATIC,H,"putDungeonReward",
+                            "(Lnet/minecraft/inventory/IInventory;ILnet/minecraft/item/ItemStack;Lnet/minecraft/entity/Entity;)V",false));
+                    changes++;
+                    break;
+                }
+            }
             if(boss && m.name.equals("getGuaranteedLoot") && m.desc.equals("(Ljava/util/Random;)Lnet/minecraft/item/ItemStack;")) {
                 InsnList hook=new InsnList();LabelNode original=new LabelNode();
                 hook.add(new VarInsnNode(ALOAD,0));hook.add(new VarInsnNode(ALOAD,1));
