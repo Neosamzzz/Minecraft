@@ -1,0 +1,12 @@
+{
+  "type": "forge:ore_shaped",
+  "pattern": ["MSM", "WPW", "MCM"],
+  "key": {
+    "M": { "type": "forge:ore_dict", "ore": "compressedMeteoricIron" },
+    "S": { "item": "minecraft:shears", "data": 0 },
+    "W": { "item": "galacticraftcore:aluminum_wire", "data": 0 },
+    "P": { "item": "minecraft:piston" },
+    "C": { "item": "galacticraftcore:basic_item", "data": 13 }
+  },
+  "result": { "item": "newearth:wool_machine" }
+}

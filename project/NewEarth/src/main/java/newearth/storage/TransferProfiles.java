@@ -34,6 +34,7 @@ public final class TransferProfiles {
         OUTPUTS.put("newearth.ManufacturingTile", range(9, 1));
         OUTPUTS.put("newearth.AssemblyStationTile", range(10, 1));
         OUTPUTS.put("newearth.DisassemblyStationTile", range(1, 10));
+        OUTPUTS.put("newearth.WoolMachine$Tile", range(1, 1));
         OUTPUTS.put("net.minecraft.tileentity.TileEntityFurnace", range(2, 1));
     }
 

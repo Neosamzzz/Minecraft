@@ -55,6 +55,11 @@ public final class Manufacturing {
         BLOCKS.put("disassembly_station", disassembly);
         event.getRegistry().register(disassembly);
         GameRegistry.registerTileEntity(DisassemblyStationTile.class, new ResourceLocation(NewEarth.MOD_ID, "disassembly_station"));
+        Block wool = new WoolMachine().setRegistryName(NewEarth.MOD_ID, WoolMachine.ID)
+                .setTranslationKey("newearth." + WoolMachine.ID).setCreativeTab(ItemCatalogue.TAB).setHardness(3F);
+        BLOCKS.put(WoolMachine.ID, wool);
+        event.getRegistry().register(wool);
+        GameRegistry.registerTileEntity(WoolMachine.Tile.class, new ResourceLocation(NewEarth.MOD_ID, WoolMachine.ID));
         for (String id : new String[] {StoragePipe.ID, StoragePipe.SEALED_ID}) {
             Block pipe = (id.equals(StoragePipe.SEALED_ID) ? new StoragePipe.Sealed() : new StoragePipe())
                     .setRegistryName(NewEarth.MOD_ID, id)

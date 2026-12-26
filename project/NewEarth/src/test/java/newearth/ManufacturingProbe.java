@@ -24,6 +24,7 @@ public final class ManufacturingProbe {
     private static void check(boolean value,String message) {if(!value)throw new AssertionError(message);checks++;}
     static void run() throws Exception {
         hopperOutputs();
+        checks += OilWoolProbe.run();
         catalogueDisplay();
         try (Reader reader=new InputStreamReader(ManufacturingProbe.class.getResourceAsStream(
                 "/assets/newearth/models/item/engine_station.json"), java.nio.charset.StandardCharsets.UTF_8)) {

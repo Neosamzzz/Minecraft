@@ -18,7 +18,7 @@ import net.minecraftforge.fml.relauncher.SideOnly;
 
 public final class ItemCatalogue {
     private static final List<String> ORDER = Arrays.asList(
-            "material_station", "engine_station", "assembly_station", "disassembly_station",
+            "material_station", "engine_station", "assembly_station", "disassembly_station", "wool_machine",
             "storage_pipe", "sealed_storage_pipe", "pipe_import_bus", "pipe_export_bus",
             "blueprint_material_station", "blueprint_engine_station",
             "composite_plate", "thermal_liner", "avionics", "connector",

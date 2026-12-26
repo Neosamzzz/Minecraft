@@ -11,6 +11,7 @@ public final class ManufacturingGuiHandler implements IGuiHandler {
     public static final int MANUFACTURING_GUI_ID = 1;
     public static final int ASSEMBLY_GUI_ID = 2;
     public static final int DISASSEMBLY_GUI_ID = 3;
+    public static final int WOOL_GUI_ID = 4;
 
     @Override
     public Object getServerGuiElement(int id, EntityPlayer player, World world, int x, int y, int z) {
@@ -24,6 +25,7 @@ public final class ManufacturingGuiHandler implements IGuiHandler {
         if (id == DISASSEMBLY_GUI_ID && te instanceof DisassemblyStationTile) {
             return new DisassemblyStationContainer(player.inventory, (DisassemblyStationTile) te);
         }
+        if (id == WOOL_GUI_ID && te instanceof WoolMachine.Tile) return new WoolContainer(player.inventory, (WoolMachine.Tile) te);
         return null;
     }
 
@@ -43,6 +45,7 @@ public final class ManufacturingGuiHandler implements IGuiHandler {
         if (id == DISASSEMBLY_GUI_ID && te instanceof DisassemblyStationTile) {
             return new newearth.client.DisassemblyStationGui(player.inventory, (DisassemblyStationTile) te);
         }
+        if (id == WOOL_GUI_ID && te instanceof WoolMachine.Tile) return new newearth.client.WoolGui(player.inventory, (WoolMachine.Tile) te);
         return null;
     }
 }

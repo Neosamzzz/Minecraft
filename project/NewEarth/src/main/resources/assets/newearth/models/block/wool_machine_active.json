@@ -1,0 +1,12 @@
+{
+  "parent": "block/cube",
+  "textures": {
+    "particle": "newearth:blocks/material_station_side_west",
+    "down": "newearth:blocks/material_station_bottom",
+    "up": "newearth:blocks/material_station_top",
+    "north": "newearth:blocks/wool_machine_front_active",
+    "south": "newearth:blocks/material_station_back",
+    "east": "newearth:blocks/material_station_side_west",
+    "west": "newearth:blocks/material_station_side_west"
+  }
+}
