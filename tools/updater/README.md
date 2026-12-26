@@ -39,7 +39,10 @@ newearth/files/sha256/<SHA-256>
 
 ## 更新范围
 
-- 模组：清单里的 JAR 缺失或内容不同就下载。同一模组的其他版本和重复文件移到 `.updater\replaced\`。历史上发布过、现在已移除的 JAR 会删除。
+- 模组：清单里的 JAR 缺失或内容不同就下载。同一模组的其他版本和重复文件移到 `.updater\replaced\`。
+  - 按 JAR 里 `@Mod` 声明的模组号认模组，改过文件名也认得出。没有模组号的按入口类或文件内容认。
+  - 版本号只用来显示和比较 NewEarth 的新旧，其他模组是否更新看文件内容，改过但没换版本号的 JAR 也会更新。
+  - 整合包不再包含的模组，删掉更新器自己装的那份。没有安装记录时按模组号移到备份。
 - 配置：`ExtraPlanets.cfg`、`GalaxySpace/dimensions.conf`、`aquaacrobaticsunofficial.cfg`、`futuremc/futuremc.cfg`。只在整合包的配置有新版本时写入，平时不管本地改动。
 - 不碰：玩家自己的其他模组、停用的模组、链接、按键、画面设置、存档和其他配置。
 - 玩家改过的同名文件，覆盖前先备份到 `.updater\replaced\`。
@@ -91,7 +94,7 @@ py -3 tools/updater/publish.py
 - 更新说明取自 `RELEASES.md`，配置取自仓库的 `config/`
 - 更新器版本变大时在本机编译并一起上传，否则沿用线上那份
 - 同一哈希只上传一次。清单最后上传，并从公开地址读回校验
-- 同一模组有多个 JAR 时停止发布并列出文件
+- 同一模组有多个 JAR，或 NewEarth 的文件名与里面的版本号不同时，停止发布并说明原因
 - 排除服务端专用 JAR、点开头的文件和目录，以及文件系统链接
 - `--dry-run` 只统计和核对。`--local build/checks/updater/out` 只写到本地目录，不核对版本
 
@@ -120,7 +123,7 @@ sudo systemctl disable --now newearth-test-update.timer
 
 ## 旧版 update.ps1
 
-仍在使用它的玩家可以照常更新模组，但不会更新配置，也不能退回。
+仍在使用它的玩家可以照常更新模组，但不会更新配置，不会清理整合包不再包含的模组，也不能退回。
 
 - 必须带 UTF-8 BOM，否则 Windows PowerShell 5.1 会按 ANSI 读取，中文字符串报语法错误。
 - 模组文件名里有 `[ ]` 和中文，读写文件一律用 .NET API，不要改成 `Move-Item`／`Remove-Item` 的 `-Path`。

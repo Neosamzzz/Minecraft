@@ -49,13 +49,22 @@ namespace NewEarthUpdater
             try
             {
                 var mods = Path.Combine(folder, "mods");
-                return Directory.Exists(mods) && Directory.GetFiles(mods, "NewEarth-*.jar").Any(path => Names.PackVersion(Path.GetFileName(path)) != null);
+                if (!Directory.Exists(mods)) return false;
+                var jars = Directory.GetFiles(mods, "NewEarth*.jar");
+                return jars.Any(path => Names.PackVersion(Path.GetFileName(path)) != null) || jars.Any(IsPack);
             }
             catch (Exception error)
             {
                 if (error is IOException || error is UnauthorizedAccessException || error is ArgumentException) return false;
                 throw;
             }
+        }
+
+        /// <summary>文件改过名时看里面的模组号。</summary>
+        static bool IsPack(string path)
+        {
+            try { return ModJar.Read(path).Mods.ContainsKey(Names.PackId); }
+            catch (InvalidDataException) { return false; }
         }
 
         /// <summary>玩家给的可能是 mods、versions、.minecraft、某个版本目录或里面的文件，都换算成实例目录。</summary>

@@ -2,7 +2,6 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.IO;
-using System.IO.Compression;
 using System.Linq;
 using System.Net;
 using System.Runtime.InteropServices;
@@ -31,7 +30,7 @@ namespace NewEarthUpdater
     {
         public string Path, Key, Sha256;
         public long Size;
-        public string[] Classes = new string[0];
+        public string[] Classes = new string[0], Ids = new string[0];
     }
 
     sealed class Note
@@ -46,7 +45,7 @@ namespace NewEarthUpdater
         public List<Note> Notes = new List<Note>();
         public Dictionary<string, PackFile> Mods = Names.Map<PackFile>();
         public Dictionary<string, PackFile> Configs;
-        public List<string> Removed = new List<string>();
+        public HashSet<string> Retired = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         public PackFile Updater;
     }
 
@@ -73,6 +72,8 @@ namespace NewEarthUpdater
 
     static class Names
     {
+        public const string PackId = "newearth";
+
         public static Dictionary<string, T> Map<T>() { return new Dictionary<string, T>(StringComparer.OrdinalIgnoreCase); }
 
         static readonly Regex Reserved = new Regex(@"^(CON|PRN|AUX|NUL|COM[1-9¹²³]|LPT[1-9¹²³])(?:\.|$)", RegexOptions.IgnoreCase);
@@ -584,6 +585,8 @@ namespace NewEarthUpdater
                 throw new UpdateException("清单里的文件条目无效：" + file.Path);
             object classes;
             if (item.TryGetValue("classes", out classes) && classes is IEnumerable && !(classes is string)) file.Classes = ((IEnumerable)classes).OfType<string>().ToArray();
+            object mods;
+            if (item.TryGetValue("mods", out mods) && mods is IDictionary<string, object>) file.Ids = ((IDictionary<string, object>)mods).Keys.ToArray();
             return file;
         }
 
@@ -608,13 +611,7 @@ namespace NewEarthUpdater
                 manifest.Mods[file.Path] = file;
             }
             if (manifest.Mods.Count == 0) throw new UpdateException("清单里没有模组，先不更新。");
-            foreach (var path in Items<string>(data, "removed"))
-            {
-                if (!path.EndsWith(".jar", StringComparison.OrdinalIgnoreCase)) continue;
-                var clean = Names.Check(path, "mods");
-                if (manifest.Mods.ContainsKey(clean)) throw new UpdateException("同一个文件既要更新又要删除：" + path);
-                manifest.Removed.Add(clean);
-            }
+            manifest.Retired.UnionWith(Items<string>(data, "retired"));
             if (data.ContainsKey("configs"))
             {
                 manifest.Configs = Names.Map<PackFile>();
@@ -649,26 +646,30 @@ namespace NewEarthUpdater
 
         // ---- 比对 ----
 
-        /// <summary>清单外的 JAR 若带有清单内某个模组的入口类，就是同一模组的另一个版本。</summary>
-        static bool HasClass(string path, HashSet<string> classes)
+        /// <summary>清单外的 JAR。读不了的跳过，留在原处。</summary>
+        Dictionary<string, ModJar> Extras(Manifest manifest, Dictionary<string, string> local)
         {
-            try
+            var found = Names.Map<ModJar>();
+            foreach (var item in local)
             {
-                return Patiently(() =>
+                if (!item.Key.EndsWith(".jar", StringComparison.OrdinalIgnoreCase) || manifest.Mods.ContainsKey(item.Key) || IsLink(item.Value)) continue;
+                try { found[item.Key] = Patiently(() => ModJar.Read(item.Value)); }
+                catch (Exception error)
                 {
-                    using (var jar = ZipFile.OpenRead(path)) return jar.Entries.Any(entry => classes.Contains(entry.FullName));
-                });
+                    if (IsCorrupt(error)) found[item.Key] = new ModJar();
+                    else if (error is IOException || error is UnauthorizedAccessException) Log("跳过无法读取的模组：" + item.Key + "：" + error.Message);
+                    else throw;
+                }
             }
-            catch (Exception error)
-            {
-                if (IsCorrupt(error)) return false;
-                throw;
-            }
+            return found;
         }
 
-        string Installed(IEnumerable<string> local)
+        /// <summary>已装的 NewEarth 版本。文件改过名时看里面写的版本号。</summary>
+        static string Installed(IEnumerable<string> local, Dictionary<string, ModJar> extras)
         {
-            var version = Names.Newest(local.Where(path => path.EndsWith(".jar", StringComparison.OrdinalIgnoreCase)));
+            var named = local.Where(path => path.EndsWith(".jar", StringComparison.OrdinalIgnoreCase)).Select(Names.PackVersion);
+            var renamed = extras.Where(item => Names.PackVersion(item.Key) == null && item.Value.Mods.ContainsKey(Names.PackId)).Select(item => Names.Parse(item.Value.Mods[Names.PackId]));
+            var version = named.Concat(renamed).Where(item => item != null).OrderByDescending(item => item).FirstOrDefault();
             return version == null ? null : version.ToString();
         }
 
@@ -679,8 +680,9 @@ namespace NewEarthUpdater
             var root = Full("mods");
             var local = Names.Map<string>();
             foreach (var path in Tree(root)) local["mods/" + path.Substring(root.Length + 1).Replace(Path.DirectorySeparatorChar, '/')] = path;
+            var extras = Extras(manifest, local);
 
-            var plan = new Plan { Manifest = manifest, Installed = Installed(local.Keys), Skipped = !repair && state.Skip != null && state.Skip == manifest.Version };
+            var plan = new Plan { Manifest = manifest, Installed = Installed(local.Keys, extras), Skipped = !repair && state.Skip != null && state.Skip == manifest.Version };
             plan.Next = new State { Pack = manifest.Pack, Manifest = manifest.Version, Files = Names.Map<string>() };
 
             // 手动装了比线上更新的 NewEarth 时不往回换。
@@ -704,29 +706,22 @@ namespace NewEarthUpdater
                 plan.Downloads.Add(file);
             }
 
+            // 同一个模组只留线上那一个：模组号相同、带有它的入口类，或者就是同一个文件。
+            var ids = new HashSet<string>(manifest.Mods.Values.SelectMany(file => file.Ids), StringComparer.OrdinalIgnoreCase);
             var classes = new HashSet<string>(manifest.Mods.Values.SelectMany(file => file.Classes));
             var bySize = manifest.Mods.Values.ToLookup(file => file.Size, file => file.Sha256);
-            foreach (var item in local)
+            foreach (var item in extras)
             {
-                if (!item.Key.EndsWith(".jar", StringComparison.OrdinalIgnoreCase) || manifest.Mods.ContainsKey(item.Key) || IsLink(item.Value)) continue;
-                try
-                {
-                    var same = bySize[new FileInfo(item.Value).Length].ToList();
-                    if ((same.Count > 0 && same.Contains(Patiently(() => Hash(item.Value)))) || (classes.Count > 0 && HasClass(item.Value, classes))) Retire(plan, item.Key, true);
-                }
-                catch (Exception error)
-                {
-                    if (!(error is IOException || error is UnauthorizedAccessException)) throw;
-                    Log("跳过无法读取的模组：" + item.Key + "：" + error.Message);
-                }
+                var same = bySize[new FileInfo(local[item.Key]).Length].ToList();
+                if (item.Value.Mods.Keys.Any(ids.Contains) || classes.Overlaps(item.Value.Entries) || (same.Count > 0 && same.Contains(Patiently(() => Hash(local[item.Key]))))) Retire(plan, item.Key, true);
             }
 
-            // 只直接删除更新器自己装的文件。没有安装记录时分辨不了，先备份。
-            foreach (var path in manifest.Removed)
+            // 整合包不再包含的模组。有安装记录时只删更新器自己装的，玩家自己放的同名模组不动。没有记录时按模组号找，先备份。
+            foreach (var item in extras)
             {
-                if (!local.ContainsKey(path) || plan.Removals.Contains(path, StringComparer.OrdinalIgnoreCase) || IsLink(local[path])) continue;
-                if (known == null) Retire(plan, path, true);
-                else if (Same(known, path, Patiently(() => Hash(local[path])))) Retire(plan, path, false);
+                if (plan.Removals.Contains(item.Key, StringComparer.OrdinalIgnoreCase)) continue;
+                if (known == null) { if (item.Value.Mods.Keys.Any(manifest.Retired.Contains)) Retire(plan, item.Key, true); }
+                else if (known.ContainsKey(item.Key) && Same(known, item.Key, Patiently(() => Hash(local[item.Key])))) Retire(plan, item.Key, false);
             }
 
             if (manifest.Configs != null) CompareConfigs(plan, known, repair);
@@ -778,7 +773,7 @@ namespace NewEarthUpdater
             if (plan.Newer) return;
             if (!plan.Empty)
             {
-                Log("更新到 " + plan.Manifest.Pack + "（" + plan.Manifest.Version + "）：下载 " + plan.Downloads.Count + " 个，移走 " + plan.Removals.Count + " 个");
+                Log((plan.Installed == null ? "安装 NewEarth " : "NewEarth " + plan.Installed + " → ") + plan.Manifest.Pack + "（" + plan.Manifest.Version + "）：下载 " + plan.Downloads.Count + " 个，移走 " + plan.Removals.Count + " 个");
                 var drive = FreeSpace();
                 if (drive >= 0 && drive < plan.Bytes * 2 + (50 << 20)) throw new UpdateException("磁盘空间不够，还需要约 " + (plan.Bytes * 2 / (1 << 20) + 50) + " MB。清理后再试一次。");
                 var wanted = new HashSet<string>(plan.Downloads.Select(file => file.Sha256));

@@ -21,7 +21,7 @@ namespace NewEarthUpdater
     static class Program
     {
         // 发布新的更新器前改这里。玩家手上的更新器版本更低时会自动换新。
-        public const string Version = "1.0.1";
+        public const string Version = "1.0.2";
 
         [STAThread]
         static int Main(string[] args)

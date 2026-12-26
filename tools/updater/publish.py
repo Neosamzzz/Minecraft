@@ -13,9 +13,9 @@ OSS 上传需要环境变量：
 正式服地址写在 .local/release-server.txt，内容为 主机:端口。
 
 发布顺序固定为：先传文件，最后传 manifest.json。
-manifest 里的 removed 记录过往版本分发过、当前版本已移除的 JAR 路径，
-客户端据此删除。classes 记录每个模组的入口类，客户端据此移走同一模组的其他版本；
-玩家自己添加的其他模组不受影响。
+manifest 里每个 JAR 的 mods 记录模组号和版本号，客户端据此移走同一模组的其他版本，
+retired 是整合包不再包含的模组号。玩家自己添加的其他模组不受影响。
+classes 记录入口类，用来认 MixinBooter 这类没有模组号的模组，旧版更新器也靠它。
 """
 
 import argparse
@@ -66,8 +66,8 @@ def sha256(path):
     return digest.hexdigest()
 
 
-def has_mod_annotation(data):
-    """判断 class 文件的类级注解里是否有 Forge 的 @Mod。"""
+def declared_mods(data):
+    """class 文件里 @Mod 声明的模组，返回 {模组号: 版本号}。没有 @Mod 时返回 None。"""
     position = 10
     texts = {}
     index, count = 1, struct.unpack_from(">H", data, 8)[0]
@@ -95,27 +95,33 @@ def has_mod_annotation(data):
             offset += 6 + length
         return found, offset
 
-    def skip_value(offset):
+    def text(offset):
+        value = texts.get(u2(offset))
+        return value.decode("utf-8", "replace") if value is not None else None
+
+    def read_value(offset):
         tag = chr(data[offset])
         offset += 1
         if tag == "e":
-            return offset + 4
+            return None, offset + 4
         if tag == "@":
-            return skip_annotation(offset)
+            return None, read_annotation(offset)[1]
         if tag == "[":
             total = u2(offset)
             offset += 2
             for _ in range(total):
-                offset = skip_value(offset)
-            return offset
-        return offset + 2
+                offset = read_value(offset)[1]
+            return None, offset
+        return text(offset) if tag == "s" else None, offset + 2
 
-    def skip_annotation(offset):
+    def read_annotation(offset):
+        values = {}
         pairs = u2(offset + 2)
         offset += 4
         for _ in range(pairs):
-            offset = skip_value(offset + 2)
-        return offset
+            name = text(offset)
+            values[name], offset = read_value(offset + 2)
+        return values, offset
 
     position += 6
     position += 2 + 2 * u2(position)
@@ -124,25 +130,32 @@ def has_mod_annotation(data):
         position += 2
         for _ in range(members):
             position = attributes(position + 6)[1]
+    found = None
     for name, offset in attributes(position)[0]:
         if name != b"RuntimeVisibleAnnotations":
             continue
         total = u2(offset)
         offset += 2
         for _ in range(total):
-            if texts.get(u2(offset)) == MOD_ANNOTATION:
-                return True
-            offset = skip_annotation(offset)
-    return False
+            matched = texts.get(u2(offset)) == MOD_ANNOTATION
+            values, offset = read_annotation(offset)
+            if matched:
+                found = found or {}
+                if values.get("modid"):
+                    found[values["modid"]] = values.get("version") or None
+    return found
 
 
-def entry_classes(jar):
-    """模组的入口类路径。同一模组的新旧版本通常相同，不依赖文件名或 mcmod.info。"""
+def read_mod(jar):
+    """JAR 的入口类路径和 @Mod 声明的模组。不看文件名和 mcmod.info，GalaxySpace 的 mcmod.info 写的就是别人的模组号。"""
     names = set(jar.namelist())
-    found = {
-        name for name in names
-        if name.endswith(".class") and MOD_ANNOTATION in (data := jar.read(name)) and has_mod_annotation(data)
-    }
+    found, mods = set(), {}
+    for name in names:
+        if name.endswith(".class") and MOD_ANNOTATION in (data := jar.read(name)):
+            declared = declared_mods(data)
+            if declared is not None:
+                found.add(name)
+                mods.update(declared)
     if "META-INF/MANIFEST.MF" in names:
         text = jar.read("META-INF/MANIFEST.MF").decode("utf-8", "replace")
         for line in text.replace("\r\n", "\n").replace("\n ", "").split("\n"):
@@ -150,17 +163,17 @@ def entry_classes(jar):
             plugin = value.strip().replace(".", "/") + ".class"
             if key == "FMLCorePlugin" and plugin in names:
                 found.add(plugin)
-    return sorted(found)
+    return sorted(found), dict(sorted(mods.items()))
 
 
 def reject_duplicates(contents):
     """发布源里同一模组有两个 JAR 时停止，避免把新旧版本一起发给玩家。"""
     owners = {}
-    for path, (classes, _) in contents.items():
-        for name in classes:
+    for classes, mods, _ in contents.values():
+        for name in [*classes, *("@" + mod for mod in mods)]:
             owners.setdefault(name, set())
-    for path, (_, names) in contents.items():
-        for name in owners.keys() & names:
+    for path, (_, mods, names) in contents.items():
+        for name in owners.keys() & {*names, *("@" + mod for mod in mods)}:
             owners[name].add(path)
     groups = sorted({tuple(sorted(paths)) for paths in owners.values() if len(paths) > 1})
     if groups:
@@ -193,8 +206,8 @@ def collect(instance):
             relative = path.relative_to(instance).as_posix()
             try:
                 with zipfile.ZipFile(path) as jar:
-                    classes = entry_classes(jar)
-                    contents[relative] = classes, set(jar.namelist())
+                    classes, mods_inside = read_mod(jar)
+                    contents[relative] = classes, mods_inside, set(jar.namelist())
             except (zipfile.BadZipFile, struct.error, IndexError, KeyError) as error:
                 raise RuntimeError("无法读取模组：" + relative + " - " + str(error)) from None
             item = {
@@ -205,6 +218,8 @@ def collect(instance):
             }
             if classes:
                 item["classes"] = classes
+            if mods_inside:
+                item["mods"] = mods_inside
             files.append(item)
     if len({item["path"].casefold() for item in files}) != len(files):
         raise RuntimeError("发布源存在仅大小写不同的 Windows 路径")
@@ -239,11 +254,15 @@ def number(version):
 
 def pack_version(files):
     """发布源里的 NewEarth 版本。"""
-    names = [re.fullmatch(rf"NewEarth-({PACK_VERSION})\.jar", item["path"].rsplit("/", 1)[-1]) for item in files]
-    found = [match.group(1) for match in names if match]
+    names = [(re.fullmatch(rf"NewEarth-({PACK_VERSION})\.jar", item["path"].rsplit("/", 1)[-1]), item) for item in files]
+    found = [(match.group(1), item) for match, item in names if match]
     if len(found) != 1:
         raise RuntimeError("发布源里应当正好有一个 NewEarth-<版本>.jar，现在有 %d 个" % len(found))
-    return found[0]
+    version, item = found[0]
+    inside = item.get("mods", {}).get("newearth")
+    if inside and inside != version:
+        raise RuntimeError("NewEarth-%s.jar 里面写的版本是 %s，可能放错了文件" % (version, inside))
+    return version
 
 
 def read_releases(text):
@@ -373,7 +392,7 @@ def prepare(instance, previous):
     blobs = {}
     configs = collect_configs(blobs)
     updater = collect_updater(previous, blobs)
-    manifest = build_manifest(files, compute_removed(files, previous))
+    manifest = build_manifest(files, compute_retired(files, previous))
     manifest.update(pack=pack, notes=player_notes(releases, pack), configs=configs)
     if updater:
         manifest["updater"] = updater
@@ -405,23 +424,22 @@ def load_previous_oss(bucket, prefix):
     return json.loads(body.decode("utf-8"))
 
 
-def compute_removed(files, previous):
-    """累积历史移除项，避免玩家跨版本升级时漏删。"""
-    current = {item["path"].casefold() for item in files}
-    historical = {
-        path.casefold(): path
-        for path in [*previous.get("removed", []), *(item["path"] for item in previous.get("files", []))]
-        if path.lower().endswith(".jar")
-    }
-    return sorted(path for folded, path in historical.items() if folded not in current)
+def mod_ids(files):
+    return {mod for item in files for mod in item.get("mods", {})}
 
 
-def build_manifest(files, removed):
+def compute_retired(files, previous):
+    """整合包发布过、现在不再包含的模组号。只换版本的模组不在其中。"""
+    return sorted({*previous.get("retired", []), *mod_ids(previous.get("files", []))} - mod_ids(files))
+
+
+def build_manifest(files, retired):
     version = time.strftime("%Y%m%d-%H%M%S", time.localtime())
     return {
         "version": version,
         "generated": time.strftime("%Y-%m-%dT%H:%M:%S%z", time.localtime()),
-        "removed": removed,
+        "retired": retired,
+        "removed": [],  # 1.0.1 及更早的更新器会读，留空即可
         "files": files,
     }
 
@@ -472,23 +490,21 @@ def oss_credentials():
     return current
 
 
-def summarize(files, pending, removed):
+def summarize(files, pending, retired):
     total = sum(item["size"] for item in pending) / MB
     log(
         "扫描 %d 个文件；需写入 %d 个内容对象（%.1f MB）"
         % (len(files), len(pending), total)
     )
-    if removed:
-        log("清单中标记为移除的路径（客户端会删除）：")
-        for path in removed:
-            log("  " + path)
+    if retired:
+        log("整合包不再包含的模组（客户端会移走）：" + "、".join(retired))
 
 
 def publish_local_run(instance, out_dir):
     previous = load_previous_local(out_dir)
     manifest, entries, blobs, _ = prepare(instance, previous)
     pending = pending_files(entries, {key for key in published_keys(previous) if (out_dir / key).is_file()})
-    summarize(entries, pending, manifest["removed"])
+    summarize(entries, pending, manifest["retired"])
 
     out_dir.mkdir(parents=True, exist_ok=True)
     (out_dir / "files").mkdir(exist_ok=True)
@@ -529,7 +545,7 @@ def publish_oss(instance, bucket_name, endpoint, prefix, jobs, dry_run, skip_ser
     previous = load_previous_oss(bucket, prefix)
     manifest, entries, blobs, releases = prepare(instance, previous)
     pending = pending_files(entries, published_keys(previous))
-    summarize(entries, pending, manifest["removed"])
+    summarize(entries, pending, manifest["retired"])
     check_stable(releases, manifest["pack"])
     if skip_server_check:
         log("已跳过正式服版本核对")

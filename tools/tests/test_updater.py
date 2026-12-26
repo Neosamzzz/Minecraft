@@ -10,6 +10,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
@@ -46,6 +47,35 @@ def jar(*names):
     with zipfile.ZipFile(out, 'w') as archive:
         for name in names:
             archive.writestr(zipfile.ZipInfo(name), name * 50)
+    return out.getvalue()
+
+
+def mod_class(mod, version=None):
+    """只有类级 @Mod 声明的 class 文件，前面混入 long 常量、别的注解和数组、枚举、嵌套注解的值。"""
+    texts = ['A', 'java/lang/Object', 'RuntimeVisibleAnnotations', 'Lx/Other;', 'Lnet/minecraftforge/fml/common/Mod;', 'modid', mod, 'version', version or '', 'list']
+    pool = b''.join(b'\1' + struct.pack('>H', len(item.encode())) + item.encode() for item in texts)
+    pool += b'\5' + bytes(8) + b'\7' + struct.pack('>H', 1) + b'\7' + struct.pack('>H', 2)  # 11、12 是 long，13 和 14 是类
+
+    def note(kind, *pairs):
+        return struct.pack('>HH', kind, len(pairs)) + b''.join(struct.pack('>H', name) + value for name, value in pairs)
+
+    def text(index):
+        return b's' + struct.pack('>H', index)
+
+    other = note(4, (10, b'[' + struct.pack('>H', 3) + text(7) + b'e' + struct.pack('>HH', 4, 7) + b'@' + note(4, (6, text(8)))))
+    mine = note(5, (10, b'[' + struct.pack('>H', 1) + text(8)), (6, text(7)), *([(8, text(9))] if version is not None else []))
+    body = struct.pack('>H', 2) + other + mine
+    member = struct.pack('>HHHH', 1, 6, 8, 1) + struct.pack('>HI', 10, 3) + b'abc'
+    return (b'\xca\xfe\xba\xbe' + struct.pack('>HHH', 0, 52, 15) + pool + struct.pack('>HHHH', 33, 13, 14, 0)
+            + (struct.pack('>H', 1) + member) * 2 + struct.pack('>H', 1) + struct.pack('>HI', 3, len(body)) + body)
+
+
+def mod_jar(mod, version=None, entry='some/Main.class', **extra):
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr(zipfile.ZipInfo(entry), mod_class(mod, version))
+        for name, data in extra.items():
+            archive.writestr(zipfile.ZipInfo(name), data)
     return out.getvalue()
 
 
@@ -97,11 +127,12 @@ class Server:
         self.files['files/sha256/' + sha(data)] = data
         return {'key': 'files/sha256/' + sha(data), 'sha256': sha(data), 'size': len(data)}
 
-    def publish(self, version, mods, removed=(), configs=None, **more):
+    def publish(self, version, mods, retired=(), configs=None, ids=None, **more):
         files = []
         for path, data in mods.items():
-            files.append({'path': path, **self.put(data), **({'classes': [ENTRY]} if 'NewEarth-' in path else {})})
-        manifest = {'version': version, 'removed': list(removed), 'files': files, **more}
+            files.append({'path': path, **self.put(data), **({'classes': [ENTRY], 'mods': {'newearth': None}} if 'NewEarth-' in path else {}),
+                          **({'mods': ids[path]} if path in (ids or {}) else {})})
+        manifest = {'version': version, 'retired': list(retired), 'removed': [], 'files': files, **more}
         if configs is not None:
             manifest['configs'] = [{'path': path, **self.put(data)} for path, data in configs.items()]
         self.files['manifest.json'] = json.dumps(manifest, ensure_ascii=False).encode()
@@ -117,10 +148,10 @@ class UpdaterCase(unittest.TestCase):
         self.game = Path(temporary.name) / '实例'
         self.own = {'mods/mine.jar': b'mine', 'mods/empty.jar': b'', 'mods/own/cool (2).jar': jar('cool/Cool.class'),
                     'mods/addon.jar': jar('newearth/rocket/Models.class'), 'mods/off.jar.disabled': b'off', 'mods/opt.cfg': b'cfg', 'options.txt': b'keys'}
-        self.old = {V27: jar(ENTRY, 'v27'), LIB: blob('lib', 1), 'mods/gone.jar': b'gone'}
+        self.old = {V27: jar(ENTRY, 'v27'), LIB: blob('lib', 1), 'mods/gone.jar': mod_jar('gone', '1.0')}
         self.new = {V28: jar(ENTRY, 'v28'), LIB: blob('lib', 2), ODD: blob('jade', 1)}
         self.put({**self.own, **self.old})
-        self.server.publish('t28', self.new, ['mods/gone.jar', V27], {CFG: b'a=1\n'})
+        self.server.publish('t28', self.new, ['gone'], {CFG: b'a=1\n'})
         self.updated = {**self.own, **self.new, CFG: b'a=1\n'}
 
     def put(self, files):
@@ -206,7 +237,7 @@ class UpdaterTests(UpdaterCase):
         self.check(before)
         self.assertIn('已退回上一版，跳过', self.run_updater())
         self.check(before)
-        self.server.publish('t29', self.new, ['mods/gone.jar', V27], {CFG: b'a=1\n'})
+        self.server.publish('t29', self.new, ['gone'], {CFG: b'a=1\n'})
         self.run_updater()
         self.check(self.updated)
 
@@ -247,10 +278,16 @@ class UpdaterTests(UpdaterCase):
         self.assertEqual(self.backup(CFG), b'a=1\n')
 
     def test_old_manifest_without_new_fields(self):
-        self.server.publish('old', self.new, ['mods/gone.jar', V27])
+        self.server.publish('old', self.new)
+        manifest = json.loads(self.server.files['manifest.json'])
+        manifest.pop('retired')
+        manifest['removed'] = ['mods/gone.jar', V27]
+        for item in manifest['files']:
+            item.pop('mods', None)
+        self.server.files['manifest.json'] = json.dumps(manifest).encode()
         self.run_updater()
         self.updated.pop(CFG)
-        self.check(self.updated)
+        self.check({**self.updated, 'mods/gone.jar': self.old['mods/gone.jar']})
 
     def test_newer_local_version_is_left_alone(self):
         (self.game / V27).unlink()
@@ -268,18 +305,53 @@ class UpdaterTests(UpdaterCase):
         self.check({**self.updated, 'mods/NewEarth-2.0.21.jar.disabled': jar(ENTRY, 'v21')})
         self.assertEqual(self.backup('mods/copy (1).jar'), self.new[ODD])
 
-    def test_players_mod_with_retired_name_survives(self):
+    def test_players_own_retired_mod_survives(self):
         self.run_updater()
-        self.put({'mods/gone.jar': b'players own'})
+        self.assertEqual(self.backup('mods/gone.jar'), self.old['mods/gone.jar'])
+        self.put({'mods/gone.jar': self.old['mods/gone.jar'], 'mods/again.jar': mod_jar('gone', '2.0')})
         for _ in range(2):
             self.run_updater()
-        self.assertEqual(self.files()['mods/gone.jar'], b'players own')
+        self.check({**self.updated, 'mods/gone.jar': self.old['mods/gone.jar'], 'mods/again.jar': mod_jar('gone', '2.0')})
+
+    def test_same_mod_is_found_by_id(self):
+        """文件名和入口类都变了，只有模组号相同。"""
+        tool = 'mods/tool-2.jar'
+        ids = {tool: {'tool': '2'}}
+        self.put({'mods/随便 起名.jar': mod_jar('tool', '1', 'old/Entry.class'), 'mods/friend.jar': mod_jar('toolbox', '1'), 'mods/tool-1.jar.disabled': mod_jar('tool', '1'),
+                  'mods/fake.jar': jar('mcmod.info', 'Lnet/minecraftforge/fml/common/Mod;.class')})
+        kept = {name: data for name, data in self.files().items() if name in ('mods/friend.jar', 'mods/tool-1.jar.disabled', 'mods/fake.jar')}
+        self.new[tool] = mod_jar('tool', '2', 'fresh/Main.class')
+        self.server.publish('t28', self.new, ['gone'], {CFG: b'a=1\n'}, ids)
+        self.run_updater()
+        self.check({**self.updated, tool: self.new[tool], **kept})
+        self.assertEqual(self.backup('mods/随便 起名.jar'), mod_jar('tool', '1', 'old/Entry.class'))
+        self.new.pop(tool)
+        self.new['mods/tool-1.jar'] = mod_jar('tool', '1', 'fresh/Main.class')
+        self.server.publish('t29', self.new, ['gone'], {CFG: b'a=1\n'}, {'mods/tool-1.jar': {'tool': '1'}})
+        self.run_updater()
+        self.check({**self.updated, 'mods/tool-1.jar': self.new['mods/tool-1.jar'], **kept})
+
+    def test_same_version_with_other_content_is_replaced(self):
+        fixed = {'mods/space-2.2.0.jar': mod_jar('space', '2.2.0', fix=b'fixed')}
+        self.put({'mods/space-2.2.0.jar': mod_jar('space', '2.2.0')})
+        self.server.publish('t28', {**self.new, **fixed}, ['gone'], {CFG: b'a=1\n'}, {'mods/space-2.2.0.jar': {'space': '2.2.0'}})
+        self.run_updater()
+        self.check({**self.updated, **fixed})
+
+    def test_renamed_newearth_keeps_its_version(self):
+        (self.game / V27).unlink()
+        self.put({'mods/NewEarth 旧.jar': mod_jar('newearth', '2.0.27', 'elsewhere/Main.class')})
+        self.assertIn('NewEarth 2.0.27 → 2.0.28', self.run_updater())
+        self.check(self.updated)
+        (self.game / V28).unlink()
+        self.put({'mods/NewEarth 试玩.jar': mod_jar('newearth', '2.0.30')})
+        self.assertIn('本地 2.0.30 比线上 2.0.28 新', self.run_updater())
 
     def test_retired_mod_is_deleted(self):
         self.run_updater()
-        self.server.publish('t29', {V28: self.new[V28]}, [ODD, LIB], {CFG: b'a=1\n'})
+        self.server.publish('t29', {V28: self.new[V28]}, configs={CFG: b'a=1\n'})
         self.run_updater()
-        self.assertNotIn(ODD, self.files())
+        self.check({**self.own, V28: self.new[V28], CFG: b'a=1\n'})
         self.assertFalse((self.game / '.updater/replaced' / ODD).exists())
 
     def test_takes_over_powershell_updater(self):
@@ -340,7 +412,7 @@ class UpdaterTests(UpdaterCase):
         self.check(self.updated)
 
     def test_broken_self_update_does_not_block_mods(self):
-        self.server.publish('t28', self.new, ['mods/gone.jar', V27], {CFG: b'a=1\n'},
+        self.server.publish('t28', self.new, ['gone'], {CFG: b'a=1\n'},
                             updater={'version': '99.0.0', 'key': 'files/sha256/' + 'a' * 64, 'sha256': 'a' * 64, 'size': 9})
         self.assertIn('更新器没有更新', self.run_updater())
         self.check(self.updated)
@@ -404,7 +476,7 @@ class WindowsUpdaterTests(UpdaterCase):
     def test_killed_while_replacing(self):
         before = self.files()
         big = {'mods/big%d.jar' % index: os.urandom(20 << 20) for index in range(6)}
-        self.server.publish('t28', {**self.new, **big}, ['mods/gone.jar', V27], {CFG: b'a=1\n'})
+        self.server.publish('t28', {**self.new, **big}, ['gone'], {CFG: b'a=1\n'})
         process = subprocess.Popen(self.command())
         journal, deadline = self.game / '.updater/pending/journal.txt', time.time() + 60
         while not journal.exists():
@@ -423,7 +495,7 @@ class WindowsUpdaterTests(UpdaterCase):
         if not newer:
             self.skipTest('没有更高版本的更新器')
         data = Path(newer).read_bytes()
-        self.server.publish('t28', self.new, ['mods/gone.jar', V27], {CFG: b'a=1\n'}, updater={'version': '99.0.0', **self.server.put(data)})
+        self.server.publish('t28', self.new, ['gone'], {CFG: b'a=1\n'}, updater={'version': '99.0.0', **self.server.put(data)})
         exe = self.game.parent / '下载 目录/NewEarth 更新器.exe'
         exe.parent.mkdir()
         shutil.copy(EXE, exe)
@@ -507,7 +579,7 @@ class WindowsUpdaterTests(UpdaterCase):
 
     def publish_for_window(self):
         notes = [{'version': '2.0.28', 'lines': ['工作台新增无序合成配方，1 个任意颜色的羊毛可拆成 4 根线。', '客户端和服务端同步更新。']}]
-        self.server.publish('t28', self.new, ['mods/gone.jar', V27], {CFG: b'a=1\n'}, notes=notes)
+        self.server.publish('t28', self.new, ['gone'], {CFG: b'a=1\n'}, notes=notes)
 
     def test_window_updates_and_goes_back(self):
         before = self.files()
@@ -634,6 +706,15 @@ class WindowsUpdaterTests(UpdaterCase):
             self.assertTrue(os.path.samefile(chosen, self.game) if button == 1 else chosen == '', chosen)
             answer.unlink()
 
+    def test_folder_with_renamed_newearth_is_accepted(self):
+        (self.game / V27).unlink()
+        self.put({'mods/NewEarth 旧.jar': mod_jar('newearth', '2.0.27')})
+        self.publish_for_window()
+        process = self.open_window(known=False)
+        self.type_path(process, str(self.game))
+        self.click(self.wait_text(process, '用这个目录')[1])
+        self.wait_text(process, '更新到 2.0.28')  # 认不出版本时按钮是“安装”
+
     def test_change_folder_and_return(self):
         self.publish_for_window()
         process = self.open_window()
@@ -685,7 +766,7 @@ class PublishTests(unittest.TestCase):
         self.instance, self.out = Path(temporary.name) / 'game', Path(temporary.name) / 'out'
         (self.instance / 'mods').mkdir(parents=True)
         (self.instance / 'mods/NewEarth-2.0.29.jar').write_bytes(jar(ENTRY))
-        (self.instance / 'mods/other.jar').write_bytes(jar('other/Other.class'))
+        (self.instance / 'mods/other.jar').write_bytes(mod_jar('other', '1.5'))
 
     def test_release_notes_and_stable_mark(self):
         releases = publish.read_releases(self.TEXT)
@@ -711,6 +792,21 @@ class PublishTests(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 publish.pack_version([{'path': name} for name in names])
 
+    def test_mod_ids_come_from_the_annotation(self):
+        with zipfile.ZipFile(io.BytesIO(mod_jar('space', None, **{'mcmod.info': b'[{"modid": "other"}]', 'x.class': mod_class('second', '3')}))) as archive:
+            self.assertEqual(publish.read_mod(archive), (['some/Main.class', 'x.class'], {'second': '3', 'space': None}))
+
+    def test_same_mod_twice_or_wrong_version_stops_publishing(self):
+        copy = self.instance / 'mods/another name.jar'
+        copy.write_bytes(mod_jar('other', '1.6', 'moved/Main.class'))
+        with self.assertRaises(SystemExit) as stopped:
+            publish.collect(self.instance)
+        self.assertIn('mods/another name.jar  和  mods/other.jar', str(stopped.exception))
+        copy.unlink()
+        (self.instance / 'mods/NewEarth-2.0.29.jar').write_bytes(mod_jar('newearth', '2.0.28', ENTRY))
+        with self.assertRaisesRegex(RuntimeError, '里面写的版本是 2.0.28'):
+            publish.pack_version(publish.collect(self.instance))
+
     def test_server_must_run_the_same_version(self):
         with mock.patch.object(publish, 'server_address', return_value='x:1'), mock.patch.object(publish, 'server_mods', return_value={'newearth': '2.0.29'}):
             publish.check_server('2.0.29')
@@ -720,11 +816,14 @@ class PublishTests(unittest.TestCase):
     def test_local_publish_carries_configs_and_updater(self):
         updater = {'version': '99.0.0', 'key': 'files/sha256/' + 'b' * 64, 'sha256': 'b' * 64, 'size': 5}
         self.out.mkdir()
-        (self.out / 'manifest.json').write_text(json.dumps({'files': [{'path': 'mods/gone.jar', 'key': 'x'}], 'removed': ['mods/older.jar'], 'updater': updater}))
+        previous = [{'path': 'mods/gone.jar', 'key': 'x', 'mods': {'gone': '1'}}, {'path': 'mods/other-1.jar', 'key': 'y', 'mods': {'other': '1'}}, {'path': 'mods/lib.jar', 'key': 'z'}]
+        (self.out / 'manifest.json').write_text(json.dumps({'files': previous, 'retired': ['older'], 'removed': ['mods/NewEarth-2.0.1.jar'], 'updater': updater}))
         publish.publish_local_run(self.instance, self.out)
         manifest = json.loads((self.out / 'manifest.json').read_text('utf-8'))
         self.assertEqual(manifest['pack'], '2.0.29')
-        self.assertEqual(manifest['removed'], ['mods/gone.jar', 'mods/older.jar'])
+        self.assertEqual(manifest['retired'], ['gone', 'older'])
+        self.assertEqual(manifest['removed'], [])
+        self.assertEqual([item.get('mods') for item in manifest['files']], [None, {'other': '1.5'}])
         self.assertEqual(manifest['updater'], updater)
         self.assertEqual(manifest['notes'][0]['version'], '2.0.29')
         self.assertEqual([item['path'] for item in manifest['configs']], ['config/' + name for name in publish.CONFIGS])
