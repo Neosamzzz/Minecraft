@@ -28,6 +28,9 @@ public class DisassemblyStationBlock extends Block implements ITileEntityProvide
         setResistance(10.0F);
     }
 
+    @Override public boolean isOpaqueCube(IBlockState state) { return false; }
+    @Override public boolean isFullCube(IBlockState state) { return false; }
+
     @Override public TileEntity createNewTileEntity(World world, int meta) {
         return new DisassemblyStationTile();
     }

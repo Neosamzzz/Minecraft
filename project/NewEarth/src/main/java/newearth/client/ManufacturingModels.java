@@ -57,7 +57,7 @@ public final class ManufacturingModels {
                     net.minecraftforge.common.model.TRSRTransformation.quatFromXYZDegrees(new javax.vecmath.Vector3f(30F, 225F, 0F)),
                     new javax.vecmath.Vector3f(scale, scale, scale), null);
             micdoodle8.mods.galacticraft.core.util.ClientUtil.replaceModel(NewEarth.MOD_ID, event, name,
-                    "models/tier7_workbench.obj",
+                    "models/block/tier7_workbench.obj",
                     com.google.common.collect.ImmutableList.of(net.minecraftforge.client.model.obj.OBJModel.Group.ALL),
                     null, transform);
         }

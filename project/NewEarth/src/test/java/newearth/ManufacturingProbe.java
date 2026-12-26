@@ -650,7 +650,13 @@ public final class ManufacturingProbe {
         check(fleet.get(9).getQuads(null,null,0).size()!=fleet.get(10).getQuads(null,null,0).size(),
                 "Plasma and black hole engines have independent geometry");
         {
-            net.minecraft.util.ResourceLocation location=new net.minecraft.util.ResourceLocation("newearth","models/tier7_workbench.obj");
+            // Forge blockstates resolve a model name inside models/block, so read it from there as the game does.
+            String mesh;
+            try (net.minecraft.client.resources.IResource state=manager.getResource(new net.minecraft.util.ResourceLocation("newearth","blockstates/disassembly_station.json"))) {
+                mesh=new com.google.gson.JsonParser().parse(new java.io.InputStreamReader(state.getInputStream(),java.nio.charset.StandardCharsets.UTF_8))
+                        .getAsJsonObject().getAsJsonObject("defaults").get("model").getAsString();
+            }
+            net.minecraft.util.ResourceLocation location=new net.minecraft.util.ResourceLocation("newearth","models/block/"+mesh.substring(mesh.indexOf(':')+1));
             net.minecraft.client.resources.IResource resource=manager.getResource(location);
             net.minecraftforge.client.model.IModel model;
             try { model=new net.minecraftforge.client.model.obj.OBJModel.Parser(resource,manager).parse(); }
@@ -660,7 +666,10 @@ public final class ManufacturingProbe {
             net.minecraft.client.renderer.block.model.IBakedModel baked=model.bake(
                     new net.minecraftforge.client.model.obj.OBJModel.OBJState(com.google.common.collect.ImmutableList.of(net.minecraftforge.client.model.obj.OBJModel.Group.ALL),false),
                     net.minecraft.client.renderer.vertex.DefaultVertexFormats.ITEM,texture -> sprite);
-            check(!baked.getQuads(null,null,0).isEmpty(),"Forge bakes the assembly station mesh");
+            check(!baked.getQuads(null,null,0).isEmpty(),"Forge bakes the disassembly station mesh its blockstate names");
+            net.minecraft.block.Block station=new DisassemblyStationBlock();
+            check(!station.getDefaultState().isOpaqueCube()&&!station.getDefaultState().isFullCube(),
+                    "The open disassembly station mesh does not hide neighbouring faces");
         }
     }
     private static void registerPart(String id) {

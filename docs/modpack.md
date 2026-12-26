@@ -19,7 +19,7 @@
 | FTB Quests | `FTBQuests-1202.9.10.jar` | 公共团队与任务书 |
 | FTB Library | `FTBLib-5.4.7.2.jar` | |
 | Item Filters | `ItemFilters-1.0.4.2.jar` | |
-| NewEarth | `NewEarth-3.1.2.jar` | 当前仓库构建版本，包含太阳系整合、制造、羊毛制造机、探索车、终章与可选 AE2 整合 |
+| NewEarth | `NewEarth-3.1.3.jar` | 当前仓库构建版本，包含太阳系整合、制造、羊毛制造机、探索车、终章与可选 AE2 整合 |
 | AE2 Unofficial Extended Life | `ae2-uel-v0.56.6.jar` | 仓储，配置和用法见 [AE2 仓储](../project/NewEarth/items/README.md#ae2-仓储) |
 | Saplanting | `saplanting-forge-1.12.2-0.2.jar` | 服务端改用 `saplanting-forge-1.12.2-0.2-serverfix.jar`，见[落苗生根服务端修复](../project/Saplanting/README.md) |
 | FTB Ultimine | `ftb-ultimine-1202.3.5.jar` | 连锁挖掘，客户端与服务端安装 |
