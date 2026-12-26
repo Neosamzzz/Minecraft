@@ -29,6 +29,12 @@ $env:NEWEARTH_RUNTIME_MODS = '<游戏实例>/mods'
 
 `src/main/resources/assets/newearth/scout/` 随模组打包。`scout.bin.gz` 包含车型与飞行形态的网格和姿态帧，`pivot.dat` 包含同步的座位轨迹与碰撞范围，调整变形动作时两者需要配套更新。`wreck.bin.gz` 用于渲染土星残骸和可取出的核心。
 
+## 最终能源核心
+
+手持、掉落物和展示框共用双面金属框，背包使用同一边框的正面图。透明星尘按帧绘制，已有核心无需重新制作。显卡不支持所需渲染功能时沿用原物品贴图。
+
+`src/main/resources/assets/newearth/energy_core/` 由构建直接打包。`dust.bin` 存储粒子初始参数，`flow` 和 `light` 两组着色器生成星尘动画。`bezel.bin` 是边框网格，`bezel_ui.bin` 是配套的 512×512 RGBA 图标，修改边框时两者需同步更新。
+
 ## 七阶火箭外观
 
 七阶内置[冰蓝星舰](rocket/pack/assets/newearth/models/rocket)，背包、手持和发射台共用同一套模型。原始模型高 30 格，构建时从资源包目录直接取用 OBJ 和 MTL，游戏内等比缩放到 15 格。已安装旧版附加模组的玩家请在「选项 → 资源包」中停用 `Starship-Energy-T7`，以免它覆盖发射台上的尺寸。

@@ -577,7 +577,40 @@ public final class ManufacturingProbe {
             for (int slot = 0; slot < hopper.getSizeInventory(); slot++) hopper.setInventorySlotContents(slot, ItemStack.EMPTY);
         }
     }
+    private static void verifyEnergyCore() throws IOException {
+        String base = "/assets/newearth/energy_core/";
+        for (String name : Arrays.asList("flow.vert", "flow.frag", "light.vert", "light.frag",
+                "dust.bin", "bezel.bin", "bezel_ui.bin")) {
+            try (InputStream input = ManufacturingProbe.class.getResourceAsStream(base + name)) {
+                check(input != null, "Missing energy core resource " + name);
+                byte[] data = org.apache.commons.io.IOUtils.toByteArray(input);
+                check(data.length > 0, "Empty energy core resource " + name);
+                if (name.equals("dust.bin")) check(data.length % 12 == 0, "Complete particle records");
+                if (name.equals("bezel_ui.bin")) {
+                    check(data.length == 512 * 512 * 4, "RGBA bezel icon");
+                    check(data[4 * (256 * 512 + 256) + 3] == 0, "Icon leaves the vortex visible");
+                }
+                if (!name.equals("bezel.bin")) continue;
+                check(data.length % 64 == 0, "Complete bezel quads");
+                java.nio.ByteBuffer mesh = java.nio.ByteBuffer.wrap(data);
+                float min = 0, max = 0;
+                while (mesh.hasRemaining()) {
+                    mesh.position(mesh.position() + 16); // material and face normal
+                    for (int i = 0; i < 4; i++) {
+                        mesh.position(mesh.position() + 8);
+                        float z = mesh.getFloat();
+                        min = Math.min(min, z);
+                        max = Math.max(max, z);
+                    }
+                }
+                check(min < 0 && max > 0 && -min * 1.164f * .5f < .128f,
+                        "Two-sided metal bezel clears the item frame backing");
+            }
+        }
+    }
+
     private static void verifyModels() throws Exception {
+        verifyEnergyCore();
         net.minecraft.client.resources.IResourceManager manager=new net.minecraft.client.resources.IResourceManager() {
             @Override public Set<String> getResourceDomains(){return Collections.singleton("newearth");}
             @Override public net.minecraft.client.resources.IResource getResource(net.minecraft.util.ResourceLocation location) throws IOException {
