@@ -696,6 +696,16 @@ class PublishTests(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 publish.check_stable(releases, version)
 
+    def test_two_part_pack_version(self):
+        pack = publish.pack_version([{'path': 'mods/NewEarth-3.0.jar'}])
+        self.assertEqual(pack, '3.0')
+        releases = publish.read_releases('## 3.0(Stable)\n- 探索车。\n\n' + self.TEXT)
+        publish.check_stable(releases, pack)
+        self.assertEqual(publish.player_notes(releases, pack)[0], {'version': '3.0', 'lines': ['探索车。']})
+        self.assertNotIn('3.0', [item['version'] for item in publish.player_notes(releases, '2.0.30')])
+        with self.assertRaises(RuntimeError):
+            publish.pack_version([{'path': 'mods/NewEarth-3.0.jar'}, {'path': V28}])
+
     def test_exactly_one_newearth(self):
         for names in ([], ['mods/NewEarth-2.0.1.jar', 'mods/NewEarth-2.0.2.jar']):
             with self.assertRaises(RuntimeError):

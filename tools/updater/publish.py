@@ -51,6 +51,7 @@ MOD_ANNOTATION = b"Lnet/minecraftforge/fml/common/Mod;"
 
 # 服务端专用或临时文件，客户端不需要。
 EXCLUDE_PREFIXES = ("NewEarth-Server-Pause", "newearth-server-admin")
+PACK_VERSION = r"\d+\.\d+(?:\.\d+)?"
 
 
 def log(message):
@@ -238,7 +239,7 @@ def number(version):
 
 def pack_version(files):
     """发布源里的 NewEarth 版本。"""
-    names = [re.fullmatch(r"NewEarth-(\d+\.\d+\.\d+)\.jar", item["path"].rsplit("/", 1)[-1]) for item in files]
+    names = [re.fullmatch(rf"NewEarth-({PACK_VERSION})\.jar", item["path"].rsplit("/", 1)[-1]) for item in files]
     found = [match.group(1) for match in names if match]
     if len(found) != 1:
         raise RuntimeError("发布源里应当正好有一个 NewEarth-<版本>.jar，现在有 %d 个" % len(found))
@@ -250,7 +251,7 @@ def read_releases(text):
     releases = []
     for part in re.split(r"^## ", text, flags=re.M)[1:]:
         title, _, body = part.partition("\n")
-        match = re.fullmatch(r"(\d+\.\d+\.\d+)\s*(\(Stable\))?\s*", title)
+        match = re.fullmatch(rf"({PACK_VERSION})\s*(\(Stable\))?\s*", title)
         if match:
             lines = [re.sub(r"[`*]|\[([^]]*)\]\([^)]*\)", r"\1", line[2:]).strip() for line in body.splitlines() if line.startswith("- ")]
             releases.append({"version": match.group(1), "stable": bool(match.group(2)), "lines": lines})
