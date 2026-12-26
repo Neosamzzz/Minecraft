@@ -25,6 +25,7 @@ public final class ManufacturingProbe {
     static void run() throws Exception {
         hopperOutputs();
         checks += OilWoolProbe.run();
+        checks += newearth.outpost.OutpostProbe.run();
         checks += newearth.scout.ScoutProbe.run();
         stationHandlers();
         fullOutput();

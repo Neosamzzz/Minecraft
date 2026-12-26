@@ -68,6 +68,7 @@ public final class Manufacturing {
             event.getRegistry().register(pipe);
         }
         GameRegistry.registerTileEntity(StoragePipe.PipeTile.class, new ResourceLocation(NewEarth.MOD_ID, StoragePipe.ID));
+        newearth.outpost.OutpostBlock.register(event, BLOCKS);
     }
 
     @SubscribeEvent public static void items(RegistryEvent.Register<Item> event) {

@@ -1,0 +1,8 @@
+{
+  "variants": {
+    "facing=north": { "model": "newearth:airlock_interlock" },
+    "facing=east": { "model": "newearth:airlock_interlock", "y": 90 },
+    "facing=south": { "model": "newearth:airlock_interlock", "y": 180 },
+    "facing=west": { "model": "newearth:airlock_interlock", "y": 270 }
+  }
+}

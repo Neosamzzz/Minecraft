@@ -1,0 +1,8 @@
+{
+  "variants": {
+    "facing=north": { "model": "newearth:vehicle_loader" },
+    "facing=east": { "model": "newearth:vehicle_loader", "y": 90 },
+    "facing=south": { "model": "newearth:vehicle_loader", "y": 180 },
+    "facing=west": { "model": "newearth:vehicle_loader", "y": 270 }
+  }
+}

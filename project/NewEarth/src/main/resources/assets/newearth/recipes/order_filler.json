@@ -1,0 +1,12 @@
+{
+  "type": "forge:ore_shaped",
+  "pattern": ["TIT", "BXB", "TUT"],
+  "key": {
+    "T": {"type": "forge:ore_dict", "ore": "compressedTitanium"},
+    "I": {"item": "newearth:pipe_import_bus"},
+    "B": {"item": "minecraft:comparator"},
+    "X": {"item": "minecraft:chest"},
+    "U": {"item": "newearth:pipe_export_bus"}
+  },
+  "result": { "item": "newearth:order_filler" }
+}

@@ -1,0 +1,13 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": ["PGP", "MFM", "AVA"],
+  "key": {
+    "P": {"item": "extraplanets:tier5_items", "data": 5},
+    "G": {"item": "minecraft:glass"},
+    "M": {"item": "galaxyspace:compressed_plates", "data": 2},
+    "F": {"item": "galacticraftcore:basic_item", "data": 19},
+    "A": {"item": "galacticraftcore:basic_item", "data": 8},
+    "V": {"item": "galacticraftcore:basic_item", "data": 14}
+  },
+  "result": { "item": "newearth:planet_projector" }
+}

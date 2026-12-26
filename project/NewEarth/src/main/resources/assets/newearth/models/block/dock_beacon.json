@@ -1,0 +1,57 @@
+{
+  "parent": "block/block",
+  "textures": {
+    "particle": "newearth:blocks/facility_side",
+    "top": "newearth:blocks/facility_top",
+    "front": "newearth:blocks/dock_beacon",
+    "side": "newearth:blocks/facility_side",
+    "socket": "newearth:blocks/facility_socket",
+    "light": "newearth:blocks/dock_beacon"
+  },
+  "elements": [
+    {
+      "from": [0,0,0], "to": [16,3,16],
+      "faces": {
+        "north": {"uv": [0,0,16,16], "texture": "#side"},
+        "south": {"uv": [0,0,16,16], "texture": "#side"},
+        "west": {"uv": [0,0,16,16], "texture": "#side"},
+        "east": {"uv": [0,0,16,16], "texture": "#side"},
+        "up": {"uv": [0,0,16,16], "texture": "#top"},
+        "down": {"uv": [0,0,16,16], "texture": "#top"}
+      }
+    },
+    {
+      "from": [3,3,3], "to": [13,6,13],
+      "faces": {
+        "north": {"uv": [0,0,16,16], "texture": "#socket"},
+        "south": {"uv": [0,0,16,16], "texture": "#socket"},
+        "west": {"uv": [0,0,16,16], "texture": "#socket"},
+        "east": {"uv": [0,0,16,16], "texture": "#socket"},
+        "up": {"uv": [0,0,16,16], "texture": "#side"},
+        "down": {"uv": [0,0,16,16], "texture": "#side"}
+      }
+    },
+    {
+      "from": [2,6,2], "to": [14,12,14],
+      "faces": {
+        "north": {"uv": [0,0,16,16], "texture": "#front"},
+        "south": {"uv": [0,0,16,16], "texture": "#front"},
+        "west": {"uv": [0,0,16,16], "texture": "#front"},
+        "east": {"uv": [0,0,16,16], "texture": "#front"},
+        "up": {"uv": [0,0,16,16], "texture": "#front"},
+        "down": {"uv": [0,0,16,16], "texture": "#front"}
+      }
+    },
+    {
+      "from": [3,12,3], "to": [13,13,13],
+      "faces": {
+        "north": {"uv": [0,0,16,16], "texture": "#side"},
+        "south": {"uv": [0,0,16,16], "texture": "#side"},
+        "west": {"uv": [0,0,16,16], "texture": "#side"},
+        "east": {"uv": [0,0,16,16], "texture": "#side"},
+        "up": {"uv": [0,0,16,16], "texture": "#top"},
+        "down": {"uv": [0,0,16,16], "texture": "#top"}
+      }
+    }
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": ["AGA", "G G", "NLN"],
+  "key": {
+    "A": {"item": "galacticraftcore:basic_item", "data": 8},
+    "G": {"item": "minecraft:glass"},
+    "N": {"item": "galacticraftcore:basic_item", "data": 7},
+    "L": {"item": "minecraft:glowstone_dust"}
+  },
+  "result": { "item": "newearth:sample_case" }
+}

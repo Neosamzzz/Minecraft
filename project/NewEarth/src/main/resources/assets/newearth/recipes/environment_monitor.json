@@ -1,0 +1,13 @@
+{
+  "type": "forge:ore_shaped",
+  "pattern": ["MGM", "HOV", "MTM"],
+  "key": {
+    "M": {"item": "galaxyspace:compressed_plates", "data": 2},
+    "G": {"item": "minecraft:glass"},
+    "H": {"item": "minecraft:clock"},
+    "O": {"item": "galacticraftcore:oxygen_detector"},
+    "V": {"item": "galacticraftcore:basic_item", "data": 14},
+    "T": {"type": "forge:ore_dict", "ore": "compressedTitanium"}
+  },
+  "result": { "item": "newearth:environment_monitor" }
+}

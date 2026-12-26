@@ -1,0 +1,14 @@
+{
+  "type": "forge:ore_shaped",
+  "pattern": ["ZPZ", "IXU", "TVT"],
+  "key": {
+    "Z": {"item": "extraplanets:tier7_items", "data": 5},
+    "P": {"item": "minecraft:piston"},
+    "I": {"item": "newearth:pipe_import_bus"},
+    "X": {"item": "minecraft:chest"},
+    "U": {"item": "newearth:pipe_export_bus"},
+    "T": {"type": "forge:ore_dict", "ore": "compressedTitanium"},
+    "V": {"item": "galacticraftcore:basic_item", "data": 14}
+  },
+  "result": { "item": "newearth:vehicle_loader" }
+}

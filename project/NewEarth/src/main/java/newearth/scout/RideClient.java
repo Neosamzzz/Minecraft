@@ -181,7 +181,8 @@ public final class RideClient {
         boolean docking=dock.isKeyDown();
         while(dock.isPressed())docking=true;
         if(docking&&!dockDown&&r!=null&&mc.currentScreen==null){
-            if(pilot(r))DriveInput.send(r,DriveInput.DOCK);
+            if(GuiScreen.isCtrlKeyDown())DriveInput.send(r,DriveInput.BEACON);
+            else if(pilot(r))DriveInput.send(r,DriveInput.DOCK);
             else PackedScout.say(mc.player,r.expanded()?"只有驾驶员能停靠":"请先切换到飞行形态");
         }
         dockDown=docking;

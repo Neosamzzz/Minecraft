@@ -1,0 +1,8 @@
+{
+  "variants": {
+    "facing=north": { "model": "newearth:order_filler" },
+    "facing=east": { "model": "newearth:order_filler", "y": 90 },
+    "facing=south": { "model": "newearth:order_filler", "y": 180 },
+    "facing=west": { "model": "newearth:order_filler", "y": 270 }
+  }
+}

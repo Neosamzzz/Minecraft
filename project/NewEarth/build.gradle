@@ -20,11 +20,14 @@ repositories {
     flatDir { dirs '../../dependencies/GalaxySpace/libs' }
 }
 minecraft { mappings channel: 'stable', version: '39-1.12' }
-// ExtraPlanets supplies the actual charger API on both physical sides.
+// ExtraPlanets supplies the charger and player environment interfaces at runtime.
 sourceSets {
     epApi {
         java.srcDir '../../dependencies/ExtraPlanets/src/main/java'
         java.include 'com/mjr/extraplanets/api/block/IPowerable.java'
+        java.include 'com/mjr/extraplanets/handlers/capabilities/IStatsCapability.java'
+        // IStatsCapability refers to Minecraft classes. Exclude our own output from the API compile.
+        compileClasspath += files({ sourceSets.main.compileClasspath.files - sourceSets.epApi.output.files })
     }
 }
 dependencies {

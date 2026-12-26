@@ -29,6 +29,10 @@ $env:NEWEARTH_RUNTIME_MODS = '<游戏实例>/mods'
 
 `src/main/resources/assets/newearth/scout/` 随模组打包。`scout.bin.gz` 包含车型与飞行形态的网格和姿态帧，`pivot.dat` 包含同步的座位轨迹与碰撞范围，调整变形动作时两者需要配套更新。`wreck.bin.gz` 用于渲染土星残骸和可取出的核心。
 
+## 基地与轨道设备
+
+[九种设备的摆放、接线与操作](items/README.md#基地与轨道设备)见物品与制造。构建时从 ExtraPlanets 源码编译辐射读数所需的 `IStatsCapability` 接口，运行时由原模组提供。设备可在现有世界制作和使用。
+
 ## 最终能源核心
 
 手持、掉落物和展示框共用双面金属框，背包使用同一边框的正面图。透明星尘按帧绘制，已有核心无需重新制作。显卡不支持所需渲染功能时沿用原物品贴图。

@@ -1,0 +1,12 @@
+{
+  "parent": "block/cube",
+  "textures": {
+    "particle": "newearth:blocks/facility_side",
+    "north": "newearth:blocks/airlock_interlock",
+    "south": "newearth:blocks/facility_socket",
+    "up": "newearth:blocks/facility_top",
+    "down": "newearth:blocks/facility_side",
+    "west": "newearth:blocks/facility_side",
+    "east": "newearth:blocks/facility_side"
+  }
+}

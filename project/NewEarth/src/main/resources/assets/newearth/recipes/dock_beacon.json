@@ -1,0 +1,13 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": ["AGA", "MFM", "CWC"],
+  "key": {
+    "A": {"item": "galacticraftcore:basic_item", "data": 8},
+    "G": {"item": "minecraft:glass"},
+    "M": {"item": "galaxyspace:compressed_plates", "data": 2},
+    "F": {"item": "galacticraftcore:basic_item", "data": 19},
+    "C": {"item": "galacticraftcore:aluminum_wire", "data": 0},
+    "W": {"item": "galacticraftcore:basic_item", "data": 13}
+  },
+  "result": { "item": "newearth:dock_beacon" }
+}

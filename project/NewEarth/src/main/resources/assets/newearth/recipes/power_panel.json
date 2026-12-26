@@ -1,0 +1,10 @@
+{
+  "type": "forge:ore_shaped",
+  "pattern": ["DCD", "CWC", "DCD"],
+  "key": {
+    "D": {"type": "forge:ore_dict", "ore": "compressedDesh"},
+    "C": {"item": "galacticraftcore:aluminum_wire", "data": 0},
+    "W": {"item": "galacticraftcore:basic_item", "data": 13}
+  },
+  "result": { "item": "newearth:power_panel" }
+}

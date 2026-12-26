@@ -1,0 +1,8 @@
+{
+  "variants": {
+    "facing=north": { "model": "newearth:safety_winch" },
+    "facing=east": { "model": "newearth:safety_winch", "y": 90 },
+    "facing=south": { "model": "newearth:safety_winch", "y": 180 },
+    "facing=west": { "model": "newearth:safety_winch", "y": 270 }
+  }
+}

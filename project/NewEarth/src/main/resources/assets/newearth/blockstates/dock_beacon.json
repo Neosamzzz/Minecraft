@@ -1,0 +1,8 @@
+{
+  "variants": {
+    "facing=north": { "model": "newearth:dock_beacon" },
+    "facing=east": { "model": "newearth:dock_beacon", "y": 90 },
+    "facing=south": { "model": "newearth:dock_beacon", "y": 180 },
+    "facing=west": { "model": "newearth:dock_beacon", "y": 270 }
+  }
+}

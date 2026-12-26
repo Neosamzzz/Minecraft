@@ -94,7 +94,32 @@ public final class ScoutPad extends Block {
         return true;
     }
 
+    /** A service block sits immediately beyond one edge. Never load terrain to find a platform. */
+    public static Port beside(World world, BlockPos machine) {
+        Port found = null;
+        for (EnumFacing face : EnumFacing.HORIZONTALS) {
+            BlockPos edge = machine.offset(face);
+            if (!world.isBlockLoaded(edge) || !plate(world, edge)) continue;
+            if (!world.isAreaLoaded(edge, 4)) continue;
+            Port candidate = controller(world, edge);
+            if (candidate != null && found != null && candidate != found) return null;
+            if (candidate != null) found = candidate;
+        }
+        return found;
+    }
+
     public static final class Port extends TileEntity implements ITickable,IPowerable {
+        /** Revalidate on each transaction. Do not cache this view across packing, takeoff or unload. */
+        public net.minecraft.inventory.IInventory dockedTrunk() {
+            Rover rover = vehicle();
+            return rover != null && (rover.folded() || rover.expanded()) ? rover.trunk : null;
+        }
+        public String berthState() {
+            Rover rover = vehicle();
+            if (rover == null) return world.getEntitiesWithinAABB(Rover.class, new AxisAlignedBB(pos).grow(2)).isEmpty()
+                    ? "空闲" : "未停稳";
+            return rover.percent() + "% · " + (rover.storedEnergy() >= Rover.CAPACITY ? "已充满" : charging() ? "充电中" : "已停稳");
+        }
         private boolean active;
         private long lastTransfer=-100;
         boolean charging(){return world.getTotalWorldTime()-lastTransfer<6;}
