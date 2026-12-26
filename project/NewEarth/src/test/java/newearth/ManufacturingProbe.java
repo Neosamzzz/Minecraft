@@ -439,6 +439,12 @@ public final class ManufacturingProbe {
         String gc = "micdoodle8.mods.galacticraft.core.tile.";
         String gs = "galaxyspace.systems.SolarSystem.planets.overworld.tile.";
         verifyHopperOutput(new ManufacturingTile(), 0, ManufacturingTile.OUTPUT_SLOT);
+        ManufacturingTile open = new ManufacturingTile();
+        for (int slot = 0; slot < ManufacturingTile.SIZE; slot++) open.setInventorySlotContents(slot, new ItemStack(Items.IRON_INGOT, 4));
+        net.minecraftforge.items.IItemHandler handler = open.createUnSidedHandler();
+        for (int slot = 0; slot < ManufacturingTile.SIZE; slot++) check(handler.extractItem(slot, 4, false).getCount() == (slot == ManufacturingTile.OUTPUT_SLOT ? 4 : 0),
+                "Only the product leaves through the general item interface, slot " + slot);
+        check(handler.insertItem(0, new ItemStack(Items.IRON_INGOT, 3), false).isEmpty() && open.getStackInSlot(0).getCount() == 7, "Materials still enter through the general item interface");
         verifyHopperOutput(new AssemblyStationTile(), 0, AssemblyStationTile.OUTPUT_SLOT);
         verifyHopperOutput(new DisassemblyStationTile(), 0, 1, 10);
         verifyHopperOutput(machine(gc + "TileEntityIngotCompressor"), 2, 1);

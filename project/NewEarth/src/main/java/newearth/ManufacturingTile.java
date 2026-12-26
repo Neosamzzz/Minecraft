@@ -266,6 +266,14 @@ public final class ManufacturingTile extends TileEntityLockable implements ITick
     @Override public boolean hasCustomName() { return false; }
     @Override public String getGuiID() { return NewEarth.MOD_ID + ":manufacturing"; }
     @Override public Container createContainer(InventoryPlayer playerInventory, EntityPlayer player) { return new ManufacturingContainer(playerInventory, this); }
+    /** Hoppers and AE2 use this handler, which sees every slot: materials may enter as before, only the product may leave. */
+    @Override protected net.minecraftforge.items.IItemHandler createUnSidedHandler() {
+        return new net.minecraftforge.items.wrapper.InvWrapper(this) {
+            @Override public ItemStack extractItem(int slot, int amount, boolean simulate) {
+                return slot == OUTPUT_SLOT ? super.extractItem(slot, amount, simulate) : ItemStack.EMPTY;
+            }
+        };
+    }
     @Override public int[] getSlotsForFace(EnumFacing face) {
         if (face == EnumFacing.DOWN) return new int[] { OUTPUT_SLOT };
         int limit = inputLimit();
