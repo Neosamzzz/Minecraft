@@ -38,7 +38,7 @@ final class PipeNetwork {
             if (tile == null || tile.isInvalid() || pipe.isInvalid()) return null;
             EnumFacing side = face.getOpposite();
             IItemHandler handler = tile.getCapability(CapabilityItemHandler.ITEM_HANDLER_CAPABILITY, side);
-            // The NewEarth assembly and disassembly stations only expose vanilla sided slots.
+            // Some machines only expose vanilla sided slots.
             if (handler == null && tile instanceof ISidedInventory)
                 return new SidedInvWrapper((ISidedInventory) tile, side);
             return handler;

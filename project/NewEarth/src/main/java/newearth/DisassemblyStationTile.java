@@ -78,6 +78,24 @@ public class DisassemblyStationTile extends TileEntity implements ISidedInventor
         return parts.isEmpty() ? null : parts.toArray(new ItemStack[0]);
     }
 
+    /** AE2 and hoppers use this. Only rockets go in and only parts come out. */
+    private final net.minecraftforge.items.IItemHandler automation = new net.minecraftforge.items.wrapper.InvWrapper(this) {
+        @Override public ItemStack insertItem(int slot, ItemStack stack, boolean simulate) {
+            return slot == INPUT_SLOT && !parts(stack).isEmpty() ? super.insertItem(slot, stack, simulate) : stack;
+        }
+        @Override public ItemStack extractItem(int slot, int amount, boolean simulate) {
+            return slot >= OUTPUT_START ? super.extractItem(slot, amount, simulate) : ItemStack.EMPTY;
+        }
+    };
+    @Override public boolean hasCapability(net.minecraftforge.common.capabilities.Capability<?> capability, EnumFacing side) {
+        return capability == net.minecraftforge.items.CapabilityItemHandler.ITEM_HANDLER_CAPABILITY || super.hasCapability(capability, side);
+    }
+    @Override @SuppressWarnings("unchecked")
+    public <T> T getCapability(net.minecraftforge.common.capabilities.Capability<T> capability, EnumFacing side) {
+        if (capability == net.minecraftforge.items.CapabilityItemHandler.ITEM_HANDLER_CAPABILITY) return (T) automation;
+        return super.getCapability(capability, side);
+    }
+
     // ISidedInventory boilerplate
     @Override public int getSizeInventory() { return TOTAL_SLOTS; }
     @Override public boolean isEmpty() {

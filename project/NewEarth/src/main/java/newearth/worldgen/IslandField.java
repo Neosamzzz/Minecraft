@@ -74,6 +74,9 @@ public final class IslandField {
     private double islandValue(double x, double z, double centerX, double centerZ, double radius) {
         double warpScale = Math.max(18.0, radius * 0.45);
         double warpAmount = radius * 0.45;
+        // The coast noise never exceeds 2.7, so anything farther away cannot be warped onto the island.
+        double reach = radius + warpAmount * 2.7;
+        if (Math.abs(x - centerX) > reach || Math.abs(z - centerZ) > reach) return Double.NEGATIVE_INFINITY;
         double warpedX = x + warpAmount * coast.noise(x / warpScale, z / warpScale);
         double warpedZ = z + warpAmount * coast.noise(x / warpScale + 37.0, z / warpScale - 21.0);
         double dx = warpedX - centerX;

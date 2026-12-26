@@ -30,6 +30,7 @@ public final class ManufacturingTile extends TileEntityLockable implements ITick
     public static final int STATUS_IDLE = 0;
     public static final int STATUS_WORKING = 1;
     public static final int STATUS_NO_POWER = 2;
+    public static final int STATUS_FULL = 3;
 
     private final NonNullList<ItemStack> inventory = NonNullList.withSize(SIZE, ItemStack.EMPTY);
     private final MachineEnergy energy = new MachineEnergy(ENERGY_CAPACITY, ENERGY_MAX_RECEIVE);
@@ -118,10 +119,12 @@ public final class ManufacturingTile extends TileEntityLockable implements ITick
         if (returnLegacyItem()) return;
         int limit = inputLimit();
         Manufacturing.Batch match = null;
+        boolean full = false;
         for (Manufacturing.Batch batch : Manufacturing.BATCHES) {
             if (!batch.machine.equals(id)) continue;
-            int[] plan = batch.debit(this, limit);
-            if (plan != null && outputFits(batch.output)) { match = batch; break; }
+            if (batch.debit(this, limit) == null) continue;
+            if (outputFits(batch.output)) { match = batch; break; }
+            full = true;
         }
         if (activeBatch != match) {
             if (activeBatch != null) processTicks = 0;
@@ -131,7 +134,7 @@ public final class ManufacturingTile extends TileEntityLockable implements ITick
         boolean powered = engine() || energy.getEnergyStored() >= ENERGY_PER_TICK;
         if (match == null) {
             processTicks = 0;
-            status = STATUS_IDLE;
+            status = full ? STATUS_FULL : STATUS_IDLE;
         } else if (!powered) {
             status = STATUS_NO_POWER;
         } else {

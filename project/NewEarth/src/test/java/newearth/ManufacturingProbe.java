@@ -25,6 +25,10 @@ public final class ManufacturingProbe {
     static void run() throws Exception {
         hopperOutputs();
         checks += OilWoolProbe.run();
+        checks += newearth.scout.ScoutProbe.run();
+        stationHandlers();
+        fullOutput();
+        trapdoor();
         catalogueDisplay();
         try (Reader reader=new InputStreamReader(ManufacturingProbe.class.getResourceAsStream(
                 "/assets/newearth/models/item/engine_station.json"), java.nio.charset.StandardCharsets.UTF_8)) {
@@ -175,7 +179,7 @@ public final class ManufacturingProbe {
             station.setInventorySlotContents(8,inputs.get(8).copy());
             check(!station.process() && station.getField(0)==1,"T"+tier+" starts processing without immediate output");
             check(station.getStackInSlot(AssemblyStationTile.OUTPUT_SLOT).isEmpty(),"Output stays empty during processing");
-            check(!station.hasCapability(net.minecraftforge.energy.CapabilityEnergy.ENERGY,net.minecraft.util.EnumFacing.NORTH),"Assembly has no power requirement");
+            check(!station.hasCapability(capability(net.minecraftforge.energy.IEnergyStorage.class),net.minecraft.util.EnumFacing.NORTH),"Assembly has no power requirement");
             for(int slot=0;slot<inputs.size();slot++)check(station.getStackInSlot(slot).getCount()==1,"Inputs remain until assembly completes");
             station.setInventorySlotContents(9,ItemStack.EMPTY);
             check(!station.process() && station.getField(0)==0,"Missing part resets progress without creating a rocket");
@@ -456,6 +460,94 @@ public final class ManufacturingProbe {
         verifyHopperOutput(machine(gs + "TileEntityAdvCircuitFabricator"), 1, 6);
         verifyHopperOutput(machine(gs + "TileEntityRocketAssembler"), 2, 1);
         verifyHopperOutput(machine(gs + "TileEntityUniversalRecycler"), 1, 3);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static net.minecraftforge.items.IItemHandler automation(net.minecraft.tileentity.TileEntity tile) {
+        // The capability itself is registered only in a running game, so read the field behind it.
+        return net.minecraftforge.fml.relauncher.ReflectionHelper.getPrivateValue((Class<net.minecraft.tileentity.TileEntity>) (Class<?>) tile.getClass(), tile, "automation");
+    }
+
+    /** Forge fills its capability constants only in a running game. */
+    private static net.minecraftforge.common.capabilities.Capability<?> capability(Class<?> type) throws Exception {
+        java.lang.reflect.Constructor<?> create = net.minecraftforge.common.capabilities.Capability.class.getDeclaredConstructors()[0];
+        create.setAccessible(true);
+        return (net.minecraftforge.common.capabilities.Capability<?>) create.newInstance(type.getName(), null, null);
+    }
+
+    private static void stationHandlers() {
+        Map<String, net.minecraft.item.Item> previous = new LinkedHashMap<>(Manufacturing.ITEMS);
+        try {
+            for (String id : new String[] {"nose_cone", "rocket_body", "booster", "fin", "rocket_engine", "blueprint_t7", "control_panel",
+                    "tier9_nose_cone", "tier9_body", "tier9_booster", "tier9_fin", "tier9_engine", "tier7_rocket"})
+                if (!Manufacturing.ITEMS.containsKey(id)) Manufacturing.ITEMS.put(id, new net.minecraft.item.Item().setRegistryName("newearth", id));
+            AssemblyStationTile station = new AssemblyStationTile() {
+                @Override public boolean isItemValidForSlot(int slot, ItemStack stack) {
+                    return (slot == 1 || slot == 2) && stack.getItem() == Manufacturing.ITEMS.get("rocket_body");
+                }
+            };
+            net.minecraftforge.items.IItemHandler in = net.minecraftforge.fml.relauncher.ReflectionHelper.getPrivateValue(
+                    AssemblyStationTile.class, station, "automation");
+            ItemStack rest = net.minecraftforge.items.ItemHandlerHelper.insertItem(in, new ItemStack(Manufacturing.ITEMS.get("rocket_body"), 5), false);
+            check(rest.getCount() == 3 && station.getStackInSlot(1).getCount() == 1 && station.getStackInSlot(2).getCount() == 1,
+                    "A pushed pair of bodies fills both body slots and the rest stays outside");
+            check(in.extractItem(1, 1, false).isEmpty(), "Automation cannot pull parts back out of the assembly station");
+            station.setInventorySlotContents(AssemblyStationTile.OUTPUT_SLOT, new ItemStack(Items.DIAMOND));
+            check(in.extractItem(AssemblyStationTile.OUTPUT_SLOT, 1, false).getItem() == Items.DIAMOND, "Automation takes the finished rocket");
+            DisassemblyStationTile taken = new DisassemblyStationTile();
+            net.minecraftforge.items.IItemHandler out = automation(taken);
+            check(out.insertItem(0, new ItemStack(Items.DIAMOND), false).getCount() == 1, "The disassembly station refuses anything but its rockets");
+            check(out.insertItem(3, new ItemStack(Items.DIAMOND), false).getCount() == 1, "Part slots accept nothing");
+            taken.setInventorySlotContents(4, new ItemStack(Items.GOLD_INGOT, 2));
+            taken.setInventorySlotContents(0, new ItemStack(Items.IRON_INGOT));
+            check(out.extractItem(4, 2, false).getCount() == 2 && out.extractItem(0, 1, false).isEmpty(), "Only parts leave the disassembly station");
+        } finally {
+            Manufacturing.ITEMS.clear();
+            Manufacturing.ITEMS.putAll(previous);
+        }
+        int hits = 0;
+        Random random = new Random(9);
+        for (int i = 0; i < 100000; i++) if (ManufacturingHooks.ionEngine(random)) hits++;
+        check(Math.abs(hits - 10000) < 400, "One Io chest in ten holds an ion engine: " + hits);
+    }
+
+    private static void fullOutput() {
+        List<Manufacturing.Batch> previous = new ArrayList<>(Manufacturing.BATCHES);
+        try {
+            Manufacturing.BATCHES.clear();
+            Manufacturing.BATCHES.add(new Manufacturing.Batch("material_station", new ItemStack(Items.GOLD_INGOT, 2), Arrays.asList(new ItemStack(Items.IRON_INGOT, 4))));
+            ManufacturingTile tile = new ManufacturingTile();
+            tile.setField(0, 5000);
+            tile.setInventorySlotContents(0, new ItemStack(Items.IRON_INGOT, 8));
+            tile.setInventorySlotContents(ManufacturingTile.OUTPUT_SLOT, new ItemStack(Items.GOLD_INGOT, 63));
+            tile.process("material_station");
+            check(tile.getField(2) == ManufacturingTile.STATUS_FULL && tile.getField(1) == 0 && tile.getField(0) == 5000, "A full output is named and costs no power");
+            tile.setInventorySlotContents(ManufacturingTile.OUTPUT_SLOT, new ItemStack(Items.GOLD_INGOT, 62));
+            tile.process("material_station");
+            check(tile.getField(2) == ManufacturingTile.STATUS_WORKING, "Work resumes as soon as the product fits");
+            tile.setInventorySlotContents(0, ItemStack.EMPTY);
+            tile.process("material_station");
+            check(tile.getField(2) == ManufacturingTile.STATUS_IDLE, "Without materials the machine is idle, not full");
+        } finally {
+            Manufacturing.BATCHES.clear();
+            Manufacturing.BATCHES.addAll(previous);
+        }
+    }
+
+    private static void trapdoor() {
+        net.minecraft.util.NonNullList<net.minecraft.item.crafting.Ingredient> planks = net.minecraft.util.NonNullList.withSize(6,
+                net.minecraft.item.crafting.Ingredient.fromItem(net.minecraft.item.Item.getItemFromBlock(net.minecraft.init.Blocks.PLANKS)));
+        ItemStack output = new ItemStack(net.minecraft.init.Blocks.TRAPDOOR, 2);
+        net.minecraft.item.crafting.ShapedRecipes recipe = new net.minecraft.item.crafting.ShapedRecipes("", 3, 2, planks, output);
+        output.setCount(0);
+        check(recipe.getRecipeOutput().isEmpty(), "Future MC leaves the recipe with an empty output");
+        Manufacturing.restoreTrapdoor(recipe);
+        check(recipe.getRecipeOutput().getCount() == 2 && recipe.getRecipeOutput().getItem()
+                == net.minecraft.item.Item.getItemFromBlock(net.minecraft.init.Blocks.TRAPDOOR), "Six planks make two trapdoors again");
+        output.setCount(5);
+        Manufacturing.restoreTrapdoor(recipe);
+        Manufacturing.restoreTrapdoor(null);
+        check(recipe.getRecipeOutput().getCount() == 5, "A working or replaced recipe is left alone");
     }
 
     private static net.minecraft.inventory.ISidedInventory machine(String name) throws Exception {

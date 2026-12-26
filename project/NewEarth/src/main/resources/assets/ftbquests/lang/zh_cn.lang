@@ -1,0 +1,7 @@
+tile.ftbquests.barrier.name=任务屏障
+tile.ftbquests.detector.redstone.name=红石检测器
+tile.ftbquests.detector.player.name=玩家检测器
+tile.ftbquests.loot_crate_storage.name=奖励箱仓库
+tile.ftbquests.loot_crate_opener.name=奖励箱开启器
+tile.ftbquests.reward_collector.name=奖励收集器
+item.ftbquests.custom_icon.name=自定义图标

@@ -38,6 +38,7 @@ public final class MaterialStationGui extends GuiTileBase {
         switch (status) {
             case ManufacturingTile.STATUS_WORKING: key = "newearth.gui.status.working"; color = 0x5aff8a; break;
             case ManufacturingTile.STATUS_NO_POWER: key = "newearth.gui.status.nopower"; color = 0xff5a5a; break;
+            case ManufacturingTile.STATUS_FULL: key = "newearth.gui.status.output_full"; color = 0xffb347; break;
             default: key = "newearth.gui.status.idle"; color = 0xffb347; break;
         }
         String text = I18n.format("newearth.gui.status.label") + I18n.format(key);

@@ -100,6 +100,22 @@ public class AssemblyStationTile extends TileEntity implements ISidedInventory, 
         return index == OUTPUT_SLOT;
     }
 
+    /** AE2 and hoppers use this. Each input takes one part, as on the screen, so a pair of bodies fills both body slots. */
+    private final net.minecraftforge.items.IItemHandler automation = new net.minecraftforge.items.wrapper.InvWrapper(this) {
+        @Override public int getSlotLimit(int slot) { return slot == OUTPUT_SLOT ? 64 : 1; }
+        @Override public ItemStack extractItem(int slot, int amount, boolean simulate) {
+            return slot == OUTPUT_SLOT ? super.extractItem(slot, amount, simulate) : ItemStack.EMPTY;
+        }
+    };
+    @Override public boolean hasCapability(net.minecraftforge.common.capabilities.Capability<?> capability, EnumFacing side) {
+        return capability == net.minecraftforge.items.CapabilityItemHandler.ITEM_HANDLER_CAPABILITY || super.hasCapability(capability, side);
+    }
+    @Override @SuppressWarnings("unchecked")
+    public <T> T getCapability(net.minecraftforge.common.capabilities.Capability<T> capability, EnumFacing side) {
+        if (capability == net.minecraftforge.items.CapabilityItemHandler.ITEM_HANDLER_CAPABILITY) return (T) automation;
+        return super.getCapability(capability, side);
+    }
+
     @Override public void update() {
         if (world == null || world.isRemote) return;
         process();

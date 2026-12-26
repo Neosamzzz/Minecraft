@@ -94,6 +94,7 @@ newearth.gui.status.label=状态：
 newearth.gui.status.idle=空闲
 newearth.gui.status.working=工作中
 newearth.gui.status.nopower=缺电
+newearth.gui.status.output_full=成品已满
 tile.newearth.assembly_station.name=星际组装台
 item.newearth.tier9_rocket.name=九阶火箭
 item.newearth.tier10_rocket.name=十阶火箭

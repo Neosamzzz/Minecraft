@@ -230,6 +230,12 @@ public final class Manufacturing {
         List<ResourceLocation> remove = new ArrayList<>();
         for (IRecipe r : registry.getValuesCollection()) if (oldLicence(r.getRecipeOutput())) remove.add(r.getRegistryName());
         for (ResourceLocation id : remove) registry.remove(id);
+        restoreTrapdoor(registry.getValue(new ResourceLocation("minecraft", "trapdoor")));
+    }
+
+    /** Future MC empties the vanilla output while loading and never restores it when its own trapdoors are off. */
+    static void restoreTrapdoor(IRecipe recipe) {
+        if (recipe != null && recipe.getRecipeOutput().getCount() == 0) recipe.getRecipeOutput().setCount(2);
     }
 
     private static final class Station extends BlockContainer {

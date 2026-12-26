@@ -1,0 +1,9 @@
+item.disenchanter:experience_jar.name=经验瓶罐
+msg.shift_for_tooltip.txt=按住 Shift 查看更多说明
+msg.extract_from_jar.txt=- 饮用可取出一部分经验
+msg.extract_all_from_jar.txt=- 潜行时饮用可取出全部经验
+msg.insert_into_jar.txt=- 潜行时左键可存入一部分经验
+msg.stored_xp.txt=已存经验：%d/%d
+msg.overload.txt=超载
+msg.overload_detailed.txt=超载：可以满负荷祛魔
+msg.cycling.txt=循环

@@ -276,8 +276,9 @@ public final class SolarSystemProbe {
         java.util.Properties expected = new java.util.Properties();
         try (java.io.Reader reader = new java.io.InputStreamReader(SolarSystemProbe.class.getResourceAsStream(
                 "/assets/newearth/lang/" + language + ".lang"), java.nio.charset.StandardCharsets.UTF_8)) { expected.load(reader); }
+        Object[] values = {"1", "2"};
         for (String key : expected.stringPropertyNames())
-            check(locale.formatMessage(key, new Object[0]).equals(expected.getProperty(key)), "Actual map translation: " + key);
+            check(locale.formatMessage(key, values).equals(String.format(expected.getProperty(key), values)), "Actual map translation: " + key);
         Planet body = new Planet("mercuryep");
         body.setDimensionInfo(0, net.minecraft.world.WorldProviderSurface.class);
         body.setTierRequired(3);

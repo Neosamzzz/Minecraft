@@ -1,0 +1,17 @@
+tile.futuremc.scaffolding.name=脚手架
+item.futuremc.record_pigstep.name=音乐唱片
+item.futuremc.record_otherside.name=音乐唱片
+container.fmc_villager.trades=交易
+container.fmc_villager.novice=新手
+container.fmc_villager.apprentice=学徒
+container.fmc_villager.journeyman=老手
+container.fmc_villager.expert=专家
+container.fmc_villager.master=大师
+container.jei.futuremc.campfire.name=营火
+container.jei.futuremc.blast_furnace.name=高炉
+container.jei.futuremc.smoker.name=烟熏
+container.jei.futuremc.stonecutter.name=切石
+container.jei.futuremc.smithing.name=锻造
+container.jei.futuremc.composter.name=堆肥
+container.jei.futuremc.campfire.duration=用时
+container.jei.futuremc.composter.chance=概率

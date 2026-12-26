@@ -592,13 +592,18 @@ final class PipeProbe {
         g.tick(pipe);
         check(drawer.getStackInSlot(0).getItem()==Items.GOLD_INGOT && furnace.getStackInSlot(0).getCount()==4
                 && furnace.getStackInSlot(1).getCount()==5, "Bottom port collects the product and leaves fuel and raw materials");
-        newearth.DisassemblyStationTile station = new newearth.DisassemblyStationTile();
-        g.put(C.west(),station);
+        g.put(C.west(),new newearth.DisassemblyStationTile());
         pipe.detach(WEST);
         mount(pipe,WEST,PipePort.OUTPUT);
         g.tick(pipe);
+        check(furnace.getStackInSlot(2).getCount()==2 && pipe.pending(UP).isEmpty(), "The disassembly station turns away anything but its rockets");
+        newearth.DisassemblyStationTile station = new newearth.DisassemblyStationTile() {
+            @Override public <T> T getCapability(Capability<T> capability, EnumFacing side) { return null; }
+        };
+        g.put(C.west(),station);
+        g.tick(pipe);
         check(station.getStackInSlot(0).getItem()==Items.GOLD_INGOT && station.getStackInSlot(1).isEmpty()
-                && furnace.getStackInSlot(2).getCount()==1, "A sided-only NewEarth station accepts items in its input slot");
+                && furnace.getStackInSlot(2).getCount()==1, "A machine with only vanilla sided slots accepts items in its input slot");
     }
 
     private static ItemStackHandler lateRefusal() {

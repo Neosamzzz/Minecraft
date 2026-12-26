@@ -11,6 +11,7 @@ import micdoodle8.mods.galacticraft.core.entities.player.GCPlayerStats;
 /** Hooks are dimension-specific so EP/GS shared chest tiers stay independent. */
 public final class ManufacturingHooks {
     private static final String T7 = "newearthTier7";
+    static final int ION_ENGINE_PERCENT = 10;
     private ManufacturingHooks() { }
     public static ItemStack reward(Object boss, Random random) {
         Entity entity = (Entity) boss;
@@ -20,10 +21,10 @@ public final class ManufacturingHooks {
         String blueprint = blueprint(provider);
         if (blueprint != null) return Manufacturing.own(blueprint);
         // GS Io formerly selected ion/sublight from a two-entry pool (50% each).
-        if (provider.contains(".io.")) return random.nextInt(100) < 5
-                ? modules(4) : new ItemStack(Items.IRON_INGOT, 4);
+        if (provider.contains(".io.")) return ionEngine(random) ? modules(4) : new ItemStack(Items.IRON_INGOT, 4);
         return null;
     }
+    static boolean ionEngine(Random random) { return random.nextInt(100) < ION_ENGINE_PERCENT; }
     public static void putDungeonReward(net.minecraft.inventory.IInventory chest, int slot, ItemStack reward, Entity boss) {
         chest.setInventorySlotContents(slot, reward);
         if (boss.world.isRemote || licenseMeta(boss.world.provider.getClass().getName()) != 8) return;

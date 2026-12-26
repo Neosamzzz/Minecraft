@@ -94,6 +94,7 @@ newearth.gui.status.label=Status:
 newearth.gui.status.idle=Idle
 newearth.gui.status.working=Working
 newearth.gui.status.nopower=No Power
+newearth.gui.status.output_full=Output Full
 tile.newearth.assembly_station.name=Stellar Assembly Station
 item.newearth.tier10_rocket.name=十阶火箭
 item.newearth.tier9_rocket.name=Tier 9 Rocket
