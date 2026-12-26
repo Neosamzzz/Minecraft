@@ -258,7 +258,7 @@ sourceSets {
 tasks.register('serverJar', Jar) {
     dependsOn serverClasses
     archiveBaseName = 'NewEarth-Server-Pause'
-    archiveVersion = '1.0.0'
+    archiveVersion = '1.1.0'
     from sourceSets.server.output
     manifest { attributes 'FMLCorePlugin': 'newearth.server.PauseLoadingPlugin',
             'FMLCorePluginContainsFMLMod': 'true' }

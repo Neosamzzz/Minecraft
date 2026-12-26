@@ -12,7 +12,7 @@ import zipfile
 def build_server(ROOT, run_gradle, env, offline):
     run_gradle('project/NewEarth', 'serverPauseCheck', env, offline, wrapper='dependencies/GalaxySpace')
     run_gradle('project/NewEarth', 'serverJar', env, offline, wrapper='dependencies/GalaxySpace')
-    artifact = ROOT / 'project/NewEarth/build/libs/NewEarth-Server-Pause-1.0.0.jar'
+    artifact = ROOT / 'project/NewEarth/build/libs/NewEarth-Server-Pause-1.1.0.jar'
     with zipfile.ZipFile(artifact) as jar:
         jar.read('newearth/server/ServerPause.class')
         if any(name.startswith('newearth/dimension/') for name in jar.namelist()):
