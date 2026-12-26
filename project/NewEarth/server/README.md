@@ -21,3 +21,17 @@ python3 tools/build.py --target newearth-server --offline
 构建复用 NewEarth 的 Forge 编译环境，运行状态转换、版本提示，以及真实 MinecraftServer 和 NetworkDispatcher 字节码检查。最终包在 `build/libs/`，检查输出在 `build/checks/newearth/server-pause/`；不构建或改动地形及客户端包。
 
 正常停服后把 JAR 放入服务端 `mods/`，启动后查看日志中的 `NewEarth Server Pause`。无人时出现 `Paused`，有人进入后出现 `Resumed`。控制台两次执行 `time query gametime` 可核对无人时世界时间保持不变。移除该 JAR 并重启即可恢复持续运行。
+
+## 存档管理
+
+`saves.py` 是服务器上查看、备份和恢复存档的全屏终端程序，只用系统自带的 Python。放到服务器文件夹里命名为 `saves` 并加上执行权限，用 `./saves` 打开；给玩家和管理员看的步骤在 `怎么恢复存档.txt`，一起放过去。
+
+- 列表显示 `backups/` 里的每份备份，读完整个压缩包确认没有损坏后才能恢复。
+- 恢复整个存档：先解开并检查备份，再停服、备份当前存档、换上旧存档、启动。启动不了就自动换回。中途断电后重新打开会先收尾。
+- 只恢复一个玩家：只换 `playerdata` 里他的文件，要求他不在线。
+- 恢复只换 `world`，不换模组和配置。
+- 定时备份由 `minecraft-backup.timer` 每 6 小时运行 `backup.sh`，里面只有一行 `exec "$(dirname "$0")/saves" --auto`。上次自动备份以后没人玩过就跳过，依据是 `playerdata` 的修改时间；失败会重试两次，最后一次结果显示在界面顶部。
+- 每次自动备份后清理：自动的留最近 12 份，另外一个月内每周留一份；恢复前和更新前的各留最近 5 份，更新前只删存档压缩包，不删同文件夹里的旧模组；手动的不清理。下次会删的在列表里标着“待清理”，`--auto --keep` 只备份不清理。
+- 控制台连不上时，等存档没有写入的空档再复制，并核对复制期间没有文件变过。
+
+检查：`python3 -m unittest discover -s tools/tests -p test_saves.py`，在临时文件夹里运行，不需要游戏服务器。
