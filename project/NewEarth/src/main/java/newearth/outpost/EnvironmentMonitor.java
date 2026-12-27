@@ -41,9 +41,9 @@ public final class EnvironmentMonitor extends ConsoleTile implements ITickable {
     static String describe(int air) {
         switch (air) {
             case BLOCKED: return "探头被挡";
-            case VACUUM: return "不可呼吸";
-            case REGULATED: return "可呼吸 · 已温控";
-            case AIR: return "可呼吸";
+            case VACUUM: return "不能呼吸";
+            case REGULATED: return "能呼吸，恒温";
+            case AIR: return "能呼吸";
             default: return "未知";
         }
     }

@@ -53,10 +53,10 @@ public final class Wreck extends Block {
         if(w.isRemote||hand!=EnumHand.MAIN_HAND||player.isSpectator()||!w.isBlockModifiable(player,p))return true;
         if(w.getBlockState(p).getBlock()!=this||player.getDistanceSq(p) > 36)return true;
         int m=getMetaFromState(w.getBlockState(p));
-        if(m>=8){PackedScout.say(player,"驾驶舱破损的一侧有检修口，找橙色外圈");return true;}
-        if(m>=4){PackedScout.say(player,"检修口已空，飞行核心已取走");return true;}
+        if(m>=8){PackedScout.say(player,"检修口在驾驶舱破掉的那一侧，外面有圈橙色");return true;}
+        if(m>=4){PackedScout.say(player,"飞行核心已经被拿走了");return true;}
         int slot=player.inventory.getFirstEmptyStack();
-        if(slot<0){PackedScout.say(player,"背包已满，请先留出一格");return true;}
+        if(slot<0){PackedScout.say(player,"背包满了，先空出一格");return true;}
         if(!w.setBlockState(p,getStateFromMeta(m|4),3))return true;
         player.inventory.setInventorySlotContents(slot,new ItemStack(CORE));
         player.inventory.markDirty();
@@ -64,7 +64,7 @@ public final class Wreck extends Block {
             p.getX()+.5,p.getY()+.66,p.getZ()+.5,12,.16,.13,.16,.08);
         w.playSound(null,p,SoundEvents.BLOCK_IRON_TRAPDOOR_OPEN,SoundCategory.BLOCKS,.65f,.86f);
         w.playSound(null,p,SoundEvents.ENTITY_ITEM_PICKUP,SoundCategory.PLAYERS,.8f,.86f);
-        PackedScout.say(player,"已回收飞行核心");
+        PackedScout.say(player,"拿到飞行核心");
         return true;
     }
     public static final class Bay extends TileEntity{

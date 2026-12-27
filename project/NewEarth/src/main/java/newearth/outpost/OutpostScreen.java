@@ -122,7 +122,7 @@ public final class OutpostScreen extends GuiContainer {
         boolean ready=d.getBoolean("Ready"), empty=d.getBoolean("Empty");
         int missing=0;
         for (int i=0;i<9;i++) missing+=Math.max(0,targets[i]-counts[i]);
-        String state=ready?(empty?"这批取完了":"配齐了 · 可以取货"):empty?"设清单 · 左加右减":"正在收货 · 还缺 "+missing+" 件";
+        String state=ready?(empty?"这批取完了":"配齐了，可以取货"):empty?"设清单，左加右减":"正在收货，还缺 "+missing+" 件";
         text(state,12,26,ready?OK:LABEL);
         if (ready&&empty) key(60,158,23,63,14,"下一批",true);
         if (!ready) key(61,158,23,63,14,"背包补货",false);
@@ -174,7 +174,7 @@ public final class OutpostScreen extends GuiContainer {
         row(56,"温度",d.getString("Thermal"),TEXT);
         row(71,"基础重力",d.getString("Gravity"),TEXT);
         row(86,"你的累积辐射",d.getString("Radiation"),TEXT);
-        row(109,"氧气报警",d.getBoolean("Alarm")?"报警 · 红石 15":"正常",d.getBoolean("Alarm")?AMBER:OK);
+        row(109,"氧气报警",d.getBoolean("Alarm")?"报警中":"正常",d.getBoolean("Alarm")?AMBER:OK);
     }
     private void airlock(NBTTagCompound d) {
         row(26,"这边 / 那边",d.getString("Here")+" / "+d.getString("There"),TEXT);

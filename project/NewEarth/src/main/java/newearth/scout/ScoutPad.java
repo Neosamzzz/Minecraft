@@ -83,12 +83,12 @@ public final class ScoutPad extends Block {
         if(!player.getHeldItem(hand).isEmpty())return false;
         if(!w.isRemote){
             Port center=controller(w,p);
-            if(center==null)PackedScout.say(player,"充电板 · 请铺成独立的 5×5 平台");
+            if(center==null)PackedScout.say(player,"充电板要单独铺成 5×5 才能用");
             else {
                 Rover car=center.vehicle();
-                String status=car==null?"等待停靠":("车辆 "+car.percent()+"% · "+
-                    (car.storedEnergy()>=Rover.CAPACITY?"已充满":center.charging()?"充电中":"请检查旁边的漫游车充能器和电源"));
-                PackedScout.say(player,"探索车平台 · "+status);
+                String status=car==null?"平台上没有车":("电量 "+car.percent()+"%，"+
+                    (car.storedEnergy()>=Rover.CAPACITY?"已充满":center.charging()?"充电中":"没在充电，看看旁边的漫游车充能器有没有电"));
+                PackedScout.say(player,status);
             }
         }
         return true;
@@ -118,7 +118,7 @@ public final class ScoutPad extends Block {
             Rover rover = vehicle();
             if (rover == null) return world.getEntitiesWithinAABB(Rover.class, new AxisAlignedBB(pos).grow(2)).isEmpty()
                     ? "空闲" : "未停稳";
-            return rover.percent() + "% · " + (rover.storedEnergy() >= Rover.CAPACITY ? "已充满" : charging() ? "充电中" : "已停稳");
+            return rover.percent() + "%，" + (rover.storedEnergy() >= Rover.CAPACITY ? "已充满" : charging() ? "充电中" : "已停稳");
         }
         private boolean active;
         private long lastTransfer=-100;
