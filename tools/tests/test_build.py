@@ -119,6 +119,8 @@ class BuildTargetTests(unittest.TestCase):
                 with zipfile.ZipFile(self.newearth / 'build/libs/NewEarth-0.1.0.jar', 'w') as jar:
                     jar.writestr('mcmod.info', json.dumps([{'modid': 'newearth', 'version': '0.1.0'}]))
                     jar.writestr('newearth/NewEarth.class', b'entry point')
+                    jar.writestr('META-INF/MANIFEST.MF', 'Manifest-Version: 1.0\nFMLAT: newearth_at.cfg\n')
+                    jar.writestr('META-INF/newearth_at.cfg', b'fixture')
                     terrain=io.BytesIO()
                     with zipfile.ZipFile(terrain,'w') as core:
                         core.writestr('newearth/terrain/TerrainEngine.class',bytes.fromhex('cafebabe00000045'))
