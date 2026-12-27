@@ -14,10 +14,10 @@ abstract class StockTile extends ConsoleTile {
         @Override public int getSlots() { return stock.getSlots(); }
         @Override public ItemStack getStackInSlot(int i) { return stock.getStackInSlot(i); }
         @Override public int getSlotLimit(int i) { return stock.getSlotLimit(i); }
-        @Override public boolean isItemValid(int i, ItemStack stack) { return allowance(stack) > 0; }
+        @Override public boolean isItemValid(int i, ItemStack stack) { return !isInvalid() && allowance(i, stack) > 0; }
         @Override public ItemStack insertItem(int i, ItemStack stack, boolean simulate) {
             if (stack.isEmpty() || isInvalid()) return stack;
-            int allowed = Math.min(stack.getCount(), allowance(stack));
+            int allowed = Math.min(stack.getCount(), allowance(i, stack));
             if (allowed <= 0) return stack;
             ItemStack offered = ItemHandlerHelper.copyStackWithSize(stack, allowed);
             int sent = allowed - stock.insertItem(i, offered, simulate).getCount();
@@ -36,6 +36,7 @@ abstract class StockTile extends ConsoleTile {
     }
 
     boolean accepts(ItemStack stack) { return !stack.isEmpty(); }
+    int allowance(int slot, ItemStack stack) { return allowance(stack); }
     int allowance(ItemStack stack) { return accepts(stack) ? stack.getCount() : 0; }
     boolean mayExtract() { return true; }
     void contentsChanged() { markDirty(); }

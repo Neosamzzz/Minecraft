@@ -33,6 +33,20 @@ public final class OrderFiller extends StockTile {
         int i = ready ? -1 : line(stack);
         return i < 0 ? 0 : Math.max(0, wanted[i] - count(i));
     }
+    @Override int allowance(int slot, ItemStack stack) {
+        int remaining = allowance(stack);
+        if (remaining == 0 || !stock.getStackInSlot(slot).isEmpty()) return remaining;
+        // A hopper can try an empty low slot before the matching partial stack.
+        // Keep that hole available for other lines when this line has enough slots.
+        int per = Math.min(stock.getSlotLimit(slot), stack.getMaxStackSize());
+        int room = 0;
+        for (int i = 0; i < CAPACITY; i++) {
+            ItemStack present = stock.getStackInSlot(i);
+            if (ItemHandlerHelper.canItemStacksStack(present, stack))
+                room += Math.max(0, per - present.getCount());
+        }
+        return Math.max(0, remaining - room);
+    }
     @Override boolean mayExtract() { return ready; }
     // A downward signal would disable the very hopper that has to empty the finished order.
     @Override int power(EnumFacing side) {

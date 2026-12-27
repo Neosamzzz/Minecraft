@@ -156,8 +156,8 @@ public final class ScoutProbe {
     }
 
     /** Just enough of a world to own a player. */
-    private static final class EmptyWorld extends net.minecraft.world.World {
-        EmptyWorld() {
+    public static class EmptyWorld extends net.minecraft.world.World {
+        public EmptyWorld() {
             super(null, new net.minecraft.world.storage.WorldInfo(new net.minecraft.world.WorldSettings(0, net.minecraft.world.GameType.SURVIVAL, false, false,
                     net.minecraft.world.WorldType.FLAT), "probe"), new net.minecraft.world.WorldProviderSurface(), new net.minecraft.profiler.Profiler(), false);
         }

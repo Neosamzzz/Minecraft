@@ -2,6 +2,7 @@ package newearth.outpost;
 
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.player.EntityPlayerMP;
+import net.minecraft.inventory.ClickType;
 import net.minecraft.inventory.Container;
 import net.minecraft.inventory.Slot;
 import net.minecraft.item.ItemStack;
@@ -42,6 +43,11 @@ public final class OutpostMenu extends Container {
     }
 
     @Override public boolean canInteractWith(EntityPlayer p) { return p == player && tile.reachable(p); }
+
+    @Override public ItemStack slotClick(int index, int button, ClickType type, EntityPlayer p) {
+        // A block at the same coordinates may already belong to a different inventory.
+        return canInteractWith(p) ? super.slotClick(index, button, type, p) : ItemStack.EMPTY;
+    }
 
     @Override public ItemStack transferStackInSlot(EntityPlayer p, int index) {
         if (index < 0 || index >= inventorySlots.size() || !canInteractWith(p)) return ItemStack.EMPTY;

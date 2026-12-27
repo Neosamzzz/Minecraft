@@ -1,6 +1,12 @@
 package newearth.outpost;
 
+import com.mojang.authlib.GameProfile;
+import java.util.UUID;
+import net.minecraft.block.state.IBlockState;
+import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.init.Blocks;
 import net.minecraft.init.Items;
+import net.minecraft.inventory.ClickType;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.tileentity.TileEntity;
@@ -27,8 +33,66 @@ public final class OutpostProbe {
         power();
         display();
         handling();
+        partialTransfer();
+        fullOrder();
         return checks;
     }
+    private static void partialTransfer() {
+        class Dock extends newearth.scout.ScoutProbe.EmptyWorld {
+            TileEntity installed;
+            boolean dirty;
+            @Override public boolean isBlockLoaded(BlockPos pos) { return true; }
+            @Override public IBlockState getBlockState(BlockPos pos) { return Blocks.AIR.getDefaultState(); }
+            @Override public TileEntity getTileEntity(BlockPos pos) { return installed; }
+            @Override public void markChunkDirty(BlockPos pos, TileEntity te) { if (te == installed) dirty = true; }
+        }
+        Dock world = new Dock();
+        EntityPlayer player = new EntityPlayer(world, new GameProfile(new UUID(5, 6), "dock")) {
+            @Override public boolean isSpectator() { return false; }
+            @Override public boolean isCreative() { return false; }
+        };
+        player.setPosition(.5, .5, .5);
+        VehicleLoader machine = new VehicleLoader();
+        world.installed = machine;
+        machine.setWorld(world);
+        machine.setPos(BlockPos.ORIGIN);
+        machine.stock.setStackInSlot(0, new ItemStack(Items.DIAMOND, 40));
+        OutpostMenu menu = new OutpostMenu(player, machine);
+        for (int i = 0; i < 36; ++i) player.inventory.setInventorySlotContents(i, new ItemStack(Items.PAPER, 64));
+        player.inventory.setInventorySlotContents(8, new ItemStack(Items.DIAMOND, 60));
+        world.dirty = false;
+        menu.slotClick(0, 0, ClickType.QUICK_MOVE, player);
+        check(player.inventory.getStackInSlot(8).getCount() == 64 && machine.stock.getStackInSlot(0).getCount() == 36,
+                "Only four diamonds fit");
+        check(world.dirty, "A partial shift-click marks the machine for saving");
+        VehicleLoader after = new VehicleLoader();
+        after.readFromNBT(machine.writeToNBT(new NBTTagCompound()));
+        check(after.stock.getStackInSlot(0).getCount() == 36, "Reload sees the remainder");
+        world.installed = after;
+        player.inventory.setItemStack(new ItemStack(Items.EMERALD, 10));
+        menu.slotClick(1, 0, ClickType.PICKUP, player);
+        check(player.inventory.getItemStack().getCount() == 10 && machine.stock.getStackInSlot(1).isEmpty(),
+                "A replaced loader cannot take the cursor stack");
+        player.inventory.setItemStack(ItemStack.EMPTY);
+        menu.slotClick(0, 0, ClickType.PICKUP, player);
+        check(player.inventory.getItemStack().isEmpty() && machine.stock.getStackInSlot(0).getCount() == 36,
+                "A stale screen cannot take the old contents");
+    }
+
+    private static void fullOrder() {
+        OrderFiller order = new OrderFiller();
+        ItemStack iron = new ItemStack(Items.IRON_INGOT, 64);
+        ItemStack gold = new ItemStack(Items.GOLD_INGOT, 64);
+        check(order.configure(0, iron, 26 * 64) && order.configure(1, gold, 64), "A 27-slot order fits");
+        for (int i = 0; i < 26; ++i) order.stock.setStackInSlot(i, iron.copy());
+        order.stock.setStackInSlot(26, new ItemStack(Items.GOLD_INGOT, 32));
+        order.stock.extractItem(0, 64, false);
+        check(order.port.insertItem(0, gold, true).getCount() == 64, "Keep an empty slot for the missing iron");
+        check(ItemHandlerHelper.insertItem(order.port, gold, false).getCount() == 32, "Top up the partial stack");
+        check(ItemHandlerHelper.insertItem(order.port, iron, false).isEmpty() && order.ready
+                && order.count(0) == 1664 && order.count(1) == 64, "All 27 slots can complete after manual removal");
+    }
+
     private static void batch() {
         OrderFiller batch = new OrderFiller();
         ItemStack gold = new ItemStack(Items.GOLD_INGOT, 64);
