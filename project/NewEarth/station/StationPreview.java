@@ -2,6 +2,8 @@ package newearth.preview;
 
 import java.io.File;
 import java.io.IOException;
+import java.lang.reflect.Field;
+import java.util.ArrayDeque;
 import micdoodle8.mods.galacticraft.core.dimension.SpaceStationWorldData;
 import micdoodle8.mods.galacticraft.core.dimension.WorldProviderOverworldOrbit;
 import micdoodle8.mods.galacticraft.core.entities.player.GCPlayerStats;
@@ -26,6 +28,7 @@ import net.minecraft.world.WorldServer;
 import net.minecraft.world.WorldSettings;
 import net.minecraft.world.WorldType;
 import net.minecraft.world.chunk.Chunk;
+import net.minecraft.world.chunk.storage.ExtendedBlockStorage;
 import net.minecraftforge.client.event.EntityViewRenderEvent;
 import net.minecraftforge.client.event.RenderWorldLastEvent;
 import net.minecraftforge.common.DimensionManager;
@@ -38,6 +41,7 @@ import net.minecraftforge.event.entity.player.PlayerInteractEvent;
 import net.minecraftforge.event.world.ChunkEvent;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 import net.minecraftforge.fml.common.gameevent.TickEvent;
+import net.minecraftforge.fml.relauncher.ReflectionHelper;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
@@ -53,11 +57,19 @@ public final class StationPreview {
     private static volatile boolean active, create;
     private static int menuTicks, playerTicks;
     private static boolean previousEdgeChecks;
+    private static final ArrayDeque<Chunk> incoming = new ArrayDeque<>();
+    private static final int LIGHT_SCAN_END = 16 * 16 * 16;
+    private static Field lightCursor;
+    private static boolean vanillaLighting;
 
     @SubscribeEvent
     public static void client(TickEvent.ClientTickEvent e) {
-        if (e.phase != TickEvent.Phase.END || !Boolean.getBoolean("newearth.station")) return;
+        if (!Boolean.getBoolean("newearth.station")) return;
         Minecraft mc = Minecraft.getMinecraft();
+        if (e.phase == TickEvent.Phase.START) {
+            if (!incoming.isEmpty()) prepareLighting(mc);
+            return;
+        }
         if (!launched && mc.currentScreen instanceof GuiMainMenu && ++menuTicks == 10) {
             launched = true;
             // Even with the JVM flag enabled, only a dedicated preview profile may create a world.
@@ -80,6 +92,68 @@ public final class StationPreview {
                 && mc.getIntegratedServer() != null && SAVE.equals(mc.getIntegratedServer().getFolderName())) {
             StationSky.install(mc);
             StationServices.maintainClimate(mc.world);
+        }
+    }
+
+    // On the client Forge fires ChunkEvent.Load before the packet has populated
+    // the sections. Consume it on the next client tick, before GC ticks its lamps.
+    private static void prepareLighting(Minecraft mc) {
+        if (!active || mc.world == null || !(mc.world.provider instanceof WorldProviderOverworldOrbit)
+                || !mc.isIntegratedServerRunning() || mc.getIntegratedServer() == null
+                || !SAVE.equals(mc.getIntegratedServer().getFolderName())) {
+            incoming.clear();
+            return;
+        }
+        while (!incoming.isEmpty()) {
+            Chunk chunk = incoming.removeFirst();
+            if (chunk.getWorld() != mc.world || !chunk.isLightPopulated()
+                    || mc.world.getChunkProvider().getLoadedChunk(chunk.x, chunk.z) != chunk) continue;
+            StationServices.heat(chunk, false);
+            if (vanillaLighting) continue;
+            // The integrated server supplies the complete light arrays. Skip
+            // only the duplicate 16^3 scan for this initial full packet.
+            // Edits, lamp rotations and later light notifications still run.
+            try {
+                if (lightCursor == null)
+                    lightCursor = ReflectionHelper.findField(Chunk.class, "queuedLightChecks", "field_76649_t");
+                if (lightCursor.getInt(chunk) != 0) continue;
+                lightCursor.setInt(chunk, LIGHT_SCAN_END);
+            } catch (ReflectiveOperationException | RuntimeException error) {
+                vanillaLighting = true;
+                LOG.warn("Keeping standard lighting checks for this preview", error);
+                continue;
+            }
+            reserveLampLight(chunk);
+        }
+    }
+
+    // When GC spreads light into an absent section, Chunk.setLightFor rebuilds
+    // the whole skylight map. Reserve empty sections only around nearby occupied
+    // ones. Match the sky light an absent section would return, column by column.
+    private static void reserveLampLight(Chunk chunk) {
+        int occupied = 0;
+        for (int x = chunk.x - 1; x <= chunk.x + 1; ++x) {
+            for (int z = chunk.z - 1; z <= chunk.z + 1; ++z) {
+                Chunk other = chunk.getWorld().getChunkProvider().getLoadedChunk(x, z);
+                if (other == null) continue;
+                ExtendedBlockStorage[] column = other.getBlockStorageArray();
+                for (int h = 0; h < column.length; ++h)
+                    if (column[h] != null && !column[h].isEmpty()) occupied |= 1 << h;
+            }
+        }
+        int reach = occupied | (occupied << 1) | (occupied >>> 1);
+        ExtendedBlockStorage[] column = chunk.getBlockStorageArray();
+        boolean sky = chunk.getWorld().provider.hasSkyLight();
+        for (int h = 0; h < column.length; ++h) {
+            if (column[h] != null || (reach & (1 << h)) == 0) continue;
+            ExtendedBlockStorage section = new ExtendedBlockStorage(h << 4, sky);
+            if (sky) {
+                for (int x = 0; x < 16; ++x) for (int z = 0; z < 16; ++z) {
+                    int floor = Math.max(0, chunk.getHeightValue(x, z) - (h << 4));
+                    for (int y = floor; y < 16; ++y) section.setSkyLight(x, y, z, 15);
+                }
+            }
+            column[h] = section;
         }
     }
 
@@ -220,7 +294,9 @@ public final class StationPreview {
         if (!active || !(e instanceof ChunkEvent.Load || e instanceof ChunkEvent.Unload)
                 || !(e.getWorld().provider instanceof WorldProviderOverworldOrbit)) return;
         if (e.getWorld().isRemote) {
-            if (e instanceof ChunkEvent.Load) StationServices.heat(e.getChunk(), false);
+            Chunk chunk = e.getChunk();
+            if (e instanceof ChunkEvent.Load && Math.abs(chunk.x) <= 29 && Math.abs(chunk.z) <= 29)
+                incoming.addLast(chunk);
         } else if (e.getWorld().getMinecraftServer() != null
                 && SAVE.equals(e.getWorld().getMinecraftServer().getFolderName())) {
             StationServices.heat(e.getChunk(), true);

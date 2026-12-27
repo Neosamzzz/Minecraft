@@ -31,8 +31,10 @@ from blocks import (
     STRUT,
     TIN,
     TRIM,
+    VEC,
     E,
     W,
+    at,
     box,
     disk,
     line,
@@ -46,6 +48,7 @@ from orbit import annulus, span
 def outer_band():
     # North glazing belongs to the actual house and greenhouse below. Keep the
     # residential sky view and the three expansion envelopes independent.
+    housings = {}
     for x, z, d, theta in annulus(435, 48):
         if d > 15 or d < -47:
             continue
@@ -85,13 +88,15 @@ def outer_band():
         # Repeated exterior housings taper out of each arc, never forming a solid full torus.
         depth = (39 if bay % 4 in (0, 1) else 34) if habitat else (46 if bay % 4 == 0 else 40)
         width = 17 if habitat else 15
-        if d > 12 or d < -depth or local > width or local + max(0, -d - depth + 6, d - 7) > width:
+        bevel = max(0, -d - depth + 6, d - 7)
+        if d > 12 or d < -depth or local + bevel > width:
             continue
-        edge = min(depth + d, 12 - d, width - local)
+        edge = min(depth + d, 12 - d, width - local - bevel)
         roof = 168 if habitat else 165
         shoulder = roof - (3 if edge < 2 else 1 if edge < 4 else 0)
         # Hollow rib housing with warm windows and recessed lighting, visible from below.
         if d < -9 or d > 8:
+            housings[x, z] = shoulder
             put(STEEL, x, 147, z)
             put(TRIM if edge < 2 else NICKEL, x, 148, z)
             if edge < 1.45 or d in (-10, 9):
@@ -104,6 +109,12 @@ def outer_band():
                             box(STRUT, x, 149, z, x, shoulder, z)
                     put(ALLOY, x, 154, z)
                     put(COPPER if habitat else BLUE, x, 160, z)
+                    if bevel and d < -10 and local > width - 6:
+                        # A solid corner post with one recessed marker. Keep the
+                        # glazed strips on the flat faces of each housing.
+                        box(ALLOY, x, 149, z, x, 159, z)
+                        if depth + d == 3:
+                            box(LAMP, x, 154, z, x, 155, z)
             elif 1.45 <= edge < 2.5:
                 for h in (151, 157, 162):
                     if h < shoulder:
@@ -137,6 +148,13 @@ def outer_band():
             if local < 10:
                 put(HONEY if habitat else ICE, x, shoulder + 2, z)
                 put(LAMP, x, shoulder + 1, z)
+    # Clipped ends and changes in roof height expose vertical faces too. Skin
+    # only the exposed column, never the flying space between two housings.
+    for (x, z), top in housings.items():
+        neighbour = min(housings.get((x + dx, z + dz), 148) for dx, dz in VEC)
+        for y in range(neighbour + 1, top):
+            if at(x, y, z) == AIR:
+                put(ALLOY if y == 154 else STEEL, x, y, z)
     # Clamp bridges tie the sun-facing panels to the actual ring below them.
     for s in SIDES:
         for j in range(5):

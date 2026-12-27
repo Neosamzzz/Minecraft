@@ -13,6 +13,7 @@ from blocks import (
     ALLOY,
     CLEAR,
     FLOOR,
+    GLAZE,
     LINING,
     LUX,
     at,
@@ -102,10 +103,46 @@ def boundaries():
     return edges - DOORS
 
 
+def window_gaps(glass):
+    """GC panes connect to the same glass on a shared face, never across a corner."""
+    for x, y, z in glass:
+        for dz in (-1, 1):
+            if (x + 1, y, z + dz) not in glass:
+                continue
+            a, b = (x + 1, y, z), (x, y, z + dz)
+            if a in glass or b in glass:
+                continue
+            for p in (a, b):
+                if at(*p) == AIR and p not in DOORS:
+                    yield p
+
+
+def join_windows():
+    """Complete the outside elbow, leaving the walking side, lamps and fittings intact."""
+    glass = {
+        (16 * cx + (i & 15), 16 * cy + (i >> 8), 16 * cz + (i >> 4 & 15))
+        for (cx, cz, cy), cells in sections.items()
+        if GLAZE in cells
+        for i, m in enumerate(cells)
+        if m == GLAZE
+    }
+    elbows = set(window_gaps(glass))
+    for p in elbows:
+        put(GLAZE, *p)
+    for x, y, z in elbows:
+        for h in (y - 1, y + 1):
+            if at(x, h, z) == AIR and (x, h, z) not in DOORS:
+                put(ALLOY, x, h, z)
+    gap = next(window_gaps(glass | elbows), None)
+    if gap is not None:
+        raise ValueError(f"Disconnected GC glazing at {gap}")
+
+
 def build():
     """Cap stair-step edges where a curved hull or different-width tunnels meet.
     Never overwrite a service, structural block, door leaf or breathable cell.
     """
+    join_windows()
     for pos in DOORS:
         if at(*pos) != AIR:
             raise ValueError(f"Blocked GC door leaf at {pos}")

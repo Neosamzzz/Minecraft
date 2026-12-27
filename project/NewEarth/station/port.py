@@ -194,6 +194,14 @@ def hangar():
     for z in (306, 313, 323, 332):
         locker(-69, 146, z, W)
         put(LOGISTICS, -68, 146, z)
+    # Task lighting on the back wall and at floor level in the locker aisle.
+    # The crane rails are eleven blocks above the work surface.
+    for a, b in ((304, 315), (323, 334)):
+        box(ALLOY, -69, 150, a, -69, 150, b)
+        box(LAMP, -69, 150, a + 1, -69, 150, b - 1)
+        box(TRIM, -69, 151, a, -69, 151, b)
+    for z in (305, 310, 315, 319, 323, 328, 333):
+        put(LAMP, -71, 145, z)
     for x in (-100, -92, -76):
         put(block("ne:safety_winch", N), x, 147, 335)
     link("x", -67, -56, 146, 319, 2, GOLD)

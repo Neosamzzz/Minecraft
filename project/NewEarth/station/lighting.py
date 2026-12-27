@@ -123,9 +123,11 @@ def rooms():
     # Cargo rails and the service edge of both open rocket pits face vacuum.
     # Only illuminate the work platforms, keeping all three flight lanes clear.
     for z in (305, 315, 323, 333):
-        for x in (-93, -75):
-            if at(x, 156, z) == AIR and at(x, 157, z) in BACKING:
-                arc(x, 156, z, 1, WALL[E if x < -83 else W])
+        # The rail at -75 is an inset light, so use the tin bracket beside it.
+        for x in (-93, -74):
+            if at(x, 156, z) != AIR or at(x, 157, z) not in BACKING:
+                raise ValueError(f"Missing hangar lamp bracket at {(x, 156, z)}")
+            arc(x, 156, z, 1, WALL[E])
     for u in (-38, 38):
         for j in (-1, 1):
             for h in (153, 165, 178):
