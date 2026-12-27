@@ -17,6 +17,7 @@ import net.minecraft.client.renderer.tileentity.TileEntityRendererDispatcher;
 import net.minecraft.tileentity.TileEntity;
 import newearth.outpost.PlanetProjector;
 import net.minecraftforge.client.IRenderHandler;
+import org.lwjgl.opengl.GL14;
 import static org.lwjgl.opengl.GL11.*;
 
 /** Retain GC's starfield, sun and spin. Replace only its flat map below the station. */
@@ -170,7 +171,10 @@ final class StationSky extends SkyProviderOrbit {
                     double v = row < 16 ? start + (end - start) * row / 16 : end + (1 - end) * (row - 16) / 96;
                     double az = (u - .5) * 2 * Math.PI, el = -v * Math.PI / 2;
                     double t = Math.min(1, row / 16.0);
-                    glColor4d(1, 1, 1, t * t * (3 - 2 * t));
+                    double edge = t * t * (3 - 2 * t);
+                    // Loose rocks are added to the stars behind them. That blend takes no vertex alpha.
+                    if (body.belt()) glColor4d(edge, edge, edge, 1);
+                    else glColor4d(1, 1, 1, edge);
                     glTexCoord2d(u, Math.min(.9995, v));
                     glVertex3d(70 * Math.sin(az) * Math.cos(el), 70 * Math.sin(el),
                             -70 * Math.cos(az) * Math.cos(el));
@@ -322,7 +326,8 @@ final class StationSky extends SkyProviderOrbit {
         glShadeModel(GL_SMOOTH);
         glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
         // Recede by a constant ratio. Shrinking the planet as well keeps it before the far plane.
-        double near = Math.pow(DISTANT, -away * away * (3 - 2 * away));
+        // A belt surrounds the station and has no outline to shrink, so it thins out instead.
+        double near = body.belt() ? 1 : Math.pow(DISTANT, -away * away * (3 - 2 * away));
         if (body.parent != null) companion(body, near);
         glPushMatrix();
         // Turn it so that its northern edge stays at the same height in the bridge windows.
@@ -342,6 +347,10 @@ final class StationSky extends SkyProviderOrbit {
             glRotatef(spinAngle, 0, 1, 0);
             glCallList(rings);
             glPopMatrix();
+        }
+        if (body.belt()) {
+            GL14.glBlendColor(0, 0, 0, (float)Math.max(0, 1 - 1.5 * away));
+            glBlendFunc(GL_CONSTANT_ALPHA, GL_ONE);
         }
         glScaled(near, near, near);
         glTranslated(0, 70 - 70 / near, 0);
