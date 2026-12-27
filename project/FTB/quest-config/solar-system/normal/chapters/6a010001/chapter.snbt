@@ -1,7 +1,7 @@
 {
   "title": "仰望星空",
   "icon": "galacticraftcore:rocket_t1 1 0",
-  "description": ["从第一台发电机开始，一路到月球插旗。", "想先做哪个都行，连线只是提示。"],
+  "description": ["从第一台发电机到首次登月。", "任务可按任意顺序完成，连线仅供参考。"],
   "always_invisible": false,
   "group": 0,
   "default_quest_shape": "circle",

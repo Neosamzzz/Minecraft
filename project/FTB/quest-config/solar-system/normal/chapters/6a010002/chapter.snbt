@@ -1,7 +1,7 @@
 {
   "title": "红色星球",
   "icon": "galacticraftplanets:item_basic_mars 1 2",
-  "description": ["坐上二级火箭，去火星。", "想先做哪个都行，连线只是提示。"],
+  "description": ["乘坐二级火箭前往火星。", "任务可按任意顺序完成，连线仅供参考。"],
   "always_invisible": false,
   "group": 0,
   "default_quest_shape": "circle",

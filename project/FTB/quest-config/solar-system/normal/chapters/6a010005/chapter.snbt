@@ -2,8 +2,8 @@
   "title": "出门在外",
   "icon": "galaxyspace:rocket_tier_6 1 0",
   "description": [
-    "土星、天王星和它们的卫星，越走越冷。",
-    "想先做哪个都行，连线只是提示。"
+    "探索土星、天王星及其卫星。",
+    "任务可按任意顺序完成，连线仅供参考。"
   ],
   "always_invisible": false,
   "group": 0,
