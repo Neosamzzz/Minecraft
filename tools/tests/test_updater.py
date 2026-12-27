@@ -830,6 +830,99 @@ class PublishTests(unittest.TestCase):
         for item in [*manifest['files'], *manifest['configs']]:
             self.assertEqual(sha((self.out / item['key']).read_bytes()), item['sha256'])
 
+    def upload(self, faults, denied=()):
+        """用假的 OSS 传一大一小两个文件。faults 是每一块开头要断线几次。"""
+        class NoSuchUpload(Exception):
+            status = 404
+
+        class Denied(Exception):
+            status = 403
+
+        stored, parts, aborted, sent = {}, {}, [], []
+
+        def receive(name, data, report):
+            sent.append(name)
+            if name in denied:
+                raise Denied()
+            if faults.get(name):
+                faults[name] -= 1
+                raise OSError('断线')
+            report(len(data), len(data))
+
+        class Bucket:
+            def put_object(self, key, data, headers, progress_callback):
+                receive(key, data, progress_callback)
+                stored[key] = data, headers['x-oss-object-acl']
+
+            def init_multipart_upload(self, key, headers):
+                return mock.Mock(upload_id='id')
+
+            def upload_part(self, key, upload, number, data, progress_callback):
+                receive(number, data, progress_callback)
+                parts[number] = data
+                return mock.Mock(etag=str(number), crc=0)
+
+            def complete_multipart_upload(self, key, upload, listed, headers):
+                if key in stored:
+                    raise NoSuchUpload()
+                stored[key] = b''.join(parts[number] for number, *_ in listed), headers['x-oss-object-acl']
+                if faults.pop('回应', 0):
+                    raise OSError('断线')
+
+            def abort_multipart_upload(self, key, upload):
+                aborted.append(key)
+
+        class Part(tuple):
+            part_number = property(lambda self: self[0])
+
+        sdk = mock.Mock()
+        sdk.exceptions.NoSuchUpload = NoSuchUpload
+        sdk.models.PartInfo = lambda number, etag, size, part_crc: Part((number, etag))
+        data = {'big': os.urandom(publish.PART_SIZE * 3 + 5), 'small': b'config'}
+        pending = [{'path': name, 'key': name, 'size': len(value)} for name, value in data.items()]
+        with mock.patch.dict(sys.modules, oss2=sdk), mock.patch.object(publish.time, 'sleep'), mock.patch.object(publish, 'log') as log:
+            try:
+                publish.upload_all(Bucket(), 'p/', pending, lambda item: data[item['path']], 4)
+            finally:
+                self.sent, self.aborted, self.logged = sent, aborted, [call.args[0] for call in log.call_args_list]
+        self.assertEqual(stored, {'p/' + name: (value, 'public-read') for name, value in data.items()})
+
+    def test_upload_resends_only_the_broken_part(self):
+        self.upload({})
+        self.assertEqual(sorted(map(str, self.sent)), ['1', '2', '3', '4', 'p/small'])
+        self.upload({3: 2})
+        self.assertEqual([self.sent.count(number) for number in (1, 2, 3, 4)], [1, 1, 3, 1])
+        self.assertEqual(self.logged, ['  网络中断，重试第 %d/5 次：big' % number for number in (2, 3)])
+
+    def test_upload_survives_a_lost_reply(self):
+        self.upload({'回应': 1})
+        self.assertEqual(self.aborted, [])
+
+    def test_failed_upload_stops_and_is_discarded(self):
+        for faults, denied in (({2: 99}, ()), ({}, (2,))):
+            with self.assertRaisesRegex(RuntimeError, '上传失败：big'):
+                self.upload(faults, denied)
+            self.assertEqual(self.aborted, ['p/big'])
+
+    def test_public_address_is_checked_before_the_manifest(self):
+        item = {'path': 'a.jar', 'key': 'a', 'size': 5}
+        public = mock.Mock()
+        public.head_object.return_value.content_length = 5
+        publish.check_public(public, 'p/', [item], 2)
+        public.head_object.return_value.content_length = 4
+        with self.assertRaisesRegex(RuntimeError, '大小不对：a.jar'):
+            publish.check_public(public, 'p/', [item], 2)
+
+    def test_double_click_shows_the_reason_before_closing(self):
+        import publish_one_click
+
+        for error, expected in ((RuntimeError('没标'), '发布失败：没标'), (SystemExit('缺少密钥'), '发布失败：缺少密钥'), (KeyError('意外'), 'KeyError'), (KeyboardInterrupt(), '已取消')):
+            with mock.patch.object(publish_one_click, 'main', side_effect=error), mock.patch('sys.stderr', io.StringIO()) as shown:
+                self.assertEqual(publish_one_click.run(), 1)
+            self.assertIn(expected, shown.getvalue())
+        with mock.patch.object(publish_one_click, 'main'):
+            self.assertEqual(publish_one_click.run(), 0)
+
 
 if __name__ == '__main__':
     unittest.main()

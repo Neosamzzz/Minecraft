@@ -30,8 +30,10 @@ import sys
 import tempfile
 import threading
 import time
+import urllib.parse
+import urllib.request
 import zipfile
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import CancelledError, ThreadPoolExecutor, as_completed
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -47,6 +49,7 @@ DEFAULT_ENDPOINT = "https://oss-cn-beijing.aliyuncs.com"
 DEFAULT_PREFIX = "newearth/"
 MANIFEST_NAME = "manifest.json"
 MB = 1024 * 1024
+PART_SIZE = MB  # 大文件按这个大小分块，几块同时传，断线只重传断掉的块
 MOD_ANNOTATION = b"Lnet/minecraftforge/fml/common/Mod;"
 
 # 服务端专用或临时文件，客户端不需要。
@@ -286,7 +289,7 @@ def player_notes(releases, pack):
 
 def check_stable(releases, pack):
     if not any(item["version"] == pack and item["stable"] for item in releases):
-        raise RuntimeError("NewEarth %s 没有在 RELEASES.md 标为 Stable，不能发给玩家" % pack)
+        raise RuntimeError("NewEarth %s 没有在 RELEASES.md 标为 Stable，不能发给玩家。已经标过的话，先 git pull 更新仓库" % pack)
 
 
 def server_mods(address, timeout=10):
@@ -402,15 +405,19 @@ def prepare(instance, previous):
     return manifest, entries, blobs, releases
 
 
-def with_retry(action, attempts=5):
-    """网络抖动时重试；权限和不存在等明确的错误直接抛出。"""
+def with_retry(action, attempts=5, notice=None):
+    """网络抖动时重试；权限和不存在等明确的错误直接抛出。notice 收到即将进行第几次尝试。"""
     for attempt in range(1, attempts + 1):
         try:
             return action()
+        except CancelledError:
+            raise
         except Exception as error:  # noqa: BLE001 - OSS SDK 的网络异常类型不统一
             status = getattr(error, "status", None)
             if attempt == attempts or (isinstance(status, int) and 400 <= status < 500 and status != 408):
                 raise
+            if notice:
+                notice(attempt + 1, attempts)
             time.sleep(min(8, 2 ** (attempt - 1)))
 
 
@@ -459,6 +466,172 @@ def read_verified(instance, item, blobs):
     if hashlib.sha256(data).hexdigest() != item["sha256"]:
         raise RuntimeError("生成清单后源文件发生变化：" + item["path"])
     return data
+
+
+class Progress:
+    """上传进度。窗口里原地刷新一行，输出到文件时隔几秒写一行。"""
+
+    def __init__(self, total):
+        self.total = total
+        self.sent = {}
+        self.lock = threading.Lock()
+        self.live = sys.stdout.isatty()
+        self.width = 0
+        self.samples = [(time.monotonic(), 0)]
+        self.stopped = threading.Event()
+        self.thread = threading.Thread(target=self.run, daemon=True)
+
+    def __enter__(self):
+        self.thread.start()
+        return self
+
+    def __exit__(self, *_):
+        self.stopped.set()
+        self.thread.join()
+        with self.lock:
+            self.show()
+            if self.live:
+                print(flush=True)
+
+    def run(self):
+        while not self.stopped.wait(0.5 if self.live else 5):
+            with self.lock:
+                self.show()
+
+    def counter(self, name):
+        def update(sent, _total):
+            with self.lock:
+                self.sent[name] = sent
+        return update
+
+    def show(self):
+        now, sent = time.monotonic(), sum(self.sent.values())
+        self.samples = [item for item in self.samples if now - item[0] <= 10] or self.samples[-1:]
+        self.samples.append((now, sent))
+        started, before = self.samples[0]
+        speed = max(0, sent - before) / max(now - started, 0.001)
+        text = "  上传 %d%%（%.1f/%.1f MB" % (100 * sent // max(self.total, 1), sent / MB, self.total / MB)
+        if sent < self.total:
+            text += "，%.0f KB/s" % (speed / 1024)
+            if speed > 1024:
+                left = (self.total - sent) / speed
+                text += "，约剩 " + ("%.0f 分钟" % (left / 60) if left >= 90 else "%.0f 秒" % left)
+        text += "）"
+        if self.live:
+            print("\r" + text + " " * (2 * max(0, self.width - len(text))), end="", flush=True)
+            self.width = len(text)
+        else:
+            print(text, flush=True)
+
+    def retrying(self, path):
+        def notice(attempt, attempts):
+            with self.lock:
+                if self.live:
+                    print("\r" + " " * (2 * self.width) + "\r", end="")
+                log("  网络中断，重试第 %d/%d 次：%s" % (attempt, attempts, path))
+        return notice
+
+
+def upload_all(bucket, prefix, pending, read, jobs):
+    """上传全部条目。大文件分块，和小文件共用 jobs 条连接。出错时停下，已传的块作废。"""
+    import oss2
+
+    def failed(item, error):
+        return RuntimeError("上传失败：" + item["path"] + " - " + oss_error(error))
+
+    def send(item, action, name):
+        def attempt():
+            if stopping.is_set():  # 别的文件已经失败，不用再试
+                raise CancelledError
+            return action(progress.counter(name))
+
+        try:
+            return with_retry(attempt, notice=lambda *times: stopping.is_set() or progress.retrying(item["path"])(*times))
+        except CancelledError:
+            raise
+        except Exception as error:  # noqa: BLE001 - 统一成不含请求细节的提示
+            raise failed(item, error) from None
+
+    def put(item, key, data, headers):
+        send(item, lambda report: bucket.put_object(key, data, headers=headers, progress_callback=report), key)
+
+    def put_part(item, key, upload, number, data):
+        result = send(item, lambda report: bucket.upload_part(key, upload, number, data, progress_callback=report), (key, number))
+        return oss2.models.PartInfo(number, result.etag, size=len(data), part_crc=result.crc)
+
+    def finish(item, key, upload, parts, headers):
+        acl = {"x-oss-object-acl": headers["x-oss-object-acl"]}  # SDK 只在合并这一步认公开权限
+        try:
+            with_retry(lambda: bucket.complete_multipart_upload(key, upload, parts, headers=acl), notice=progress.retrying(item["path"]))
+        except oss2.exceptions.NoSuchUpload:
+            pass  # 上一次其实已经合并成功，只是没收到回应；之后会从公开地址核对
+        except Exception as error:  # noqa: BLE001
+            raise failed(item, error) from None
+
+    unfinished, futures, stopping = {}, {}, threading.Event()
+    with Progress(sum(item["size"] for item in pending)) as progress, ThreadPoolExecutor(max_workers=jobs) as pool:
+        try:
+            for item in pending:
+                key, data = prefix + item["key"], read(item)
+                headers = {
+                    "Content-Type": "application/java-archive" if item["path"].endswith(".jar") else "application/octet-stream",
+                    "Cache-Control": "public, max-age=31536000, immutable",
+                    "x-oss-object-acl": "public-read",
+                }
+                if len(data) <= PART_SIZE:
+                    futures[pool.submit(put, item, key, data, headers)] = None
+                    continue
+                try:
+                    upload = with_retry(lambda: bucket.init_multipart_upload(key, headers=headers), notice=progress.retrying(item["path"])).upload_id
+                except Exception as error:  # noqa: BLE001
+                    raise failed(item, error) from None
+                blocks = range(0, len(data), PART_SIZE)
+                unfinished[key] = item, upload, [], len(blocks), headers
+                for number, start in enumerate(blocks, 1):
+                    futures[pool.submit(put_part, item, key, upload, number, data[start:start + PART_SIZE])] = key
+            for future in as_completed(futures):
+                part, key = future.result(), futures[future]
+                if key is None:
+                    continue
+                item, upload, parts, count, headers = unfinished[key]
+                parts.append(part)
+                if len(parts) == count:
+                    finish(item, key, upload, sorted(parts, key=lambda one: one.part_number), headers)
+                    del unfinished[key]
+        except BaseException:
+            stopping.set()
+            for future in futures:
+                future.cancel()
+            pool.shutdown()
+            for key, (_, upload, *_) in unfinished.items():
+                try:
+                    bucket.abort_multipart_upload(key, upload)
+                except Exception:  # noqa: BLE001 - 清不掉只会留下碎片，不影响玩家
+                    pass
+            raise
+
+
+def check_public(public, prefix, pending, jobs):
+    """清单发出之前，确认玩家能从公开地址拿到每个新文件。"""
+    def check(item):
+        try:
+            size = with_retry(lambda: public.head_object(prefix + item["key"]).content_length)
+        except Exception as error:  # noqa: BLE001
+            raise RuntimeError("传完后公开地址读不到：" + item["path"] + " - " + oss_error(error)) from None
+        if size != item["size"]:
+            raise RuntimeError("传完后大小不对：" + item["path"])
+
+    with ThreadPoolExecutor(max_workers=jobs) as pool:
+        list(pool.map(check, pending))
+
+
+def system_proxy(endpoint):
+    """上传会经过的系统代理，没有时返回 None。"""
+    host = urllib.parse.urlsplit(endpoint).hostname or ""
+    proxy = urllib.request.getproxies().get(urllib.parse.urlsplit(endpoint).scheme)
+    if not proxy or urllib.request.proxy_bypass(host):
+        return None
+    return proxy.rsplit("@", 1)[-1].split("://", 1)[-1]
 
 
 def oss_error(error):
@@ -541,7 +714,9 @@ def publish_oss(instance, bucket_name, endpoint, prefix, jobs, dry_run, skip_ser
 
     if "://" not in endpoint:
         endpoint = "https://" + endpoint
-    bucket = oss2.Bucket(oss2.Auth(ak, sk), endpoint, bucket_name)
+    oss2.defaults.connection_pool_size = max(oss2.defaults.connection_pool_size, jobs)
+    bucket = oss2.Bucket(oss2.Auth(ak, sk), endpoint, bucket_name, connect_timeout=30)
+    public = oss2.Bucket(oss2.AnonymousAuth(), endpoint, bucket_name, connect_timeout=30)
     previous = load_previous_oss(bucket, prefix)
     manifest, entries, blobs, releases = prepare(instance, previous)
     pending = pending_files(entries, published_keys(previous))
@@ -558,34 +733,11 @@ def publish_oss(instance, bucket_name, endpoint, prefix, jobs, dry_run, skip_ser
     if not pending:
         log("没有需要上传的文件，只更新 manifest")
     else:
-        total = len(pending)
-        done = 0
-        done_bytes = 0
-        lock = threading.Lock()
-
-        def upload(item):
-            key = prefix + item["key"]
-            data = read_verified(instance, item, blobs)
-            headers = {
-                "Content-Type": "application/java-archive" if item["path"].endswith(".jar") else "application/octet-stream",
-                "Cache-Control": "public, max-age=31536000, immutable",
-                "x-oss-object-acl": "public-read",
-            }
-            try:
-                with_retry(lambda: bucket.put_object(key, data, headers=headers))
-            except Exception as error:  # noqa: BLE001 - 统一成不含请求细节的提示
-                raise RuntimeError("上传失败：" + item["path"] + " - " + oss_error(error)) from None
-            return item["size"]
-
-        with ThreadPoolExecutor(max_workers=jobs) as pool:
-            futures = [pool.submit(upload, item) for item in pending]
-            for future in as_completed(futures):
-                size = future.result()
-                with lock:
-                    done += 1
-                    done_bytes += size
-                    if done % 50 == 0 or done == total:
-                        log("  上传 %d/%d（%.1f MB）" % (done, total, done_bytes / MB))
+        proxy = system_proxy(endpoint)
+        if proxy:
+            log("上传会经过系统代理 %s；太慢的话，关掉代理再试" % proxy)
+        upload_all(bucket, prefix, pending, lambda item: read_verified(instance, item, blobs), jobs)
+        check_public(public, prefix, pending, jobs)
 
     updater = manifest.get("updater")
     if updater and updater["key"] in blobs:
@@ -602,7 +754,6 @@ def publish_oss(instance, bucket_name, endpoint, prefix, jobs, dry_run, skip_ser
     }
     with_retry(lambda: bucket.put_object(key, payload, headers=manifest_headers))
     log("manifest 已更新")
-    public = oss2.Bucket(oss2.AnonymousAuth(), endpoint, bucket_name)
 
     def read_public():
         with public.get_object(key, headers={"Cache-Control": "no-cache"}) as response:
@@ -624,7 +775,7 @@ def main():
     parser.add_argument("--bucket", default=DEFAULT_BUCKET)
     parser.add_argument("--endpoint", default=DEFAULT_ENDPOINT)
     parser.add_argument("--prefix", default=DEFAULT_PREFIX)
-    parser.add_argument("--jobs", type=int, default=8, help="并发上传数，默认 8")
+    parser.add_argument("--jobs", type=int, default=8, help="同时上传的连接数，默认 8")
     parser.add_argument("--dry-run", action="store_true", help="只统计和核对，不上传")
     parser.add_argument("--skip-server-check", action="store_true", help="不核对正式服版本")
     args = parser.parse_args()
