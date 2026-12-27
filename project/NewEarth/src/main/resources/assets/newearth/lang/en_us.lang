@@ -1,3 +1,8 @@
+item.newearth.galaxyspace.advanced_battery.name=Advanced Battery (GS)
+item.newearth.galaxyspace.ultimate_battery.name=Ultimate Battery (GS)
+item.newearth.extraplanets.advanced_battery.name=Advanced Battery (EP)
+item.newearth.extraplanets.ultimate_battery.name=Ultimate Battery (EP)
+
 newearth.map.details=Destination
 newearth.map.type=Type
 newearth.map.star=Star

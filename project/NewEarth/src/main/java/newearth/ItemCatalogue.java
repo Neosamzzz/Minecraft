@@ -68,6 +68,17 @@ public final class ItemCatalogue {
         return entries;
     }
 
+    // Both addons derive registry paths from bare translation keys. Separate the names only after registration.
+    static void distinguishBatteries() {
+        for (String mod : new String[] {"galaxyspace", "extraplanets"}) {
+            for (String path : new String[] {"advanced_battery", "ultimate_battery"}) {
+                Item battery = Item.REGISTRY.getObject(new ResourceLocation(mod, path));
+                if (battery != null && battery != Items.AIR && ("item." + path).equals(battery.getTranslationKey()))
+                    battery.setTranslationKey("newearth." + mod + "." + path);
+            }
+        }
+    }
+
     @SideOnly(Side.CLIENT)
     public static void repairLegacyIcons() {
         Item magnesium = Item.REGISTRY.getObject(new ResourceLocation("galaxyspace", "ingots"));

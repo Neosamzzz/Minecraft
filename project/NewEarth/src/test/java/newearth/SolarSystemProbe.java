@@ -248,6 +248,15 @@ public final class SolarSystemProbe {
                     "/assets/extraplanets/lang/" + language + ".lang"), java.nio.charset.StandardCharsets.UTF_8)) { expected.load(reader); }
             for (String key : expected.stringPropertyNames())
                 check(locale.formatMessage(key, new Object[0]).equals(expected.getProperty(key)), "Actual Locale override: " + language + " / " + key);
+            for (String mod : new String[] {"galaxyspace", "extraplanets"}) {
+                String tag = mod.equals("galaxyspace") ? "GS" : "EP";
+                String prefix = "item.newearth." + mod + ".";
+                boolean zh = language.equals("zh_cn");
+                check(locale.formatMessage(prefix + "advanced_battery.name", new Object[0]).equals(
+                        zh ? "高级电池（" + tag + "）" : "Advanced Battery (" + tag + ")"), "Advanced battery source: " + tag);
+                check(locale.formatMessage(prefix + "ultimate_battery.name", new Object[0]).equals(
+                        zh ? "终极电池（" + tag + "）" : "Ultimate Battery (" + tag + ")"), "Ultimate battery source: " + tag);
+            }
             checkMapFacts(locale, language);
             System.out.println("Actual MC Locale " + language + ": " + locale.formatMessage("planet.JupiterEP", new Object[0])
                     + ", " + locale.formatMessage("planet.MercuryEP", new Object[0]));

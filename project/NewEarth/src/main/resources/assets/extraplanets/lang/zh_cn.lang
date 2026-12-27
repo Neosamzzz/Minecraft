@@ -21,8 +21,8 @@ moon.iapetusEP=土卫八
 moon.titaniaEP=天卫三
 
 item.wafer.diamond_wafer.name=紫晶晶圆
-item.advanced_battery.name=高级电池（EP）
-item.ultimate_battery.name=终极电池（EP）
+item.newearth.extraplanets.advanced_battery.name=高级电池（EP）
+item.newearth.extraplanets.ultimate_battery.name=终极电池（EP）
 item.oxygen_tank_very_heavy_full.name=超重型氧气罐（EP）
 item.tier4_items.tier4heavy_duty_plate.name=四阶重装防护板
 item.tier5_items.tier5heavy_duty_plate.name=五阶重装防护板

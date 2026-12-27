@@ -79,6 +79,7 @@ public final class NewEarth {
         EnvironmentHooks.adaptMetadata();
         EndDimension.bindCelestialBody();
         Manufacturing.install();
+        ItemCatalogue.distinguishBatteries();
         if (event.getSide().isClient()) ItemCatalogue.repairLegacyIcons();
     }
 }
