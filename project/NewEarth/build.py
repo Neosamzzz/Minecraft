@@ -58,6 +58,9 @@ def build(ROOT, run_gradle, env, offline):
             raise ValueError('NewEarth metadata does not match the requested version.')
         if 'newearth/NewEarth.class' not in jar.namelist():
             raise ValueError('NewEarth artifact has no mod entry point.')
+        manifest = jar.read('META-INF/MANIFEST.MF').decode('utf-8')
+        if 'FMLAT: newearth_at.cfg' not in manifest or 'META-INF/newearth_at.cfg' not in jar.namelist():
+            raise ValueError('NewEarth artifact does not declare its access rules.')
         with zipfile.ZipFile(io.BytesIO(jar.read('META-INF/newearth-terrain.jar'))) as terrain:
             core = terrain.read('newearth/terrain/TerrainEngine.class')
             if int.from_bytes(core[6:8], 'big') != 69:

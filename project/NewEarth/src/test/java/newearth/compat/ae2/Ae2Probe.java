@@ -199,6 +199,7 @@ public final class Ae2Probe {
             checkOreDefinitions(jar);
             checkPairingPermissions(jar,transformer);
             checkFluidHover(jar);
+            checkDragSplitting(jar);
             checkReplacementRecipes(resource);
             String loader = "appeng.recipes.AERecipeLoader";
             byte[] processing = read(jar, loader.replace('.', '/') + ".class");
@@ -423,6 +424,24 @@ public final class Ae2Probe {
         ClassNode base = node(read(jar, "appeng/client/gui/AEBaseGui.class"));
         check(base.methods.stream().anyMatch(m -> m.name.equals("getGuiSlots") && m.desc.equals("()Ljava/util/List;")),
                 "Actual AE2 GUI exposes its custom fluid widgets");
+    }
+    /** AE2 reads a private vanilla field while a held stack is dragged across slots; Java rejects it without our access rule. */
+    private static void checkDragSplitting(ZipFile jar) throws Exception {
+        String owner = "net/minecraft/client/gui/inventory/GuiContainer", field = "field_146987_F";
+        check(node(read(jar, "appeng/client/gui/AEBaseGui.class")).methods.stream()
+                .flatMap(m -> Arrays.stream(m.instructions.toArray()))
+                .anyMatch(i -> i instanceof FieldInsnNode && ((FieldInsnNode) i).name.equals(field)),
+                "Actual AE2 GUI still reads the drag splitting limit");
+        ClassWriter gui = new ClassWriter(0);
+        gui.visit(Opcodes.V1_8, Opcodes.ACC_PUBLIC, owner, null, "java/lang/Object", null);
+        gui.visitField(Opcodes.ACC_PRIVATE, field, "I", null, null).visitEnd();
+        gui.visitEnd();
+        String name = owner.replace('/', '.');
+        net.minecraft.launchwrapper.IClassTransformer rules =
+                new net.minecraftforge.fml.common.asm.transformers.AccessTransformer("META-INF/newearth_at.cfg") { };
+        FieldNode opened = node(rules.transform(name, name, gui.toByteArray())).fields.get(0);
+        check((opened.access & Opcodes.ACC_PUBLIC) != 0 && (opened.access & Opcodes.ACC_PRIVATE) == 0,
+                "Dragging a stack across AE2 slots may read the splitting limit");
     }
     private static void checkReplacementRecipes(Path resources) throws Exception {
         for (String name : new String[]{"certus_crystal","fluix_crystal","logic_processor","calculation_processor","engineering_processor"}) {

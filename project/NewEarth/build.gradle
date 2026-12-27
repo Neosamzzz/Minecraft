@@ -102,7 +102,8 @@ processResources {
 }
 jar {
     manifest { attributes 'Implementation-Version': project.version,
-            'FMLCorePlugin': 'newearth.PlanetLoadingPlugin', 'FMLCorePluginContainsFMLMod': 'true' }
+            'FMLCorePlugin': 'newearth.PlanetLoadingPlugin', 'FMLCorePluginContainsFMLMod': 'true',
+            'FMLAT': 'newearth_at.cfg' }
     finalizedBy 'reobfJar'
 }
 
