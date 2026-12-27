@@ -139,7 +139,8 @@ public final class StationPreview {
             String route = te.getTileData().getString("NewEarthRoute");
             if (route.isEmpty()) continue;
             if (StationOrbit.panel(te)) {
-                route = "轨道调度\n" + StationOrbit.view.title + "上空\n右键 · 预览";
+                route = "轨道调度\n" + (StationSky.travelling() ? "前往" + StationOrbit.view.title : StationOrbit.view.title + "上空")
+                        + "\n右键 · 预览";
             }
             EnumFacing face = EnumFacing.byIndex(te.getTileData().getInteger("RouteFace"));
             double dx = pos.getX() + .5 - x, dz = pos.getZ() + .5 - z;

@@ -4,6 +4,7 @@ import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.io.InputStream;
 import java.lang.reflect.Method;
+import java.util.concurrent.CompletableFuture;
 import java.util.function.BooleanSupplier;
 import javax.imageio.ImageIO;
 import micdoodle8.mods.galacticraft.core.client.SkyProviderOrbit;
@@ -41,6 +42,17 @@ final class StationSky extends SkyProviderOrbit {
 
     private static DynamicTexture surface, ice;
     private static OrbitSurface loaded;
+    /** Seconds for one planet to recede, and again for the next one to approach. */
+    private static final double LEG = 12;
+    /** The planet in the windows. It follows the berth only once the old one is out of sight. */
+    private static OrbitSurface shown;
+    /** 0 at a berth, 1 when the planet is a distant point. */
+    private static double away;
+    private static long clock, settled;
+    /** At this many radii the planet is about one degree wide. */
+    private static final double DISTANT = 110;
+    private static OrbitSurface fetching;
+    private static CompletableFuture<Panorama> next;
     private static int globe, rings;
     private final boolean earth;
 
@@ -54,34 +66,81 @@ final class StationSky extends SkyProviderOrbit {
         if (!(mc.world.provider instanceof WorldProviderOverworldOrbit) || !mc.isIntegratedServerRunning()
                 || !StationPreview.SAVE.equals(mc.getIntegratedServer().getFolderName())) return;
         IRenderHandler current = mc.world.provider.getSkyRenderer();
-        boolean earth = StationOrbit.view == OrbitSurface.EARTH;
+        // Entering the world shows the saved berth at once. Only a later change is a voyage.
+        if (!(current instanceof StationSky)) settled = System.nanoTime() + 2_000_000_000L;
+        if (shown == null || System.nanoTime() - settled < 0) {
+            shown = StationOrbit.view;
+            away = 0;
+        }
+        boolean earth = shown == OrbitSurface.EARTH;
         if (current instanceof StationSky && ((StationSky)current).earth == earth) return;
         // GC enables the vanilla Moon in its constructor. Don't show it a second time under a lunar station.
         if (earth && terrestrial == null) terrestrial = new StationSky(true);
         if (!earth && other == null) other = new StationSky(false);
-        StationSky next = earth ? terrestrial : other;
+        StationSky sky = earth ? terrestrial : other;
         if (current instanceof SkyProviderOrbit) {
-            next.spinDeltaPerTick = ((SkyProviderOrbit)current).spinDeltaPerTick;
-            if (current instanceof StationSky) next.spinAngle = ((StationSky)current).spinAngle;
+            sky.spinDeltaPerTick = ((SkyProviderOrbit)current).spinDeltaPerTick;
+            if (current instanceof StationSky) sky.spinAngle = ((StationSky)current).spinAngle;
         }
-        mc.world.provider.setSkyRenderer(next);
+        mc.world.provider.setSkyRenderer(sky);
+    }
+
+    static boolean travelling() { return shown != null && (shown != StationOrbit.view || away > 0); }
+
+    /** Leave, change planets out of sight, then arrive. Another choice on the way simply turns back. */
+    private static void voyage() {
+        long now = System.nanoTime();
+        double step = Math.min(.1, (now - clock) / 1e9) / LEG;
+        clock = now;
+        if (shown == StationOrbit.view) {
+            away = Math.max(0, away - step);
+            return;
+        }
+        fetch(StationOrbit.view);
+        away = Math.min(1, away + step);
+        if (away == 1 && next.isDone()) shown = StationOrbit.view;
+    }
+
+    private static final class Panorama {
+        final int width, height;
+        final int[] pixels;
+        Panorama(BufferedImage img) {
+            width = img.getWidth();
+            height = img.getHeight();
+            pixels = img.getRGB(0, 0, width, height, null, 0, width);
+        }
+    }
+
+    /** Decode away from the render thread, so that the windows keep moving. */
+    private static void fetch(OrbitSurface body) {
+        if (fetching == body) return;
+        fetching = body;
+        next = CompletableFuture.supplyAsync(() -> {
+            String path = body == OrbitSurface.EARTH ? "/earth-limb.jpg" : "/newearth/station/" + body.key + ".jpg";
+            try (InputStream in = StationSky.class.getResourceAsStream(path)) {
+                if (in == null) throw new IOException("Missing " + path);
+                BufferedImage img = ImageIO.read(in);
+                if (img == null) throw new IOException("Invalid " + path);
+                return new Panorama(img);
+            } catch (IOException ex) {
+                throw new IllegalStateException("Could not load orbital surface " + path, ex);
+            }
+        });
     }
 
     /** Keep one panorama on the GPU irrespective of the number of destinations. */
     private static void select(OrbitSurface body) {
         if (loaded == body) return;
         boolean earth = body == OrbitSurface.EARTH;
-        String path = earth ? "/earth-limb.jpg" : "/newearth/station/" + body.key + ".jpg";
-        try (InputStream in = StationSky.class.getResourceAsStream(path)) {
-            if (in == null) throw new IOException("Missing " + path);
-            BufferedImage img = ImageIO.read(in);
-            if (img == null) throw new IOException("Invalid " + path);
-            if (surface != null) surface.deleteGlTexture();
-            surface = new DynamicTexture(img);
-            surface.setBlurMipmap(true, false);
-        } catch (IOException ex) {
-            throw new IllegalStateException("Could not load orbital surface " + path, ex);
-        }
+        fetch(body);
+        Panorama img = next.join();
+        fetching = null;
+        next = null;
+        if (surface != null) surface.deleteGlTexture();
+        surface = new DynamicTexture(img.width, img.height);
+        System.arraycopy(img.pixels, 0, surface.getTextureData(), 0, img.pixels.length);
+        surface.updateDynamicTexture();
+        surface.setBlurMipmap(true, false);
         if (globe == 0) globe = glGenLists(1);
         glNewList(globe, GL_COMPILE);
         double start = earth ? .061 : body.limb - (body == OrbitSurface.MOON ? .001 : .034);
@@ -215,7 +274,8 @@ final class StationSky extends SkyProviderOrbit {
     }
 
     private void planet() {
-        OrbitSurface body = StationOrbit.view;
+        voyage();
+        OrbitSurface body = shown == null ? StationOrbit.view : shown;
         select(body);
         glPushAttrib(GL_LIGHTING_BIT | GL_ENABLE_BIT | GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_CURRENT_BIT);
         glDepthMask(false);
@@ -227,14 +287,29 @@ final class StationSky extends SkyProviderOrbit {
         glShadeModel(GL_SMOOTH);
         glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
         glPushMatrix();
-        glRotatef(spinAngle, 0, 1, 0);
+        // Recede by a constant ratio. Shrinking the planet as well keeps it before the far plane.
+        double near = Math.pow(DISTANT, -away * away * (3 - 2 * away));
+        // Turn it so that its northern edge stays at the same height in the bridge windows.
+        double dip = body.limb * Math.PI / 2;
+        double edge = Math.atan2(near * Math.cos(dip), near * Math.sin(dip) + 1 - near);
+        glRotated(90 - Math.toDegrees(dip + edge), 1, 0, 0);
         if (body == OrbitSurface.SATURN) {
             if (rings == 0) createRings();
             glDisable(GL_CULL_FACE);
             glColor4f(1, 1, 1, 1);
             GlStateManager.bindTexture(ice.getGlTextureId());
+            // The rings belong to a whole sphere, the panorama only to its visible cap. Match their outlines.
+            glPushMatrix();
+            double reach = Math.sin(edge) / Math.cos(dip);
+            glScaled(reach, reach, reach);
+            glTranslated(0, 20 / Math.cos(dip) - 20 / Math.sin(edge), 0);
+            glRotatef(spinAngle, 0, 1, 0);
             glCallList(rings);
+            glPopMatrix();
         }
+        glScaled(near, near, near);
+        glTranslated(0, 70 - 70 / near, 0);
+        glRotatef(spinAngle, 0, 1, 0);
         GlStateManager.bindTexture(surface.getGlTextureId());
         glCallList(globe);
         glPopMatrix();
