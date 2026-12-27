@@ -32,10 +32,11 @@ final class StationGuide {
         pages.appendTag(new NBTTagString(ITextComponent.Serializer.componentToJson(page)));
     }
 
-    private void berths() {
-        ITextComponent page = new TextComponentString("调度屏  /  停靠预览\n\n");
+    private void berths(String title, OrbitSurface first, OrbitSurface last) {
+        ITextComponent page = new TextComponentString("停靠预览  /  " + title + "\n\n");
         page.getStyle().setColor(TextFormatting.DARK_GRAY);
-        for (OrbitSurface b : OrbitSurface.values()) {
+        for (OrbitSurface b : StationOrbit.berths()) {
+            if (b.compareTo(first) < 0 || b.compareTo(last) > 0) continue;
             ITextComponent choice = new TextComponentString("› " + b.title + "   " + b.feature + "\n");
             choice.getStyle().setColor(TextFormatting.DARK_AQUA)
                     .setClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND, "/neorbit " + b.key))
@@ -43,7 +44,6 @@ final class StationGuide {
                             new TextComponentString("预览" + b.title + "上空")));
             page.appendSibling(choice);
         }
-        page.appendText("\n同一座站，原地切换。地表航线保持不变。");
         pages.appendTag(new NBTTagString(ITextComponent.Serializer.componentToJson(page)));
     }
 
@@ -92,7 +92,10 @@ final class StationGuide {
                 "返回到达大厅|0.5 145.05 9.5 180 -4",
                 "外环观景窗|-47.35 155.95 437.48 19.6 18",
                 "站外远眺行星|-281 198 313 74.4 19.7");
-        guide.berths();
+        guide.berths("内太阳系", OrbitSurface.EARTH, OrbitSurface.ASTEROIDS);
+        guide.berths("木星与土星", OrbitSurface.JUPITER, OrbitSurface.IAPETUS);
+        guide.berths("远日天体", OrbitSurface.URANUS, OrbitSurface.ERIS);
+        guide.berths("系外", OrbitSurface.PROXIMA_B, OrbitSurface.TRARS9);
         return guide.item("双环空间站 · 导览");
     }
 

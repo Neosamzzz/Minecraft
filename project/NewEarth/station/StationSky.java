@@ -42,8 +42,8 @@ final class StationSky extends SkyProviderOrbit {
 
     private static DynamicTexture surface, ice;
     private static OrbitSurface loaded;
-    /** Seconds for one planet to recede, and again for the next one to approach. */
-    private static final double LEG = 12;
+    /** Seconds for one planet to recede, and again for the next one to approach. The last world comes in slowly. */
+    private static final double LEG = 12, HOMECOMING = 22;
     /** The planet in the windows. It follows the berth only once the old one is out of sight. */
     private static OrbitSurface shown;
     /** 0 at a berth, 1 when the planet is a distant point. */
@@ -90,9 +90,10 @@ final class StationSky extends SkyProviderOrbit {
     /** Leave, change planets out of sight, then arrive. Another choice on the way simply turns back. */
     private static void voyage() {
         long now = System.nanoTime();
-        double step = Math.min(.1, (now - clock) / 1e9) / LEG;
+        boolean arriving = shown == StationOrbit.view;
+        double step = Math.min(.1, (now - clock) / 1e9) / (arriving && shown == OrbitSurface.TRARS9 ? HOMECOMING : LEG);
         clock = now;
-        if (shown == StationOrbit.view) {
+        if (arriving) {
             away = Math.max(0, away - step);
             return;
         }
@@ -143,9 +144,9 @@ final class StationSky extends SkyProviderOrbit {
         surface.setBlurMipmap(true, false);
         if (globe == 0) globe = glGenLists(1);
         glNewList(globe, GL_COMPILE);
-        double start = earth ? .061 : body.limb - (body == OrbitSurface.MOON ? .001 : .034);
+        double start = earth ? .061 : body.belt() ? .02 : body.limb - (body.air ? .034 : .001);
         double end = earth ? .102 : body.limb;
-        // Pin the mesh to the limb. The Moon has a sharp edge without atmospheric glow.
+        // Pin the mesh to the limb. A body without air has a sharp edge.
         for (int j = 0; j < 112; j++) {
             glBegin(GL_QUAD_STRIP);
             for (int i = 0; i <= 256; i++) {

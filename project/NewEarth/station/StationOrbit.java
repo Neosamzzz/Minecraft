@@ -1,8 +1,11 @@
 package newearth.preview;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 import micdoodle8.mods.galacticraft.api.galaxies.CelestialBody;
 import micdoodle8.mods.galacticraft.api.galaxies.GalaxyRegistry;
+import micdoodle8.mods.galacticraft.core.GalacticraftCore;
 import micdoodle8.mods.galacticraft.core.dimension.WorldProviderOverworldOrbit;
 import micdoodle8.mods.galacticraft.core.tile.TileEntityPanelLight;
 import net.minecraft.block.state.IBlockState;
@@ -26,16 +29,26 @@ import newearth.outpost.PlanetProjector;
  * unlock a destination for a player, change GC ownership or retarget re-entry.
  */
 public final class StationOrbit extends WorldSavedData {
-    static int dimension(OrbitSurface body) {
-        if (body == OrbitSurface.EARTH) return 0;
-        Iterable<? extends CelestialBody> list = body == OrbitSurface.MOON
-                ? GalaxyRegistry.getRegisteredMoons().values() : GalaxyRegistry.getRegisteredPlanets().values();
-        for (CelestialBody b : list) {
+    /** The map entry with a surface to visit. GS and EP may both have one, then the unsuffixed name wins. */
+    static CelestialBody body(OrbitSurface berth) {
+        if (berth == OrbitSurface.EARTH) return GalacticraftCore.planetOverworld;
+        List<CelestialBody> all = new ArrayList<>(GalaxyRegistry.getRegisteredPlanets().values());
+        all.addAll(GalaxyRegistry.getRegisteredMoons().values());
+        CelestialBody found = null;
+        for (CelestialBody b : all) {
+            // Without the terrain mods the last world is on the map but has no dimension. Its sky still works.
+            if (!b.getReachable() && berth != OrbitSurface.TRARS9) continue;
             String name = b.getName().toLowerCase(Locale.ROOT);
-            if (b.getReachable() && (name.equals(body.key) || name.equals(body.key + "ep")))
-                return b.getDimensionID();
+            if (name.equals(berth.key)) return b;
+            if (name.equals(berth.key + "ep")) found = b;
         }
-        return Integer.MIN_VALUE;
+        return found;
+    }
+
+    static List<OrbitSurface> berths() {
+        List<OrbitSurface> list = new ArrayList<>();
+        for (OrbitSurface b : OrbitSurface.values()) if (body(b) != null) list.add(b);
+        return list;
     }
 
     static final BlockPos PANEL = new BlockPos(-1, 165, -15);
@@ -89,11 +102,13 @@ public final class StationOrbit extends WorldSavedData {
         TileEntity te = world.getTileEntity(PROJECTOR);
         if (!(te instanceof PlanetProjector) || !panel(world.getTileEntity(PANEL))) return;
         if (station.linked && !te.getTileData().getBoolean(DISPLAY)) return;
-        int dimension = dimension(station.berth);
-        if (dimension == Integer.MIN_VALUE) return;
+        CelestialBody body = body(station.berth);
+        if (body == null) return;
         te.getTileData().setBoolean(DISPLAY, true);
         NBTTagCompound tag = te.writeToNBT(new NBTTagCompound());
-        tag.setInteger("Planet", dimension);
+        boolean lit = station.berth == OrbitSurface.EARTH || body.getReachable();
+        if (lit) tag.setInteger("Planet", station.berth == OrbitSurface.EARTH ? 0 : body.getDimensionID());
+        tag.setBoolean("Dark", !lit);
         te.readFromNBT(tag);
         te.markDirty();
         IBlockState state = world.getBlockState(PROJECTOR);
@@ -106,9 +121,15 @@ public final class StationOrbit extends WorldSavedData {
     static final class Select extends CommandBase {
         @Override public String getName() { return "neorbit"; }
         @Override public String getUsage(ICommandSender sender) {
-            return "/neorbit earth | moon | mars | jupiter | saturn";
+            return "/neorbit <星球>，按 Tab 补全";
         }
         @Override public int getRequiredPermissionLevel() { return 2; }
+        @Override public List<String> getTabCompletions(MinecraftServer server, ICommandSender sender, String[] args,
+                BlockPos target) {
+            List<String> names = new ArrayList<>();
+            for (OrbitSurface b : berths()) names.add(b.key);
+            return args.length == 1 ? getListOfStringsMatchingLastWord(args, names) : new ArrayList<>();
+        }
 
         @Override public void execute(MinecraftServer server, ICommandSender sender, String[] args)
                 throws CommandException {
@@ -118,7 +139,7 @@ public final class StationOrbit extends WorldSavedData {
                 throw new CommandException("仅限双环空间站预览档内使用");
             OrbitSurface target = args.length == 1 ? OrbitSurface.parse(args[0]) : null;
             if (target == null) throw new WrongUsageException(getUsage(sender));
-            if (dimension(target) == Integer.MIN_VALUE) throw new CommandException("未找到对应的可达天体");
+            if (body(target) == null) throw new CommandException("未找到对应的可达天体");
             WorldServer world = ((EntityPlayerMP)sender).getServerWorld();
             StationOrbit station = data(world);
             station.berth = target;
