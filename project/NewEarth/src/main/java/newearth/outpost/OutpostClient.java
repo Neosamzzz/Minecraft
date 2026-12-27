@@ -6,7 +6,6 @@ import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.util.math.*;
 import net.minecraftforge.client.event.RenderGameOverlayEvent;
 import net.minecraftforge.common.MinecraftForge;
-import net.minecraftforge.event.entity.player.ItemTooltipEvent;
 import net.minecraftforge.event.world.WorldEvent;
 import net.minecraftforge.fml.client.registry.ClientRegistry;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
@@ -42,15 +41,6 @@ public final class OutpostClient {
                 if (menu.windowId == msg.window && menu.tile.getPos().equals(msg.pos)) menu.data = msg.data;
             }
         });
-    }
-
-    @SubscribeEvent public void tip(ItemTooltipEvent e) {
-        if (!(e.getItemStack().getItem() instanceof net.minecraft.item.ItemBlock)) return;
-        net.minecraft.block.Block b = net.minecraft.block.Block.getBlockFromItem(e.getItemStack().getItem());
-        if (!(b instanceof OutpostBlock)) return;
-        String key = b.getTranslationKey()+".tip";
-        String tip = net.minecraft.client.resources.I18n.format(key);
-        if (!tip.equals(key)) e.getToolTip().addAll(Minecraft.getMinecraft().fontRenderer.listFormattedStringToWidth("§7"+tip, 210));
     }
 
     @SubscribeEvent public void route(RenderGameOverlayEvent.Post e) {

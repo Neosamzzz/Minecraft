@@ -19,13 +19,6 @@ import java.nio.FloatBuffer;
 import java.util.*;
 @net.minecraftforge.fml.common.Mod.EventBusSubscriber(modid="newearth",value=net.minecraftforge.fml.relauncher.Side.CLIENT)
 public final class RideClient {
-    @SubscribeEvent public static void tooltip(net.minecraftforge.event.entity.player.ItemTooltipEvent e){
-        net.minecraft.item.Item item=e.getItemStack().getItem();
-        if(item==Scout.SCHEMATIC)e.getToolTip().add("§7"+net.minecraft.client.resources.I18n.format("newearth.scout_schematic.hint"));
-        if(item==Scout.UPGRADE||item==Wreck.CORE)
-            e.getToolTip().add("§7"+net.minecraft.client.resources.I18n.format(
-                item==Scout.UPGRADE?"newearth.flight_upgrade.hint":"newearth.flight_core.hint"));
-    }
     public static void register(){
         net.minecraftforge.fml.client.registry.RenderingRegistry.registerEntityRenderingHandler(Rover.class,Cab::new);
         net.minecraftforge.fml.client.registry.ClientRegistry.bindTileEntitySpecialRenderer(Wreck.Bay.class,new WreckRender());

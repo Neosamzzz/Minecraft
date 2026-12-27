@@ -72,9 +72,27 @@ public final class ManufacturingModels {
         for (String line : lines) pipeTip(event, section + "." + line);
     }
 
+    private static void line(ItemTooltipEvent event, String key) {
+        event.getToolTip().addAll(Minecraft.getMinecraft().fontRenderer.listFormattedStringToWidth(
+                TextFormatting.GRAY + I18n.format(key), 220));
+    }
+
+    /** One line on what the item is for. Shift adds the .detail text. */
+    private static void describe(ItemTooltipEvent event, Item item) {
+        net.minecraft.util.ResourceLocation id = item.getRegistryName();
+        if (id == null || !newearth.NewEarth.MOD_ID.equals(id.getNamespace())) return;
+        String key = item.getTranslationKey();
+        String hint = "newearth." + id.getPath() + ".hint";
+        if (I18n.hasKey(key + ".tip")) line(event, key + ".tip");
+        else if (I18n.hasKey(hint)) line(event, hint);
+        if (I18n.hasKey(key + ".detail"))
+            line(event, net.minecraft.client.gui.GuiScreen.isShiftKeyDown() ? key + ".detail" : "newearth.pipe.shift");
+    }
+
     @SubscribeEvent public static void tooltip(ItemTooltipEvent event) {
         net.minecraft.item.ItemStack stack=event.getItemStack();
         Item item = stack.getItem();
+        describe(event, item);
         PipePort port = PipePort.of(stack);
         if (port == PipePort.INPUT || port == PipePort.OUTPUT) {
             boolean shift = net.minecraft.client.gui.GuiScreen.isShiftKeyDown();
