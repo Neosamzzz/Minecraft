@@ -60,6 +60,8 @@ public final class NewEarth {
 
     @Mod.EventHandler
     public void serverStarting(FMLServerStartingEvent event) {
+        // Shared station only: no private GC, GS or EP stations. GC sends this to every client on login.
+        micdoodle8.mods.galacticraft.core.util.ConfigManagerCore.disableSpaceStationCreation = true;
         event.registerServerCommand(new newearth.dimension.ArrivalSession.ReplayCommand());
     }
 

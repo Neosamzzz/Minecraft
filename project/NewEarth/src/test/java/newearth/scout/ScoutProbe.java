@@ -1,5 +1,6 @@
 package newearth.scout;
 
+import java.lang.reflect.Field;
 import java.util.*;
 import com.mojang.authlib.GameProfile;
 import net.minecraft.entity.player.*;
@@ -22,6 +23,7 @@ public final class ScoutProbe {
         trunk();
         olderTrunk();
         packing();
+        leavingOrbit();
         hull();
         unfolding();
         return checks;
@@ -88,6 +90,71 @@ public final class ScoutProbe {
         player.inventory.setItemStack(new ItemStack(Items.EMERALD, 5));
         open.slotClick(0, 0, ClickType.PICKUP, player);
         check(player.inventory.getItemStack().getCount() == 5 && car.trunk.isEmpty(), "A packed car takes no more cargo");
+    }
+
+    private static void leavingOrbit() {
+        Rover car = new Rover(WORLD);
+        car.setPosition(400, 30.5, -200);
+        car.motionY = -3;
+        car.fallDistance = 90;
+        car.charge(4321);
+        car.trunk.setInventorySlotContents(53, new ItemStack(Items.DIAMOND, 7));
+        check(!OrbitReturn.below(car, 30), "A car above the line stays in orbit");
+        car.setPosition(400, 29.5, -200);
+        check(OrbitReturn.below(car, 30), "A car below the line is brought down");
+        Rover down = OrbitReturn.copy(car, WORLD, 12.5, 71, 8.5);
+        check(down.posX == 12.5 && down.posY == 71 && down.posZ == 8.5, "The car arrives at the chosen place");
+        check(down.motionY == 0 && down.fallDistance == 0 && !down.flight.grounded == down.expanded(), "The car arrives at rest");
+        check(down.storedEnergy() == 4321 && down.trunk.getStackInSlot(53).getCount() == 7 && down.getUniqueID().equals(car.getUniqueID()),
+                "Charge, cargo and identity come down with the car");
+
+        ServerWorld orbit = ServerWorld.create(0), planet = ServerWorld.create(90);
+        Rover falling = new Rover(orbit);
+        falling.setPosition(400, 29.5, -200);
+        falling.trunk.setInventorySlotContents(53, new ItemStack(Items.DIAMOND, 7));
+        orbit.loadedEntityList.add(falling);
+        OrbitReturn.land(falling, orbit, planet);
+        check(orbit.loadedEntityList.isEmpty() && falling.isDead, "Nothing is left in orbit for GC to send again");
+        check(planet.loadedEntityList.size() == 1, "Exactly one car arrives");
+        Rover landed = (Rover) planet.loadedEntityList.get(0);
+        check(landed != falling && landed.world == planet && landed.posX == 400 && landed.posY == 91 && landed.posZ == -200,
+                "An empty car lands on the surface below, not inside the rock");
+        check(landed.trunk.getStackInSlot(53).getCount() == 7, "The cargo lands once, with the car");
+        Rover twin = new Rover(orbit);
+        twin.setUniqueId(landed.getUniqueID());
+        orbit.loadedEntityList.add(twin);
+        OrbitReturn.land(twin, orbit, planet);
+        check(planet.loadedEntityList.size() == 2 && !planet.loadedEntityList.get(1).getUniqueID().equals(landed.getUniqueID()),
+                "A car whose identity is already taken below still arrives");
+    }
+
+    /** Two server worlds without a server: only the entity list and a flat surface. */
+    private static final class ServerWorld extends net.minecraft.world.WorldServer {
+        private int surface;
+        private ServerWorld() { super(null, null, null, 0, null); }
+        static ServerWorld create(int surface) {
+            try {
+                Field access = sun.misc.Unsafe.class.getDeclaredField("theUnsafe");
+                access.setAccessible(true);
+                sun.misc.Unsafe unsafe = (sun.misc.Unsafe) access.get(null);
+                ServerWorld world = (ServerWorld) unsafe.allocateInstance(ServerWorld.class);
+                Class<?> base = net.minecraft.world.World.class;
+                unsafe.putObject(world, unsafe.objectFieldOffset(base.getDeclaredField("loadedEntityList")), new ArrayList<>());
+                unsafe.putObject(world, unsafe.objectFieldOffset(base.getDeclaredField("provider")), new net.minecraft.world.WorldProviderSurface());
+                unsafe.putObject(world, unsafe.objectFieldOffset(base.getDeclaredField("rand")), new Random(1));
+                world.surface = surface;
+                return world;
+            } catch (ReflectiveOperationException e) { throw new AssertionError(e); }
+        }
+        @Override public net.minecraft.world.chunk.Chunk getChunk(int x, int z) { return null; }
+        @Override public int getHeight(int x, int z) { return surface; }
+        @Override public int getHeight() { return 256; }
+        @Override public void onEntityRemoved(net.minecraft.entity.Entity e) { }
+        @Override public net.minecraft.entity.Entity getEntityFromUuid(UUID id) {
+            for (net.minecraft.entity.Entity e : loadedEntityList) if (e.getUniqueID().equals(id)) return e;
+            return null;
+        }
+        @Override public boolean spawnEntity(net.minecraft.entity.Entity e) { return getEntityFromUuid(e.getUniqueID()) == null && loadedEntityList.add(e); }
     }
 
     private static void trunk() {
