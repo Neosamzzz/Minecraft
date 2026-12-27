@@ -1,0 +1,201 @@
+package newearth.preview;
+
+import java.util.HashMap;
+import java.util.Map;
+import micdoodle8.mods.galacticraft.core.GCBlocks;
+import micdoodle8.mods.galacticraft.core.dimension.WorldProviderOverworldOrbit;
+import micdoodle8.mods.galacticraft.core.energy.tile.EnergyStorageTile;
+import micdoodle8.mods.galacticraft.core.tile.TileEntityOxygen;
+import micdoodle8.mods.galacticraft.planets.asteroids.dimension.ShortRangeTelepadHandler;
+import micdoodle8.mods.galacticraft.planets.asteroids.tile.TileEntityShortRangeTelepad;
+import net.minecraft.block.state.IBlockState;
+import net.minecraft.entity.player.EntityPlayerMP;
+import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.tileentity.TileEntity;
+import net.minecraft.util.EnumFacing;
+import net.minecraft.util.math.AxisAlignedBB;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.world.World;
+import net.minecraft.world.WorldServer;
+import net.minecraft.world.chunk.Chunk;
+import net.minecraft.world.chunk.storage.ExtendedBlockStorage;
+import net.minecraftforge.energy.CapabilityEnergy;
+import net.minecraftforge.energy.IEnergyStorage;
+import newearth.outpost.PowerPanel;
+
+/**
+ * Local public supply for the disposable world. The marker belongs to an original
+ * fixture at its installed position. No inventory slot contains a creative item.
+ * Removed equipment, player-built machines and unloaded chunks are left alone.
+ */
+public final class StationServices {
+    private static final String MARKER = "NewEarthPreviewSocket";
+    private static final int POWER = 1, OXYGEN = 2, PANEL = 4;
+
+    private static final Map<EntityPlayerMP, BlockPos> arrivals = new HashMap<>();
+
+    private StationServices() {}
+
+    static void connect(TileEntity tile) {
+        String name = tile.getBlockType().getRegistryName().toString();
+        int mode = 0;
+        switch (name) {
+            case "extraplanets:advanced_oxygen_compressor":
+                if (tile.getBlockMetadata() < 4) mode = OXYGEN;
+                mode |= POWER;
+                break;
+            case "galaxyspace:oxygen_storage_module_1":
+                mode = POWER | OXYGEN;
+                break;
+            case "newearth:power_panel":
+                mode = PANEL;
+                break;
+            case "galacticraftplanets:telepad_short":
+            case "extraplanets:vehicle_charger":
+            case "extraplanets:advanced_refinery":
+            case "extraplanets:advanced_fuel_loader":
+            case "extraplanets:basic_purifier":
+            case "galaxyspace:adv_circuit_fabricator":
+            case "galaxyspace:assembly_machine":
+            case "galaxyspace:universal_recycler":
+            case "galaxyspace:liquid_separator":
+            case "galaxyspace:modern_storage_module":
+            case "galaxyspace:hydroponic_base":
+            case "galacticraftcore:machine_tiered":
+            case "galacticraftcore:machine4":
+            case "galacticraftplanets:mars_machine_t2":
+                mode = POWER;
+                break;
+            default:
+                return;
+        }
+        NBTTagCompound data = tile.getTileData();
+        data.setLong(MARKER, tile.getPos().toLong());
+        data.setInteger(MARKER + "Mode", mode);
+        tile.markDirty();
+    }
+
+    // GC handles charge, addresses and the entire transfer. Its arrival packet can
+    // leave a player overlapping the upper fake block of a pad in zero gravity.
+    private static void boarding(WorldServer world, TileEntityShortRangeTelepad pad) {
+        if (!pad.teleporting || pad.teleportTime != TileEntityShortRangeTelepad.MAX_TELEPORT_TIME - 1) return;
+        ShortRangeTelepadHandler.TelepadEntry target =
+                ShortRangeTelepadHandler.getLocationFromAddress(pad.targetAddress);
+        if (target == null || target.dimensionID != world.provider.getDimension()) return;
+        BlockPos dest = new BlockPos(target.position.x, target.position.y, target.position.z);
+        if (dest.equals(pad.getPos())) return;
+        AxisAlignedBB area = new AxisAlignedBB(pad.getPos()).expand(0, 1, 0);
+        for (EntityPlayerMP passenger : world.getEntitiesWithinAABB(EntityPlayerMP.class, area))
+            arrivals.put(passenger, dest);
+    }
+
+    private static void disembark(EntityPlayerMP passenger, BlockPos dest) {
+        WorldServer world = passenger.getServerWorld();
+        if (passenger.getDistanceSq(dest) > 10 || !world.isBlockLoaded(dest)) return;
+        TileEntity tile = world.getTileEntity(dest);
+        if (!(tile instanceof TileEntityShortRangeTelepad) || !tile.getTileData().hasKey(MARKER)
+                || tile.getTileData().getLong(MARKER) != dest.toLong()) return;
+        for (EnumFacing side : EnumFacing.HORIZONTALS) {
+            BlockPos out = dest.offset(side, 2);
+            if (!world.isBlockLoaded(out) || !world.getBlockState(out.down()).isSideSolid(world, out.down(), EnumFacing.UP))
+                continue;
+            AxisAlignedBB space = new AxisAlignedBB(out).expand(0, 1, 0).shrink(.05);
+            if (!world.getCollisionBoxes(passenger, space).isEmpty()
+                    || !world.getEntitiesWithinAABBExcludingEntity(passenger, space).isEmpty()) continue;
+            passenger.connection.setPlayerLocation(out.getX() + .5, out.getY() + .01, out.getZ() + .5,
+                    side.getHorizontalAngle(), 0);
+            return;
+        }
+    }
+
+    /**
+     * Arc lamps replace GC air with its default (unheated) bright variant and use
+     * the same default when switched off. Keep the cabin climate when that happens.
+     * Only the thermal bit changes. Vacuum, including bright vacuum, stays vacuum.
+     * Stagger the sweep across resident sections without loading any more chunks.
+     */
+    static void maintainClimate(World world) {
+        if (!(world.provider instanceof WorldProviderOverworldOrbit)) return;
+        // GC runs the lamp on both sides. Full-section resends for large groups
+        // of air updates would replace the client's machine data, including
+        // lamp head rotation. As with GC, update local air independently.
+        int phase = (int) (world.getTotalWorldTime() & 31);
+        if (world instanceof WorldServer) {
+            // Calling getLoadedChunk server-side would cancel pending unloads.
+            for (Chunk chunk : ((WorldServer) world).getChunkProvider().getLoadedChunks()) {
+                if (((chunk.x * 7 + chunk.z * 13) & 31) == phase
+                        && Math.abs(chunk.x) <= 29 && Math.abs(chunk.z) <= 29)
+                    heat(chunk, true);
+            }
+        } else if (world.isRemote) {
+            for (int cx = -29; cx <= 29; cx++) {
+                for (int cz = -29; cz <= 29; cz++) {
+                    if (((cx * 7 + cz * 13) & 31) != phase) continue;
+                    Chunk chunk = world.getChunkProvider().getLoadedChunk(cx, cz);
+                    if (chunk != null) heat(chunk, false);
+                }
+            }
+        }
+    }
+
+    static void heat(Chunk chunk, boolean save) {
+        if (Math.abs(chunk.x) > 29 || Math.abs(chunk.z) > 29) return;
+        IBlockState cool = GCBlocks.breatheableAir.getDefaultState();
+        IBlockState lit = GCBlocks.brightBreatheableAir.getDefaultState();
+        IBlockState warm = GCBlocks.breatheableAir.getStateFromMeta(1);
+        IBlockState bright = GCBlocks.brightBreatheableAir.getStateFromMeta(1);
+        ExtendedBlockStorage[] sections = chunk.getBlockStorageArray();
+        boolean changed = false;
+        for (int s = 2; s <= 12; s++) {
+            ExtendedBlockStorage section = sections[s];
+            if (section == null || section.isEmpty()) continue;
+            for (int i = 0; i < 4096; i++) {
+                int x = i & 15, z = i >> 4 & 15, y = i >> 8;
+                IBlockState old = section.get(x, y, z);
+                if (old != lit && old != cool) continue;
+                section.set(x, y, z, old == lit ? bright : warm);
+                changed = true;
+            }
+        }
+        if (changed && save) chunk.markDirty();
+    }
+
+    public static void tick(WorldServer world, boolean before) {
+        if (!(world.provider instanceof WorldProviderOverworldOrbit)
+                || !StationPreview.SAVE.equals(world.getMinecraftServer().getFolderName())
+                || !world.getMinecraftServer().isSinglePlayer()) return;
+        if (!before) {
+            StationOrbit.update(world);
+            maintainClimate(world);
+            arrivals.forEach(StationServices::disembark);
+            arrivals.clear();
+            return;
+        }
+        arrivals.clear();
+        // A capability query may load a neighbouring chunk and register more tiles.
+        // Snapshot this tick's list and never ask the world to load a missing chunk.
+        for (TileEntity tile : world.loadedTileEntityList.toArray(new TileEntity[0])) {
+            if (!(tile instanceof EnergyStorageTile || tile instanceof PowerPanel)
+                    || tile.isInvalid() || !world.isBlockLoaded(tile.getPos())) continue;
+            NBTTagCompound data = tile.getTileData();
+            if (!data.hasKey(MARKER) || tile.getPos().toLong() != data.getLong(MARKER)
+                    || world.getTileEntity(tile.getPos()) != tile) continue;
+            if (tile instanceof TileEntityShortRangeTelepad) boarding(world, (TileEntityShortRangeTelepad) tile);
+            int mode = data.getInteger(MARKER + "Mode");
+            if ((mode & POWER) != 0 && tile instanceof EnergyStorageTile) {
+                EnergyStorageTile unit = (EnergyStorageTile) tile;
+                unit.storage.receiveEnergyGC(400, false);
+            }
+            if ((mode & OXYGEN) != 0 && tile instanceof TileEntityOxygen) {
+                TileEntityOxygen gas = (TileEntityOxygen) tile;
+                if (gas.getOxygenStored() < gas.getMaxOxygenStored())
+                    gas.setOxygenStored(Math.min(gas.getOxygenStored()+24, gas.getMaxOxygenStored()));
+            }
+            if ((mode & PANEL) != 0 && tile instanceof PowerPanel) {
+                EnumFacing socket = EnumFacing.byHorizontalIndex(tile.getBlockMetadata()).getOpposite();
+                IEnergyStorage input = tile.getCapability(CapabilityEnergy.ENERGY, socket);
+                if (input != null) input.receiveEnergy(800, false);
+            }
+        }
+    }
+}

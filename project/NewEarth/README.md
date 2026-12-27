@@ -74,6 +74,8 @@ $env:NEWEARTH_RUNTIME_MODS = '<游戏实例>/mods'
 
 ## 开发内容
 
+- [双环空间站](station/README.md) 为独立轨道预览，含三人共建舱、通勤路线与机房。普通客户端和服务器无需安装。
+
 - [服务端无人暂停](server/README.md)：独立服务端包，空服等待、进服恢复，客户端不安装。
 - [物品与制造](items/README.md)：当前功能与未完成事项。
 - [制造路线](items/route-manuscript.md)：后续图纸、制造与引擎设计。

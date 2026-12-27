@@ -247,6 +247,53 @@ tasks.register('rocketClient', Copy) {
     into file('../../build/libs')
 }
 
+// Developer-only single-player preview. No template, hooks or assets in the regular jar.
+sourceSets {
+    station {
+        java.srcDir 'station'
+        compileClasspath += sourceSets.main.compileClasspath + sourceSets.main.output.classesDirs
+        compileClasspath += fileTree('../../dependencies/GalaxySpace/libs') {
+            include '*api*.jar', 'RedstoneFlux*.jar'
+        }
+    }
+}
+def stationLayout = file('../../build/checks/newearth/station/station.orb')
+tasks.register('stationLayout', Exec) {
+    inputs.files fileTree('station') { include '*.py', 'StationGuide.java' }
+    outputs.file stationLayout
+    if (System.getProperty('os.name').startsWith('Windows')) {
+        commandLine 'py', '-3', '-B', '-X', 'utf8', 'station/build.py'
+    } else {
+        commandLine 'python3', '-B', 'station/build.py'
+    }
+}
+def orbitalAtlas = file("$buildDir/generated/stationSkies")
+tasks.register('stationSkies', JavaExec) {
+    dependsOn stationClasses
+    classpath = sourceSets.station.output.classesDirs
+    main = 'newearth.preview.OrbitalAtlas'
+    args orbitalAtlas.absolutePath
+    inputs.files file('station/OrbitalAtlas.java'), file('station/OrbitSurface.java')
+    outputs.dir orbitalAtlas
+}
+tasks.register('stationJar', Jar) {
+    dependsOn stationClasses, 'stationLayout', 'stationSkies'
+    archiveBaseName = 'NewEarth-StationPreview'
+    from(sourceSets.station.output) { exclude '**/OrbitalAtlas*.class' }
+    from stationLayout
+    from(orbitalAtlas) {
+        into 'newearth/station'
+        include 'moon.jpg', 'mars.jpg', 'jupiter.jpg', 'saturn.jpg'
+    }
+    from file('station/earth-limb.jpg')
+}
+reobf { stationJar { } }
+tasks.register('stationPreview', Copy) {
+    dependsOn 'reobfStationJar'
+    from tasks.named('stationJar')
+    into file('../../build/libs')
+}
+
 // A separate server-only artifact; the ordinary NewEarth client/server JAR is unchanged.
 sourceSets {
     server {
