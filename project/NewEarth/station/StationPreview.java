@@ -62,6 +62,8 @@ public final class StationPreview {
     private static Field lightCursor;
     private static boolean vanillaLighting;
 
+    static boolean running() { return active; }
+
     @SubscribeEvent
     public static void client(TickEvent.ClientTickEvent e) {
         if (!Boolean.getBoolean("newearth.station")) return;
@@ -91,7 +93,12 @@ public final class StationPreview {
         if (active && mc.world != null && mc.player != null && mc.isIntegratedServerRunning()
                 && mc.getIntegratedServer() != null && SAVE.equals(mc.getIntegratedServer().getFolderName())) {
             StationSky.install(mc);
+            StationStrips.install(mc.world.provider instanceof WorldProviderOverworldOrbit);
+            StationServices.clientLights.drain(mc.world);
             StationServices.maintainClimate(mc.world);
+        } else {
+            StationStrips.install(false);
+            StationServices.clientLights.clear();
         }
     }
 
@@ -317,6 +324,7 @@ public final class StationPreview {
     @Mod.EventHandler
     public void stopped(FMLServerStoppedEvent event) {
         if (active) ConfigManagerCore.enableSealerEdgeChecks = previousEdgeChecks;
+        StationServices.serverLights.clear();
         StationOrbit.view = OrbitSurface.EARTH;
         active = false;
         create = false;

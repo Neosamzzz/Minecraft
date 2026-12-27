@@ -279,6 +279,8 @@ tasks.register('stationSkies', JavaExec) {
 tasks.register('stationJar', Jar) {
     dependsOn stationClasses, 'stationLayout', 'stationSkies'
     archiveBaseName = 'NewEarth-StationPreview'
+    manifest { attributes 'FMLCorePlugin': 'newearth.preview.StationLampPlugin',
+            'FMLCorePluginContainsFMLMod': 'true' }
     from(sourceSets.station.output) { exclude '**/OrbitalAtlas*.class' }
     from stationLayout
     from(orbitalAtlas) {

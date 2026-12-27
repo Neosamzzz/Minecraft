@@ -170,11 +170,15 @@ final class StationSky extends SkyProviderOrbit {
                     double u = i / 256.0;
                     double v = row < 16 ? start + (end - start) * row / 16 : end + (1 - end) * (row - 16) / 96;
                     double az = (u - .5) * 2 * Math.PI, el = -v * Math.PI / 2;
-                    double t = Math.min(1, row / 16.0);
-                    double edge = t * t * (3 - 2 * t);
-                    // Loose rocks are added to the stars behind them. That blend takes no vertex alpha.
-                    if (body.belt()) glColor4d(edge, edge, edge, 1);
-                    else glColor4d(1, 1, 1, edge);
+                    // Only the limb changes colour. On Cleanroom even a redundant
+                    // colour command gets replayed on the CPU for every frame.
+                    // The final vertex of strip 15 leaves solid white for the cap.
+                    if (j < 16) {
+                        double t = row / 16.0;
+                        double edge = t * t * (3 - 2 * t);
+                        if (body.belt()) glColor4d(edge, edge, edge, 1);
+                        else glColor4d(1, 1, 1, edge);
+                    }
                     glTexCoord2d(u, Math.min(.9995, v));
                     glVertex3d(70 * Math.sin(az) * Math.cos(el), 70 * Math.sin(el),
                             -70 * Math.cos(az) * Math.cos(el));

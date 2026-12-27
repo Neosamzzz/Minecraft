@@ -1,13 +1,20 @@
 package newearth.preview;
 
+import java.util.Collection;
 import java.util.HashMap;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Set;
 import micdoodle8.mods.galacticraft.core.GCBlocks;
 import micdoodle8.mods.galacticraft.core.dimension.WorldProviderOverworldOrbit;
 import micdoodle8.mods.galacticraft.core.energy.tile.EnergyStorageTile;
+import micdoodle8.mods.galacticraft.core.tile.TileEntityArclamp;
 import micdoodle8.mods.galacticraft.core.tile.TileEntityOxygen;
+import micdoodle8.mods.galacticraft.core.util.RedstoneUtil;
 import micdoodle8.mods.galacticraft.planets.asteroids.dimension.ShortRangeTelepadHandler;
 import micdoodle8.mods.galacticraft.planets.asteroids.tile.TileEntityShortRangeTelepad;
+import net.minecraft.block.Block;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.nbt.NBTTagCompound;
@@ -33,8 +40,80 @@ public final class StationServices {
     private static final int POWER = 1, OXYGEN = 2, PANEL = 4;
 
     private static final Map<EntityPlayerMP, BlockPos> arrivals = new HashMap<>();
+    static final LampQueue clientLights = new LampQueue(), serverLights = new LampQueue();
 
     private StationServices() {}
+
+    private static boolean stationLamp(TileEntityArclamp lamp) {
+        return StationPreview.running() && lamp.getWorld().provider instanceof WorldProviderOverworldOrbit
+                && Math.abs(lamp.getPos().getX() >> 4) <= 29 && Math.abs(lamp.getPos().getZ() >> 4) <= 29;
+    }
+
+    // GC has already verified breathable air at the destination. Preserve
+    // cabin heat at the point of the replacement, including on lamp removal.
+    public static IBlockState lampAir(Block air, TileEntityArclamp lamp) {
+        return stationLamp(lamp) ? air.getStateFromMeta(1) : air.getDefaultState();
+    }
+
+    // GC subtracts a LinkedList of lit cells from a HashSet of old cells.
+    // AbstractSet.removeAll can search the whole list once per old cell.
+    public static boolean removeLit(Set<?> previous, Collection<?> lit, TileEntityArclamp lamp) {
+        if (!stationLamp(lamp)) return previous.removeAll(lit);
+        boolean changed = false;
+        for (Object pos : lit) changed |= previous.remove(pos);
+        return changed;
+    }
+
+    // The server sends chunk lighting before GC replies with the lamp head
+    // direction. Let the reply arrive before tracing the cone on the client.
+    // A fresh request from the same tile uses its latest direction on dispatch.
+    public static void requestLight(TileEntityArclamp lamp) {
+        World w = lamp.getWorld();
+        if (!stationLamp(lamp)) {
+            lamp.lightArea();
+            return;
+        }
+        LampQueue queue = w.isRemote ? clientLights : serverLights;
+        queue.enqueue(lamp, w.isRemote ? 2 : 0);
+    }
+
+    /** One queue per logical thread. Never tick a tile after a teleport unloaded
+     * it, and never keep a chunk loaded for a pending lighting pass. */
+    static final class LampQueue {
+        private final Map<TileEntityArclamp, Long> pending = new LinkedHashMap<>();
+        private long tick;
+        private boolean directHeat;
+
+        private void enqueue(TileEntityArclamp lamp, int delay) {
+            directHeat = true;
+            pending.putIfAbsent(lamp, tick + delay);
+        }
+
+        void clear() {
+            pending.clear();
+            directHeat = false;
+        }
+
+        void drain(World world) {
+            if (pending.isEmpty()) return;
+            ++tick;
+            long start = System.nanoTime();
+            long budget = world.isRemote ? 2_000_000L : 4_000_000L;
+            Iterator<Map.Entry<TileEntityArclamp, Long>> work = pending.entrySet().iterator();
+            while (work.hasNext()) {
+                Map.Entry<TileEntityArclamp, Long> entry = work.next();
+                if (entry.getValue() >= tick) break;
+                TileEntityArclamp lamp = entry.getKey();
+                work.remove();
+                BlockPos pos = lamp.getPos();
+                if (lamp.getWorld() != world || lamp.isInvalid() || !world.isBlockLoaded(pos)
+                        || world.getTileEntity(pos) != lamp || RedstoneUtil.isBlockReceivingRedstone(world, pos))
+                    continue;
+                lamp.lightArea();
+                if (System.nanoTime() - start >= budget) break;
+            }
+        }
+    }
 
     static void connect(TileEntity tile) {
         String name = tile.getBlockType().getRegistryName().toString();
@@ -115,7 +194,10 @@ public final class StationServices {
      * Stagger the sweep across resident sections without loading any more chunks.
      */
     static void maintainClimate(World world) {
-        if (!(world.provider instanceof WorldProviderOverworldOrbit)) return;
+        // Only the complete hook can queue a request. With another GC version
+        // fall back to the original sweep. Chunk load still repairs old saves.
+        if (!(world.provider instanceof WorldProviderOverworldOrbit)
+                || (world.isRemote ? clientLights : serverLights).directHeat) return;
         // GC runs the lamp on both sides. Full-section resends for large groups
         // of air updates would replace the client's machine data, including
         // lamp head rotation. As with GC, update local air independently.
@@ -165,6 +247,7 @@ public final class StationServices {
                 || !StationPreview.SAVE.equals(world.getMinecraftServer().getFolderName())
                 || !world.getMinecraftServer().isSinglePlayer()) return;
         if (!before) {
+            serverLights.drain(world);
             StationOrbit.update(world);
             maintainClimate(world);
             arrivals.forEach(StationServices::disembark);
