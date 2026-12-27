@@ -14,7 +14,7 @@ import net.minecraft.world.IInteractionObject;
 
 final class Cargo {
     static final String TITLE="探索车后备箱";
-    static final int SIZE=18;
+    static final int SIZE=54;
     private final NonNullList<ItemStack> items=NonNullList.withSize(SIZE,ItemStack.EMPTY);
     public void readFromNBT(NBTTagCompound tag){
         items.clear();

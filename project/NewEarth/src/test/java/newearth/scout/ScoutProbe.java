@@ -11,13 +11,16 @@ import net.minecraft.util.math.AxisAlignedBB;
 
 /** The explorer car's stored state, trunk rule, hull collision and unfolding data. */
 public final class ScoutProbe {
-    private static final net.minecraft.world.World WORLD = new EmptyWorld();
+    public static final net.minecraft.world.World WORLD = new EmptyWorld();
     private static int checks;
     private static void check(boolean value, String label) { if (!value) throw new AssertionError(label); checks++; }
+
+    public static net.minecraft.item.Item packedCar() { return PackedScout.ITEM; }
 
     public static int run() {
         state();
         trunk();
+        olderTrunk();
         hull();
         unfolding();
         return checks;
@@ -47,6 +50,23 @@ public final class ScoutProbe {
         saved.setInteger("PivotTick", 1 << 20);
         again.readEntityFromNBT(saved);
         check(again.expanded(), "A damaged unfolding value is limited to the flight form");
+    }
+
+    private static void olderTrunk() {
+        NBTTagCompound saved = new NBTTagCompound(), cargo = new NBTTagCompound();
+        net.minecraft.util.NonNullList<ItemStack> eighteen = net.minecraft.util.NonNullList.withSize(18, ItemStack.EMPTY);
+        for (int i = 0; i < 18; i++) eighteen.set(i, new ItemStack(Items.COAL, i + 1));
+        saved.setTag("Cargo", ItemStackHelper.saveAllItems(cargo, eighteen));
+        Rover car = new Rover(WORLD);
+        car.readEntityFromNBT(saved);
+        check(car.trunk.getSizeInventory() == 54, "An older car opens the larger trunk");
+        for (int i = 0; i < 18; i++) check(car.trunk.getStackInSlot(i).getCount() == i + 1, "Older cargo stays in slot " + i);
+        car.trunk.setInventorySlotContents(53, new ItemStack(Items.DIAMOND, 3));
+        NBTTagCompound again = new NBTTagCompound();
+        car.writeEntityToNBT(again);
+        Rover copy = new Rover(WORLD);
+        copy.readEntityFromNBT(again);
+        check(copy.trunk.getStackInSlot(53).getCount() == 3 && copy.trunk.getStackInSlot(17).getCount() == 18, "The last slot is packed with the car");
     }
 
     private static void trunk() {

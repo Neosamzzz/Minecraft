@@ -16,9 +16,16 @@ public final class ManufacturingTransformer implements IClassTransformer, Opcode
         boolean item="galaxyspace.core.prefab.items.rockets.ItemTier6Rocket".equals(n);
         boolean rocket="galaxyspace.core.prefab.entities.EntityTier6Rocket".equals(n);
         boolean table="galaxyspace.systems.SolarSystem.planets.overworld.gui.GuiModificationTable".equals(n);
-        if(!(boss||bossBase||item||rocket||table)) return bytes;
+        boolean consume="galaxyspace.core.events.GSEventHandler".equals(n);
+        if(!(boss||bossBase||item||rocket||table||consume)) return bytes;
         ClassNode c=new ClassNode();new ClassReader(bytes).accept(c,0);int changes=0;
         for(MethodNode m:c.methods) {
+            // The modification table eats a whole jetpack. Empty its storage before that happens.
+            if(consume && m.name.equals("consumeItemStack") && m.desc.equals("(Lnet/minecraft/inventory/IInventory;Lnet/minecraft/item/ItemStack;)Z")) {
+                InsnList hook=new InsnList();hook.add(new VarInsnNode(ALOAD,0));hook.add(new VarInsnNode(ALOAD,1));
+                hook.add(new MethodInsnNode(INVOKESTATIC,"newearth/FlightPack","beforeConsume","(Lnet/minecraft/inventory/IInventory;Lnet/minecraft/item/ItemStack;)V",false));
+                m.instructions.insert(hook);changes++;
+            }
             // GC clears and fills the chest before selecting a random slot for the guaranteed reward.
             // Only intercept that last write, so the extra page cannot replace the rocket licence.
             if(bossBase) {

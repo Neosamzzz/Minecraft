@@ -33,9 +33,11 @@ public final class NewEarth {
         newearth.storage.TransferNetwork.init();
         newearth.scout.Scout.register(this);
         newearth.outpost.OutpostNetwork.register();
+        FlightPack.init();
         if (event.getSide().isClient()) {
             newearth.outpost.OutpostClient.register();
             newearth.scout.RideClient.register();
+            newearth.client.FlightPackClient.register();
             newearth.client.RocketRenderer.register();
             newearth.client.DrawerAutoRefill.register();
             if(net.minecraftforge.fml.common.Loader.isModLoaded("jei"))newearth.client.DrawerTransferJei.register();
