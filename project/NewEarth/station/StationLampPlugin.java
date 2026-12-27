@@ -10,12 +10,14 @@ import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.tree.AbstractInsnNode;
 import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.FieldInsnNode;
+import org.objectweb.asm.tree.InsnList;
+import org.objectweb.asm.tree.IntInsnNode;
 import org.objectweb.asm.tree.MethodInsnNode;
 import org.objectweb.asm.tree.MethodNode;
 import org.objectweb.asm.tree.VarInsnNode;
 
-/** Only the optional preview jar registers this hook. Leave GC's tile tick,
- * redstone, removal, NBT and wrench handling in place. */
+/** Only the isolated preview registers the lighting and chunk render hooks.
+ * Leave GC's tile tick, redstone, removal, NBT and wrench handling in place. */
 @IFMLLoadingPlugin.Name("NewEarthStationLamp")
 @IFMLLoadingPlugin.MCVersion("1.12.2")
 @IFMLLoadingPlugin.SortingIndex(1001)
@@ -23,6 +25,7 @@ import org.objectweb.asm.tree.VarInsnNode;
 public final class StationLampPlugin implements IFMLLoadingPlugin, IClassTransformer {
     private static final String LAMP = "micdoodle8.mods.galacticraft.core.tile.TileEntityArclamp";
     private static final String HOOK = "newearth/preview/StationServices";
+    private static final String RENDERER = "com.dhj.actinium.render.terrain.compile.pipeline.VintageBlockRenderer";
 
     public String[] getASMTransformerClass() {
         return Boolean.getBoolean("newearth.station") ? new String[]{getClass().getName()} : new String[0];
@@ -34,7 +37,10 @@ public final class StationLampPlugin implements IFMLLoadingPlugin, IClassTransfo
 
     @Override
     public byte[] transform(String name, String mapped, byte[] bytes) {
-        if (bytes == null || !LAMP.equals(mapped)) return bytes;
+        if (bytes == null) return null;
+        if ("net.minecraft.world.chunk.Chunk".equals(mapped)) return columnStart(bytes);
+        if (RENDERER.equals(mapped)) return renderMaterials(bytes);
+        if (!LAMP.equals(mapped)) return bytes;
         ClassNode node = new ClassNode();
         new ClassReader(bytes).accept(node, 0);
         int ticks = 0, warm = 0, bright = 0, differences = 0;
@@ -80,6 +86,78 @@ public final class StationLampPlugin implements IFMLLoadingPlugin, IClassTransfo
             LogManager.getLogger("stationvisit").warn("Unrecognised GC arc lamp, retaining standard lighting and climate sweep");
             return bytes;
         }
+        ClassWriter writer = new ClassWriter(0);
+        node.accept(writer);
+        return writer.toByteArray();
+    }
+
+    // Only lower the initial Y of the client height scan. Keep vanilla's
+    // opacity lookup, rain reset, minimum, dirty flag and partial updates.
+    private static byte[] columnStart(byte[] bytes) {
+        ClassNode node = new ClassNode();
+        new ClassReader(bytes).accept(node, 0);
+        for (MethodNode method : node.methods) {
+            if (!method.desc.equals("()V") || !(method.name.equals("generateHeightMap")
+                    || method.name.equals("func_76590_a"))) continue;
+            // In 1.12.2 this is 'topSegment + 16', nested inside the X and Z
+            // loops. Refuse any different local layout or expression.
+            for (AbstractInsnNode add : method.instructions.toArray()) {
+                if (add.getOpcode() != Opcodes.IADD || !variable(add.getNext(), Opcodes.ISTORE, 4)) continue;
+                AbstractInsnNode end = add.getPrevious();
+                if (!(end instanceof IntInsnNode) || ((IntInsnNode) end).operand != 16
+                        || !variable(end.getPrevious(), Opcodes.ILOAD, 1)) continue;
+                AbstractInsnNode store = end.getPrevious().getPrevious();
+                while (store != null && store.getOpcode() < 0) store = store.getPrevious();
+                if (store == null || store.getOpcode() != Opcodes.IASTORE) continue;
+                AbstractInsnNode index = store.getPrevious();
+                for (int i = 0; i < 4 && index != null; i++) index = index.getPrevious();
+                if (!variable(index, Opcodes.ILOAD, 3) || !variable(index.getPrevious(), Opcodes.ILOAD, 2))
+                    continue;
+                InsnList hook = new InsnList();
+                hook.add(new VarInsnNode(Opcodes.ALOAD, 0));
+                hook.add(new VarInsnNode(Opcodes.ILOAD, 2));
+                hook.add(new VarInsnNode(Opcodes.ILOAD, 3));
+                hook.add(new MethodInsnNode(Opcodes.INVOKESTATIC, "newearth/preview/StationMaterials",
+                        "columnStart", "(ILnet/minecraft/world/chunk/Chunk;II)I", false));
+                method.instructions.insert(add, hook);
+                method.maxStack = Math.max(method.maxStack, 4);
+                ClassWriter writer = new ClassWriter(0);
+                node.accept(writer);
+                return writer.toByteArray();
+            }
+        }
+        return bytes;
+    }
+
+    private static boolean variable(AbstractInsnNode insn, int opcode, int index) {
+        return insn instanceof VarInsnNode && insn.getOpcode() == opcode && ((VarInsnNode) insn).var == index;
+    }
+
+    // Actinium repeats the material and block lookup per quad. Restrict the
+    // shortcuts to these render-only queries, never GC's liquid/world logic.
+    private static byte[] renderMaterials(byte[] bytes) {
+        ClassNode node = new ClassNode();
+        new ClassReader(bytes).accept(node, 0);
+        String state = "net/minecraft/block/state/IBlockState";
+        int changes = 0;
+        for (MethodNode method : node.methods) {
+            boolean block = method.name.equals("writeGeometry");
+            if (!block && !method.name.equals("isCurrentFluid") && !method.name.equals("resolveRenderMaterial"))
+                continue;
+            String result = block ? "Lnet/minecraft/block/Block;" : "Lnet/minecraft/block/material/Material;";
+            for (AbstractInsnNode insn : method.instructions.toArray()) {
+                if (insn.getOpcode() != Opcodes.INVOKEINTERFACE) continue;
+                MethodInsnNode call = (MethodInsnNode) insn;
+                if (!state.equals(call.owner) || !call.desc.equals("()" + result)) continue;
+                if (!call.name.equals(block ? "getBlock" : "getMaterial")
+                        && !call.name.equals(block ? "func_177230_c" : "func_185904_a")) continue;
+                method.instructions.set(call, new MethodInsnNode(Opcodes.INVOKESTATIC,
+                        "newearth/preview/StationMaterials", block ? "block" : "material",
+                        "(L" + state + ";)" + result, false));
+                changes++;
+            }
+        }
+        if (changes == 0) return bytes;
         ClassWriter writer = new ClassWriter(0);
         node.accept(writer);
         return writer.toByteArray();

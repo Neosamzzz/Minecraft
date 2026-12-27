@@ -16,6 +16,7 @@ import micdoodle8.mods.galacticraft.planets.asteroids.dimension.ShortRangeTelepa
 import micdoodle8.mods.galacticraft.planets.asteroids.tile.TileEntityShortRangeTelepad;
 import net.minecraft.block.Block;
 import net.minecraft.block.state.IBlockState;
+import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.tileentity.TileEntity;
@@ -80,6 +81,9 @@ public final class StationServices {
     /** One queue per logical thread. Never tick a tile after a teleport unloaded
      * it, and never keep a chunk loaded for a pending lighting pass. */
     static final class LampQueue {
+        private static final int LAMP_REACH = 4 + 14;
+        private static final int LOCAL_RANGE = 48;
+        private static final int MAX_EDGE_DELAY = 60;
         private final Map<TileEntityArclamp, Long> pending = new LinkedHashMap<>();
         private long tick;
         private boolean directHeat;
@@ -94,6 +98,22 @@ public final class StationServices {
             directHeat = false;
         }
 
+        // GC starts up to four blocks in front of the head and walks another
+        // fourteen. It treats an unloaded neighbour as bedrock. At the edge of
+        // the view this would light a fictitious wall, then darken it again
+        // on the next pass. Keep the received light while that edge moves.
+        private boolean ready(World world, BlockPos pos) {
+            if (world.isAreaLoaded(pos, LAMP_REACH, false)) return true;
+            // Small view distances and local wrench/redstone edits must work
+            // even when the entire cone cannot fit in the loaded area.
+            for (EntityPlayer player : world.playerEntities) {
+                if (Math.abs(player.posX - pos.getX()) < LOCAL_RANGE
+                        && Math.abs(player.posZ - pos.getZ()) < LOCAL_RANGE)
+                    return true;
+            }
+            return false;
+        }
+
         void drain(World world) {
             if (pending.isEmpty()) return;
             ++tick;
@@ -104,11 +124,16 @@ public final class StationServices {
                 Map.Entry<TileEntityArclamp, Long> entry = work.next();
                 if (entry.getValue() >= tick) break;
                 TileEntityArclamp lamp = entry.getKey();
-                work.remove();
                 BlockPos pos = lamp.getPos();
-                if (lamp.getWorld() != world || lamp.isInvalid() || !world.isBlockLoaded(pos)
-                        || world.getTileEntity(pos) != lamp || RedstoneUtil.isBlockReceivingRedstone(world, pos))
+                if (lamp.getWorld() != world || lamp.isInvalid() || !world.isBlockLoaded(pos, false)) {
+                    work.remove();
                     continue;
+                }
+                // Don't indefinitely defer a remotely switched lamp if the
+                // player stops with its cone straddling the loaded boundary.
+                if (tick - entry.getValue() <= MAX_EDGE_DELAY && !ready(world, pos)) continue;
+                work.remove();
+                if (world.getTileEntity(pos) != lamp || RedstoneUtil.isBlockReceivingRedstone(world, pos)) continue;
                 lamp.lightArea();
                 if (System.nanoTime() - start >= budget) break;
             }

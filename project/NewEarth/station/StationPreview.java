@@ -93,10 +93,13 @@ public final class StationPreview {
         if (active && mc.world != null && mc.player != null && mc.isIntegratedServerRunning()
                 && mc.getIntegratedServer() != null && SAVE.equals(mc.getIntegratedServer().getFolderName())) {
             StationSky.install(mc);
-            StationStrips.install(mc.world.provider instanceof WorldProviderOverworldOrbit);
+            boolean orbit = mc.world.provider instanceof WorldProviderOverworldOrbit;
+            StationStrips.install(orbit);
+            StationMaterials.install(orbit);
             StationServices.clientLights.drain(mc.world);
             StationServices.maintainClimate(mc.world);
         } else {
+            StationMaterials.install(false);
             StationStrips.install(false);
             StationServices.clientLights.clear();
         }

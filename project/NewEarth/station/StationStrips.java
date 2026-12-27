@@ -1,5 +1,7 @@
 package newearth.preview;
 
+import java.util.IdentityHashMap;
+import java.util.Map;
 import micdoodle8.mods.galacticraft.core.blocks.BlockPanelLighting;
 import micdoodle8.mods.galacticraft.core.client.render.tile.TileEntityPanelLightRenderer;
 import micdoodle8.mods.galacticraft.core.dimension.WorldProviderOverworldOrbit;
@@ -21,9 +23,13 @@ import org.lwjgl.opengl.GL11;
 final class StationStrips extends TileEntityPanelLightRenderer {
     private static final StationStrips STRIPS = new StationStrips();
     private static TileEntitySpecialRenderer<TileEntityPanelLight> original;
+    private final Map<TileEntityPanelLight, Boolean> enabled = new IdentityHashMap<>();
     private DynamicTexture white;
 
     static void install(boolean orbit) {
+        // Called at the end of the client tick. Redstone advances per tick,
+        // whereas each shadow and colour pass used to probe up to 30 neighbours.
+        STRIPS.enabled.clear();
         if (orbit == (original != null)) return;
         TileEntitySpecialRenderer<TileEntityPanelLight> current =
                 TileEntityRendererDispatcher.instance.getRenderer(TileEntityPanelLight.class);
@@ -63,7 +69,7 @@ final class StationStrips extends TileEntityPanelLightRenderer {
         x += .5 + .51 * n.getX();
         y += .5 + .51 * n.getY();
         z += .5 + .51 * n.getZ();
-        int color = tile.getEnabled() ? tile.color : 0x181818;
+        int color = enabled.computeIfAbsent(tile, TileEntityPanelLight::getEnabled) ? tile.color : 0x181818;
         GlStateManager.disableLighting();
         GlStateManager.bindTexture(white.getGlTextureId());
         Tessellator tess = Tessellator.getInstance();
