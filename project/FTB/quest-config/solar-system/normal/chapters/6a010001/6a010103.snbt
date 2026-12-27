@@ -4,7 +4,9 @@
   "icon": "galacticraftcore:basic_block_moon 1 4",
   "x": 0.84375,
   "y": -2.96875,
-  "text": [],
+  "text": [
+    "出发前穿齐四件宇航服。月球没有气压，少一件也撑不过十秒。"
+  ],
   "optional": false,
   "tasks": [
     {
