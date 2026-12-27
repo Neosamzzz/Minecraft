@@ -139,8 +139,9 @@ public final class StationPreview {
             String route = te.getTileData().getString("NewEarthRoute");
             if (route.isEmpty()) continue;
             if (StationOrbit.panel(te)) {
-                route = "轨道调度\n" + (StationSky.travelling() ? "前往" + StationOrbit.view.title : StationOrbit.view.title + "上空")
-                        + "\n右键 · 预览";
+                String title = StationOrbit.PANEL.equals(pos) ? "轨道调度" : "观景调度";
+                route = title + "\n" + (StationSky.travelling() ? "前往" + StationOrbit.view.title : StationOrbit.view.title)
+                        + "\n空手右键";
             }
             EnumFacing face = EnumFacing.byIndex(te.getTileData().getInteger("RouteFace"));
             double dx = pos.getX() + .5 - x, dz = pos.getZ() + .5 - z;
@@ -201,7 +202,7 @@ public final class StationPreview {
     @SubscribeEvent
     public static void destinations(PlayerInteractEvent.RightClickBlock e) {
         if (!active || e.getHand() != EnumHand.MAIN_HAND || !e.getItemStack().isEmpty()
-                || e.getEntityPlayer().isSneaking() || !StationOrbit.PANEL.equals(e.getPos())
+                || e.getEntityPlayer().isSneaking()
                 || !(e.getWorld().provider instanceof WorldProviderOverworldOrbit)
                 || !StationOrbit.panel(e.getWorld().getTileEntity(e.getPos()))) return;
         e.setCancellationResult(EnumActionResult.SUCCESS);

@@ -238,6 +238,7 @@ public final class StationPlan {
                     board.meta = face ^ 1;
                     board.color = 0x142432;
                     board.getTileData().setInteger("RouteFace", face);
+                    board.getTileData().setLong("RouteOrigin", pos.toLong());
                     board.getTileData().setString("NewEarthRoute",
                             String.join("\n", Arrays.copyOfRange(args, 2, args.length)));
                     break;

@@ -28,6 +28,7 @@ from blocks import (
     light,
     put,
 )
+from habitat import WINDOWS
 from layout import ROOMS
 from orbit import level, ring_height, span
 
@@ -232,3 +233,9 @@ def passages():
 def build():
     rooms()
     passages()
+    for x, y, side in WINDOWS:
+        # Throw light along the two seating aisles, keeping the front glass clear.
+        for hand in SIDES:
+            for d in (440, 443):
+                if not overhead(x + 8 * hand, y + 7, side * d, S if side > 0 else N):
+                    raise ValueError(f"Missing lamp bracket at {(x, y, side, hand, d)}")

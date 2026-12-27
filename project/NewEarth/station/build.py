@@ -17,7 +17,7 @@ import pressure
 import propulsion
 import traffic
 import utilities
-from blocks import AIR, AIR_IN, HYDRAULIC, LUX, at, export, fittings, palette
+from blocks import AIR, AIR_IN, CLEAR, GLAZE, HYDRAULIC, LUX, at, export, fittings, palette
 from layout import EXPANSIONS, ROOMS, audit
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -168,6 +168,22 @@ def walk(interior=False):
 
 
 def check_routes(seen, interior=False):
+    for x, y, side in habitat.WINDOWS:
+        # Reach the viewing edge and the selector without flying or leaving the sealed route.
+        for point in ((x, y, side * 442), (x, y - 4, side * 448), (x + side * 5, y, side * 442)):
+            if point not in seen:
+                raise ValueError(f"Blocked observation deck at {point}")
+        if not interior:
+            continue
+        for u in range(x - 6, x + 7):
+            for d in range(447, 450):
+                if at(u, y - 5, side * d) != CLEAR:
+                    raise ValueError(f"Obscured floor window at {(u, y - 5, side * d)}")
+            for h in range(y - 4, y + 6):
+                if at(u, h, side * 450) != GLAZE:
+                    raise ValueError(f"Obscured forward window at {(u, h, side * 450)}")
+        near, far = sorted((side * 447, side * 449))
+        clear("Observation deck", (x - 6, y - 4, near, x + 6, y + 5, far))
     for key, r in ROOMS.items():
         if interior and key.startswith(("apron", "launch", "dock", "walk", "extension", "throat")):
             continue

@@ -89,8 +89,11 @@ public final class StationOrbit extends WorldSavedData {
     }
 
     static boolean panel(TileEntity tile) {
-        return tile instanceof TileEntityPanelLight && PANEL.equals(tile.getPos())
-                && tile.getTileData().hasKey("NewEarthRoute");
+        if (!(tile instanceof TileEntityPanelLight) || tile.isInvalid()) return false;
+        String route = tile.getTileData().getString("NewEarthRoute");
+        // The bridge label also exists in older preview saves. Other GC lights remain editable.
+        return (PANEL.equals(tile.getPos()) && !route.isEmpty())
+                || ("观景调度".equals(route) && tile.getTileData().getLong("RouteOrigin") == tile.getPos().toLong());
     }
 
     static void update(WorldServer world) {

@@ -46,6 +46,7 @@ from blocks import (
     disk,
     light,
     put,
+    sign,
     stair,
     strip,
 )
@@ -446,6 +447,124 @@ def cabins():
                 put(block("gc:basic_block_moon", 4 if s > 0 else 6), x + s * 3, 155, z + 2)
 
 
+# Two existing glazed bays, one facing the rings and one facing satellite parent planets.
+# The north section follows the lowered arc outside the cabins. Both leave the public
+# walkway at its original height, with the exposed truss passing under the new floor.
+WINDOWS = ((-43, 154, 1), (43, 145, -1))
+
+
+def observation(cx, y, side):
+    def fill(material, u0, h0, d0, u1, h1, d1):
+        box(material, cx + u0, y + h0, side * d0, cx + u1, y + h1, side * d1)
+
+    def panel(u, h, depth, face, colour, rotate=False):
+        strip(cx + u, y + h, side * depth, face, colour, rotate)
+
+    inside = N if side > 0 else S
+    accent = 0x82E3EC if side > 0 else 0xFFCB83
+    # A wide uninterrupted central window, with two angled returns. Every pane
+    # has a solid sill and header. Even the edge-on stepped joints have a seal.
+    for u in range(-13, 14):
+        a = abs(u)
+        edge = 450 - max(0, a - 7)
+        height = 8 - max(0, a - 9)
+        fill(STEEL, u, -2, 436, u, -2, edge)
+        fill(ALLOY if a <= 5 else FLOOR, u, -1, 436, u, -1, edge)
+        fill(AIR_IN, u, 0, 436, u, height - 1, edge - 1)
+        fill(LINING, u, height, 436, u, height, edge)
+        fill(ALLOY, u, height + 1, 436, u, height + 1, edge)
+        fill(GLAZE, u, 0, edge, u, height - 1, edge)
+        fill(ALLOY, u, 0, 436, u, height - 1, 436)
+        if a == 13:
+            fill(STEEL, u, 0, 436, u, height, edge)
+            fill(LINING, u, 1, 439, u, 3, edge - 1)
+        if a in (7, 12, 13):
+            fill(PORCELAIN, u, 0, edge, u, height, edge)
+        if 7 < a < 12:
+            fill(GLAZE, u, 0, edge - 1, u, height - 1, edge)
+        # A lowered sill keeps the limb visible from the seats on the main level.
+        # Take the old truss around the glass, never across the view below.
+        if a <= 6:
+            fill(STEEL, u, -6, 443, u, -2, 446)
+            fill(AIR, u, -12, 447, u, -6, 449)
+            fill(CLEAR, u, -5, 447, u, -5, 449)
+            fill(AIR_IN, u, -4, 447, u, -1, 449)
+            fill(ALLOY, u, -5, 450, u, -5, 450)
+            fill(GLAZE, u, -4, 450, u, -1, 450)
+            fill(CLEAR, u, height, 444, u, height, 449)
+            fill(AIR, u, height + 1, 444, u, height + 1, 449)
+        if a in (3, 7, 12):
+            fill(ALLOY, u, height, 437, u, height, edge)
+            fill(TIN, u, height + 1, 437, u, height + 1, edge)
+        if a in (7, 12):
+            fill(STEEL, u, -4, 437, u, -2, edge)
+            fill(COBALT, u, -2, edge, u, height + 1, edge)
+            fill(LINING, u, 0, edge - 1, u, height, edge - 1)
+            fill(LAMP, u, height - 1, edge, u, height, edge)
+        if a == 7:
+            fill(STEEL, u, -5, 446, u, -1, 450)
+            fill(LINING, u, -4, 447, u, -1, 449)
+            fill(LAMP, u, -4, 448, u, -4, 448)
+    # A continuous flight facing the upper gallery. Back every stair with a
+    # solid block; the stair collision shape alone does not hold GC air.
+    for i in range(4):
+        d = 443 + i
+        if i:
+            fill(AIR_IN, -5, -i, d, 5, -1, d)
+        fill(stair(inside), -5, -i - 1, d, 5, -i - 1, d)
+        for hand in SIDES:
+            fill(LINING, hand * 6, -4, d, hand * 6, -1, d)
+            if i >= 2:
+                panel(hand * 6, 1 - i, d, WALL[W if hand > 0 else E], accent, True)
+    # Clear the mouth to the circulation ring at foot level. A deep frame
+    # separates the seating from the full-width through route behind it.
+    fill(AIR_IN, -5, 0, 433, 5, 4, 438)
+    fill(ALLOY, -5, -1, 433, 5, -1, 438)
+    fill(PORCELAIN, -5, 5, 436, 5, 5, 437)
+    fill(SILVER, -2, -1, 436, 2, -1, 442)
+    for hand in SIDES:
+        inward = W if hand > 0 else E
+        fill(PORCELAIN, hand * 6, 0, 436, hand * 6, 5, 437)
+        fill(GRAPHITE, hand * 7, 0, 437, hand * 11, 4, 437)
+        fill(COBALT, hand * 7, 1, 437, hand * 11, 1, 437)
+        fill(ALLOY, hand * 7, 2, 437, hand * 11, 3, 437)
+        fill(GRAPHITE, hand * 3, -1, 437, hand * 3, -1, 442)
+        fill(LINING, hand * 6, -1, 438, hand * 6, -1, 442)
+        for depth in (438, 442):
+            put(LAMP, cx + hand * 3, y - 1, side * depth)
+        for depth in (438, 444):
+            # Suspended arch with compact, paired light bars over the seats.
+            fill(LINING, hand * 11, 4, depth, hand * 12, 5, depth)
+            fill(PORCELAIN, hand * 9, 5, depth, hand * 11, 6, depth)
+            fill(PORCELAIN, hand * 7, 6, depth, hand * 9, 7, depth)
+            fill(LINING, hand * 2, 7, depth, hand * 7, 7, depth)
+            for offset in range(3, 7):
+                panel(hand * offset, 6, depth, 0, 0xFFE4BB, True)
+        # Recessed side lounges and low consoles do not cross the line of sight.
+        fill(GRAPHITE, hand * 8, 0, 438, hand * 12, 0, 442)
+        fill(SILVER, hand * 8, 1, 438, hand * 11, 1, 438)
+        for offset in (8, 9, 10):
+            put(stair(inside), cx + hand * offset, y + 1, side * 439)
+        fill(SHELF, hand * 8, 1, 441, hand * 10, 1, 441)
+        for depth in range(439, 443):
+            panel(hand * 12, 3, depth, WALL[inward], accent, True)
+        fill(LINING, hand * 6, 0, 443, hand * 7, 0, 444)
+        fill(GRAPHITE, hand * 6, 1, 444, hand * 7, 1, 444)
+        put(SLAB, cx + hand * 7, y + 1, side * 443)
+        panel(hand * 7, 1, 444, WALL[inside], accent, True)
+        if hand == side:
+            sign(cx + hand * 6, y + 1, side * 444, inside, "观景调度")
+        else:
+            put(block("ne:environment_monitor", inside), cx + hand * 6, y + 1, side * 444)
+        sign(cx + hand * 6, y + 2, side * 436, inside, "环廊", "南侧观景窗" if side > 0 else "北侧观景窗")
+        for depth in (439, 441, 443):
+            light(cx + hand * 9, y + 3, side * depth)
+    for u in (-5, 0, 5):
+        for depth in (440, 445, 448):
+            light(cx + u, y + 2, side * depth)
+        light(cx + u, y - 2, side * 448)
+
+
 def promenade():
     # The common ring concourse crosses the north spine; the blank room has a second exit.
     tube("x", -90, 80, 154, -386, 3, COPPER, 5)
@@ -497,3 +616,5 @@ def build():
         bench(x, 154, -354, 5, S)
         put(block("ne:planet_projector"), x + 5, 154, -352)
     promenade()
+    for bay in WINDOWS:
+        observation(*bay)

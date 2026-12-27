@@ -148,7 +148,7 @@ def lower_spine():
     for i in (1, 4, 7):
         locker(i, 65, -7)
     console(7, 65, 0, W, "ne:environment_monitor")
-    sign(0, 67, -8, S, "§1稳定环", "地球轨道", "乘北侧传送台", "上行至 Y145")
+    sign(0, 67, -8, S, "§1稳定环", "双环空间站", "乘北侧传送台", "上行至 Y145")
     shell("maint", "ew")
     box(GLASS, -13, 93, -7, -11, 101, 7)
     box(CLEAR, -20, 92, -7, -15, 92, 7)
@@ -488,7 +488,7 @@ def upper_spine():
         put(block("ne:dock_beacon" if x == 0 else "ne:power_panel", S), x, 164, -14)
         title, a, b = {
             -8: ("生命维持", "西翼 · 制氧", "充装  146"),
-            0: ("轨道调度", "地球轨道", "六处泊位"),
+            0: ("轨道调度", "停靠预览", "空手右键"),
             8: ("公共供电", "东翼 · 储能", "冷却  126"),
         }[x]
         sign(x - 1, 165, -15, S, title, a, b)
