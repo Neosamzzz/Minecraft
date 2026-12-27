@@ -122,7 +122,7 @@ public final class OutpostScreen extends GuiContainer {
         boolean ready=d.getBoolean("Ready"), empty=d.getBoolean("Empty");
         int missing=0;
         for (int i=0;i<9;i++) missing+=Math.max(0,targets[i]-counts[i]);
-        String state=ready?(empty?"本批结束":"齐备 · 可输出"):empty?"放样 · 左加右减":"收货中 · 还缺 "+missing+" 件";
+        String state=ready?(empty?"这批取完了":"配齐了 · 可以取货"):empty?"设清单 · 左加右减":"正在收货 · 还缺 "+missing+" 件";
         text(state,12,26,ready?OK:LABEL);
         if (ready&&empty) key(60,158,23,63,14,"下一批",true);
         if (!ready) key(61,158,23,63,14,"背包补货",false);
@@ -134,7 +134,7 @@ public final class OutpostScreen extends GuiContainer {
             if(empty&&!ready) keys.add(k);
             if (icon.isEmpty()) {
                 text("+",x+8,46,LABEL);
-                if(k.contains(mx,my)) hint="拿起物品，左键设置样品。样品不会被消耗。";
+                if(k.contains(mx,my)) hint="拿着物品左键点这里，设成要配的货。手里的物品不会少。";
             } else {
                 GlStateManager.enableDepth();
                 net.minecraft.client.renderer.RenderHelper.enableGUIStandardItemLighting();
@@ -151,12 +151,12 @@ public final class OutpostScreen extends GuiContainer {
                 drawRect(x+2,68,x+2+18*counts[i]/targets[i],71,counts[i]>=targets[i]?OK:AMBER);
                 if(k.contains(mx,my)) hint=icon.getDisplayName()+"  已装 "+counts[i]+" / "+targets[i]
                         +(!ready?"  还缺 "+(targets[i]-counts[i]):"")
-                        +(empty&&!ready?"  空手左加右减，Shift 调整一组，中键清除。":"");
+                        +(empty&&!ready?"  空手左键加、右键减，按住 Shift 一次一组，中键清除。":"");
             }
         }
     }
     private void power(NBTTagCompound d) {
-        row(26,"缓冲电量",d.getInteger("Stored")+" / "+PowerPanel.CAPACITY+" FE",OK);
+        row(26,"存电",d.getInteger("Stored")+" / "+PowerPanel.CAPACITY+" FE",OK);
         int[] load=d.getIntArray("Load");
         for(int i=0;i<4;i++) {
             int y=40+i*18;
@@ -166,44 +166,44 @@ public final class OutpostScreen extends GuiContainer {
             key(i,114,y,47,16,on?"接通":"断开",on);
             key(i+4,166,y,54,16,first?"优先":"普通",first);
         }
-        text("背面进电 · 面向面板判断左右",14,118,LABEL);
+        text("背面接电，左右按正对面板算",14,118,LABEL);
     }
     private void monitor(NBTTagCompound d) {
         row(26,"面前空气",d.getString("Air"),d.getBoolean("Alarm")?AMBER:OK);
         row(41,"背后供氧机",d.getString("Seal"),TEXT);
         row(56,"温度",d.getString("Thermal"),TEXT);
-        row(71,"维度基础重力",d.getString("Gravity"),TEXT);
-        row(86,"个人累积辐射",d.getString("Radiation"),TEXT);
+        row(71,"基础重力",d.getString("Gravity"),TEXT);
+        row(86,"你的累积辐射",d.getString("Radiation"),TEXT);
         row(109,"氧气报警",d.getBoolean("Alarm")?"报警 · 红石 15":"正常",d.getBoolean("Alarm")?AMBER:OK);
     }
     private void airlock(NBTTagCompound d) {
-        row(26,"本端 / 对侧",d.getString("Here")+" / "+d.getString("There"),TEXT);
+        row(26,"这边 / 那边",d.getString("Here")+" / "+d.getString("There"),TEXT);
         row(43,"过渡间空气",d.getString("Air"),TEXT);
-        row(60,"联锁",d.getString("Status"),OK);
+        row(60,"状态",d.getString("Status"),OK);
         key(0,12,76,68,19,"请求通行",false);
-        key(1,83,76,65,19,"关闭本门",false);
+        key(1,83,76,65,19,"关这道门",false);
         key(2,151,76,70,19,d.getBoolean("Require")?"需有氧":"自动判断",d.getBoolean("Require"));
         key(3,12,101,93,20,"配置两道门",false);
-        text("门主设置红石控制",112,107,LABEL);
+        text("只有门主能配置",112,107,LABEL);
     }
     private void projector(NBTTagCompound d) {
         int planet=d.getInteger("Planet");
-        row(29,"当前展示",PlanetProjector.name(planet),OK);
-        row(46,"个人天体记录",d.getIntArray("Visited").length+" 处",TEXT);
+        row(29,"正在展示",PlanetProjector.name(planet),OK);
+        row(46,"你去过的天体",d.getIntArray("Visited").length+" 处",TEXT);
         key(1,12,66,67,20,"上一颗",false);
         key(0,83,66,67,20,d.getBoolean("Dark")?"开启投影":"关闭投影",!d.getBoolean("Dark"));
         key(2,154,66,67,20,"下一颗",false);
-        text("前往新的天体后解锁投影",13,100,LABEL);
-        text("同一台投影仪的画面由所有人共享",13,115,LABEL);
+        text("去过的天体才能投影",13,100,LABEL);
+        text("大家看到的是同一个画面",13,115,LABEL);
     }
     private void loader(NBTTagCompound d) {
         int mode=d.getInteger("Mode");
         row(27,"停靠状态",d.getString("Port"),TEXT);
-        row(44,"转运状态",d.getString("Status"),OK);
+        row(44,"装卸状态",d.getString("Status"),OK);
         key(1,12,60,67,20,"装入车辆",mode==1);
         key(0,83,60,67,20,"暂停",mode==0);
-        key(2,154,60,67,20,"卸至缓存",mode==2);
-        text("停稳后转运 · 下方为装卸缓存",36,118,LABEL);
+        key(2,154,60,67,20,"卸到缓存",mode==2);
+        text("车停稳才装卸，下面是缓存",36,118,LABEL);
     }
     private void beacon(NBTTagCompound d) {
         if (!named) { label.setText(d.getString("Name"));named=true; }

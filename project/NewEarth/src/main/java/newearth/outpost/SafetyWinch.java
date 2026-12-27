@@ -18,7 +18,7 @@ public final class SafetyWinch extends ConsoleTile implements ITickable {
     @Override void use(EntityPlayer player) {
         if (attached != null) {
             if (attached.equals(player.getUniqueID())) { release(); tell(player, "安全绳已解开"); }
-            else tell(player, "绞盘使用中");
+            else tell(player, "有人在用这台绞盘");
             return;
         }
         if (player.isRiding() || player.isElytraFlying()) { tell(player, "请先停稳并下车"); return; }
@@ -55,12 +55,12 @@ public final class SafetyWinch extends ConsoleTile implements ITickable {
         }
         Vec3d pull = new Vec3d(pos).add(.5,.5,.5).subtract(p.posX,p.posY+.85,p.posZ);
         double d = pull.length();
-        if (d > RANGE + 8) { release(); tell(p, "超出绞盘范围，已脱离"); return; }
+        if (d > RANGE + 8) { release(); tell(p, "离绞盘太远，绳子脱开了"); return; }
         if (p.isSneaking() && d > 1.6 && previous - d < .01) stalled++; else stalled = 0;
         previous = d;
         if (stalled >= 45) {
             release();
-            tell(p, "收绳遇阻，已解开安全绳");
+            tell(p, "收绳时被卡住，绳子已解开");
             return;
         }
         if (d < 1 || (!p.isSneaking() && d < RANGE - 1)) return;

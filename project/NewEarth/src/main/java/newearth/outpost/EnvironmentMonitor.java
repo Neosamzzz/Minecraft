@@ -58,7 +58,7 @@ public final class EnvironmentMonitor extends ConsoleTile implements ITickable {
     @Override void panel(OutpostMenu menu, NBTTagCompound data) {
         int air = sample(world, pos.offset(facing()));
         data.setString("Air", describe(air));
-        String state = "未接供氧机";
+        String state = "没接供氧机";
         BlockPos back = pos.offset(facing().getOpposite());
         TileEntity te = world.isBlockLoaded(back) ? world.getTileEntity(back) : null;
         if (te instanceof TileEntityOxygenSealer) {
@@ -72,8 +72,8 @@ public final class EnvironmentMonitor extends ConsoleTile implements ITickable {
         data.setString("Gravity", world.provider instanceof IZeroGDimension ? "失重"
                 : !known ? "未知" : provider == null ? "1.00 g"
                 : String.format(Locale.ROOT, "%.2f g", (0.08F - provider.getGravity()) / .08F));
-        data.setString("Thermal", air == REGULATED ? "本地恒温" : !known ? "未知"
-                : provider == null ? "常温" : String.format(Locale.ROOT, "环境系数 %+.1f", provider.getThermalLevelModifier()));
+        data.setString("Thermal", air == REGULATED ? "恒温" : !known ? "未知"
+                : provider == null ? "常温" : String.format(Locale.ROOT, "温度系数 %+.1f", provider.getThermalLevelModifier()));
         IStatsCapability stats = radiation == null ? null : menu.player.getCapability(radiation, null);
         data.setString("Radiation", stats == null ? "未知" : String.format(Locale.ROOT, "%.1f / 100", stats.getRadiationLevel()));
         data.setBoolean("Alarm", alarm);
