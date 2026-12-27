@@ -10,12 +10,19 @@ import net.minecraft.network.NetworkManager;
 import net.minecraft.network.play.server.SPacketUpdateTileEntity;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.EnumFacing;
+import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.text.TextComponentString;
+import net.minecraft.world.World;
 import newearth.ManufacturingGuiHandler;
 import newearth.NewEarth;
 
 /** Only visual state is broadcast. Inventories, measurements and configuration stay server-side. */
 public abstract class ConsoleTile extends TileEntity {
+    /** A wrench only turns the block, so the contents and settings have to stay. */
+    @Override public final boolean shouldRefresh(World world, BlockPos pos, IBlockState before, IBlockState after) {
+        return before.getBlock() != after.getBlock();
+    }
+
     public final EnumFacing facing() {
         if (world == null) return EnumFacing.NORTH;
         IBlockState state = world.getBlockState(pos);

@@ -21,6 +21,7 @@ public final class ScoutProbe {
         state();
         trunk();
         olderTrunk();
+        packing();
         hull();
         unfolding();
         return checks;
@@ -67,6 +68,26 @@ public final class ScoutProbe {
         Rover copy = new Rover(WORLD);
         copy.readEntityFromNBT(again);
         check(copy.trunk.getStackInSlot(53).getCount() == 3 && copy.trunk.getStackInSlot(17).getCount() == 18, "The last slot is packed with the car");
+    }
+
+    private static void packing() {
+        Rover car = new Rover(WORLD);
+        car.onGround = true;
+        car.trunk.setInventorySlotContents(53, new ItemStack(Items.DIAMOND, 7));
+        EntityPlayer player = new EntityPlayer(WORLD, new GameProfile(new UUID(1, 4), "probe")) {
+            @Override public boolean isSpectator() { return false; }
+            @Override public boolean isCreative() { return false; }
+        };
+        Container open = ((net.minecraft.world.IInteractionObject) car.trunk).createContainer(player.inventory, player);
+        PackedScout.pack(car, player);
+        Rover copy = new Rover(WORLD);
+        copy.readEntityFromNBT(player.getHeldItemMainhand().getSubCompound("Scout"));
+        check(car.isDead && copy.trunk.getStackInSlot(53).getCount() == 7, "The packed car holds the cargo");
+        open.slotClick(53, 0, ClickType.PICKUP, player);
+        check(player.inventory.getItemStack().isEmpty(), "A window left open cannot take the cargo twice");
+        player.inventory.setItemStack(new ItemStack(Items.EMERALD, 5));
+        open.slotClick(0, 0, ClickType.PICKUP, player);
+        check(player.inventory.getItemStack().getCount() == 5 && car.trunk.isEmpty(), "A packed car takes no more cargo");
     }
 
     private static void trunk() {

@@ -26,6 +26,7 @@ public final class OutpostProbe {
         loader();
         power();
         display();
+        handling();
         return checks;
     }
     private static void batch() {
@@ -98,6 +99,32 @@ public final class OutpostProbe {
         NBTTagCompound screen=new NBTTagCompound();
         loaded.panel(null,screen);
         check(screen.getInteger("First")==3 && screen.getInteger("Stored")==385,"stored energy and priority");
+    }
+    private static void handling() {
+        net.minecraft.block.state.IBlockState north = net.minecraft.init.Blocks.FURNACE.getDefaultState();
+        net.minecraft.block.state.IBlockState east = north.withProperty(net.minecraft.block.BlockHorizontal.FACING, EnumFacing.EAST);
+        net.minecraft.block.state.IBlockState air = net.minecraft.init.Blocks.AIR.getDefaultState();
+        for (TileEntity tile : new TileEntity[] {new OrderFiller(), new VehicleLoader(), new PowerPanel(), new SampleCase(), new newearth.ManufacturingTile()}) {
+            check(!tile.shouldRefresh(null, BlockPos.ORIGIN, north, east), "a wrench keeps the contents");
+            check(tile.shouldRefresh(null, BlockPos.ORIGIN, north, air), "a removed machine is discarded");
+        }
+        net.minecraft.entity.player.EntityPlayer player = new net.minecraft.entity.player.EntityPlayer(newearth.scout.ScoutProbe.WORLD,
+                new com.mojang.authlib.GameProfile(new java.util.UUID(1, 3), "probe")) {
+            @Override public boolean isSpectator() { return false; }
+            @Override public boolean isCreative() { return false; }
+        };
+        OrderFiller order = new OrderFiller();
+        order.configure(0, new ItemStack(Items.GOLD_INGOT), 2);
+        order.stock.setStackInSlot(0, new ItemStack(Items.GOLD_INGOT));
+        order.stock.getStackInSlot(0).grow(1);
+        new OutpostMenu(player, order).getSlot(0).onSlotChanged();
+        check(order.ready, "a stack changed in place reaches the machine");
+        VehicleLoader gone = new VehicleLoader();
+        OutpostMenu open = new OutpostMenu(player, gone);
+        player.inventory.setItemStack(new ItemStack(Items.EMERALD, 10));
+        gone.invalidate();
+        open.slotClick(0, 0, net.minecraft.inventory.ClickType.PICKUP, player);
+        check(gone.empty() && player.inventory.getItemStack().getCount() == 10, "a removed machine takes no items");
     }
     private static void display() {
         SampleCase c=new SampleCase();

@@ -55,6 +55,7 @@ public final class PackedScout extends Item {
         p.setHeldItem(EnumHand.MAIN_HAND,stack);
         if(p.getHeldItemMainhand()!=stack)return;
         r.setDead();
+        r.trunk.clear(); // A trunk window that is still open must not hand the cargo out again.
         p.inventory.markDirty();
         say(p,"已收车 · 剩余电量 "+r.percent()+"% · 后备箱已保留");
     }

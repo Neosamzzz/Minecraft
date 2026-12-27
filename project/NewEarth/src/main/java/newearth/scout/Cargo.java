@@ -45,7 +45,7 @@ final class Cargo {
             for(int i=0;i<SIZE;i++){
                 Slot old=chest.getSlot(i);
                 Slot slot=new Slot(this,i,old.xPos,old.yPos){
-                    @Override public boolean isItemValid(ItemStack stack){return isItemValidForSlot(getSlotIndex(),stack);}
+                    @Override public boolean isItemValid(ItemStack stack){return !car.isDead&&isItemValidForSlot(getSlotIndex(),stack);}
                 };
                 slot.slotNumber=i;
                 chest.inventorySlots.set(i,slot);

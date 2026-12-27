@@ -93,6 +93,11 @@ public final class ManufacturingTile extends TileEntityLockable implements ITick
                 && existing.getCount() + result.getCount() <= existing.getMaxStackSize();
     }
 
+    /** A wrench only turns the block, so the contents have to stay. */
+    @Override public boolean shouldRefresh(net.minecraft.world.World world, net.minecraft.util.math.BlockPos pos, IBlockState before, IBlockState after) {
+        return before.getBlock() != after.getBlock();
+    }
+
     @Override public void update() {
         if (world == null || world.isRemote) return;
         chargeFromBattery();

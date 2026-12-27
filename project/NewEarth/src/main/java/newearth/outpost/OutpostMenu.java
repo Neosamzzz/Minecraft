@@ -25,7 +25,13 @@ public final class OutpostMenu extends Container {
         for (int i = 0; i < slots; i++) {
             addSlotToContainer(new SlotItemHandler(((StockTile)tile).stock, i, 37 + i%9*18, first + i/9*18) {
                 @Override public boolean isItemValid(ItemStack stack) {
-                    return !(tile instanceof OrderFiller) && super.isItemValid(stack);
+                    return !tile.isInvalid() && !(tile instanceof OrderFiller) && super.isItemValid(stack);
+                }
+                @Override public boolean canTakeStack(EntityPlayer p) { return !tile.isInvalid() && super.canTakeStack(p); }
+                // Vanilla clicks change the stack in place, which the item handler does not notice.
+                @Override public void onSlotChanged() {
+                    super.onSlotChanged();
+                    ((StockTile)tile).contentsChanged();
                 }
             });
         }
