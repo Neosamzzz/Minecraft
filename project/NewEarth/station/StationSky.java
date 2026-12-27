@@ -40,7 +40,7 @@ final class StationSky extends SkyProviderOrbit {
         }
     }
 
-    private static DynamicTexture surface, ice;
+    private static DynamicTexture surface, ice, parent;
     private static OrbitSurface loaded;
     /** Seconds for one planet to recede, and again for the next one to approach. The last world comes in slowly. */
     private static final double LEG = 12, HOMECOMING = 22;
@@ -105,6 +105,8 @@ final class StationSky extends SkyProviderOrbit {
     private static final class Panorama {
         final int width, height;
         final int[] pixels;
+        /** For a moon, the globe of its planet. */
+        Panorama companion;
         Panorama(BufferedImage img) {
             width = img.getWidth();
             height = img.getHeight();
@@ -117,19 +119,34 @@ final class StationSky extends SkyProviderOrbit {
         if (fetching == body) return;
         fetching = body;
         next = CompletableFuture.supplyAsync(() -> {
-            String path = body == OrbitSurface.EARTH ? "/earth-limb.jpg" : "/newearth/station/" + body.key + ".jpg";
-            try (InputStream in = StationSky.class.getResourceAsStream(path)) {
-                if (in == null) throw new IOException("Missing " + path);
-                BufferedImage img = ImageIO.read(in);
-                if (img == null) throw new IOException("Invalid " + path);
-                return new Panorama(img);
-            } catch (IOException ex) {
-                throw new IllegalStateException("Could not load orbital surface " + path, ex);
-            }
+            Panorama img = read(body == OrbitSurface.EARTH ? "/earth-limb.jpg" : "/newearth/station/" + body.key + ".jpg");
+            if (body.parent != null) img.companion = read("/newearth/station/" + body.key + "-parent.png");
+            return img;
         });
     }
 
-    /** Keep one panorama on the GPU irrespective of the number of destinations. */
+    private static Panorama read(String path) {
+        try (InputStream in = StationSky.class.getResourceAsStream(path)) {
+            if (in == null) throw new IOException("Missing " + path);
+            BufferedImage img = ImageIO.read(in);
+            if (img == null) throw new IOException("Invalid " + path);
+            return new Panorama(img);
+        } catch (IOException ex) {
+            throw new IllegalStateException("Could not load orbital surface " + path, ex);
+        }
+    }
+
+    private static DynamicTexture upload(DynamicTexture old, Panorama img) {
+        if (old != null) old.deleteGlTexture();
+        if (img == null) return null;
+        DynamicTexture texture = new DynamicTexture(img.width, img.height);
+        System.arraycopy(img.pixels, 0, texture.getTextureData(), 0, img.pixels.length);
+        texture.updateDynamicTexture();
+        texture.setBlurMipmap(true, false);
+        return texture;
+    }
+
+    /** Keep one panorama, and the parent of a moon, on the GPU irrespective of the number of destinations. */
     private static void select(OrbitSurface body) {
         if (loaded == body) return;
         boolean earth = body == OrbitSurface.EARTH;
@@ -137,11 +154,8 @@ final class StationSky extends SkyProviderOrbit {
         Panorama img = next.join();
         fetching = null;
         next = null;
-        if (surface != null) surface.deleteGlTexture();
-        surface = new DynamicTexture(img.width, img.height);
-        System.arraycopy(img.pixels, 0, surface.getTextureData(), 0, img.pixels.length);
-        surface.updateDynamicTexture();
-        surface.setBlurMipmap(true, false);
+        surface = upload(surface, img);
+        parent = upload(parent, img.companion);
         if (globe == 0) globe = glGenLists(1);
         glNewList(globe, GL_COMPILE);
         double start = earth ? .061 : body.belt() ? .02 : body.limb - (body.air ? .034 : .001);
@@ -274,6 +288,26 @@ final class StationSky extends SkyProviderOrbit {
         GlStateManager.color(1, 1, 1, 1);
     }
 
+    /** The parent planet of a moon, framed by the northern bridge windows. The moon itself is drawn over it. */
+    private void companion(OrbitSurface moon, double near) {
+        double radius = moon.span / 2;
+        // The glazing over the middle seat is clear from 2 to 32 degrees above the horizon.
+        double height = Math.min(17, radius + 6);
+        double half = 90 * Math.tan(Math.toRadians(radius)) * moon.parent.margin() * Math.pow(near, .85);
+        glPushMatrix();
+        glRotatef(spinAngle + 43, 0, 1, 0);
+        glRotated(height, 1, 0, 0);
+        glColor4d(1, 1, 1, Math.min(1, (1 - away) * 5));
+        GlStateManager.bindTexture(parent.getGlTextureId());
+        glBegin(GL_QUADS);
+        glTexCoord2f(0, 1); glVertex3d(-half, -half, -90);
+        glTexCoord2f(1, 1); glVertex3d(half, -half, -90);
+        glTexCoord2f(1, 0); glVertex3d(half, half, -90);
+        glTexCoord2f(0, 0); glVertex3d(-half, half, -90);
+        glEnd();
+        glPopMatrix();
+    }
+
     private void planet() {
         voyage();
         OrbitSurface body = shown == null ? StationOrbit.view : shown;
@@ -287,9 +321,10 @@ final class StationSky extends SkyProviderOrbit {
         glDisable(GL_ALPHA_TEST);
         glShadeModel(GL_SMOOTH);
         glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-        glPushMatrix();
         // Recede by a constant ratio. Shrinking the planet as well keeps it before the far plane.
         double near = Math.pow(DISTANT, -away * away * (3 - 2 * away));
+        if (body.parent != null) companion(body, near);
+        glPushMatrix();
         // Turn it so that its northern edge stays at the same height in the bridge windows.
         double dip = body.limb * Math.PI / 2;
         double edge = Math.atan2(near * Math.cos(dip), near * Math.sin(dip) + 1 - near);

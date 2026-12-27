@@ -283,7 +283,7 @@ tasks.register('stationJar', Jar) {
     from stationLayout
     from(orbitalAtlas) {
         into 'newearth/station'
-        include '*.jpg'
+        include '*.jpg', '*.png'
     }
     from file('station/earth-limb.jpg')
 }

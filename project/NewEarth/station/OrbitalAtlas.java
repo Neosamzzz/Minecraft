@@ -27,6 +27,7 @@ public final class OrbitalAtlas {
         if (!out.isDirectory() && !out.mkdirs()) throw new IOException("Cannot create " + out);
         // Earth shares the ocean panorama from the lift prototype.
         Arrays.stream(OrbitSurface.values()).parallel().filter(b -> b != OrbitSurface.EARTH).forEach(b -> paint(b, out));
+        Arrays.stream(OrbitSurface.values()).parallel().filter(b -> b.parent != null).forEach(b -> companion(b, out));
     }
 
     private static void paint(OrbitSurface body, File out) {
@@ -297,6 +298,8 @@ public final class OrbitalAtlas {
         int deep, shallow, low, high, wild, peak, cloud;
         double level, clouds;
         switch (body) {
+            case EARTH: deep = 0x0b2f6e; shallow = 0x2f93b4; low = 0x6d8a47; high = 0xb0a070; wild = 0x2f6336; peak = 0xffffff;
+                cloud = 0xffffff; level = -.30; clouds = -.12; break;
             case PROXIMA_B: deep = 0x1d2430; shallow = 0x4a4f4d; low = 0x7a3b1d; high = 0xc27b3e; wild = 0x4b2a16; peak = 0xe8d9cc;
                 cloud = 0xf3cfae; level = .14; clouds = -.38; break;
             case BARNARDA_C: deep = 0x07505f; shallow = 0x35b3a8; low = 0x5b2f86; high = 0x9a78b8; wild = 0x3c1b62; peak = 0xf4fbff;
@@ -357,6 +360,95 @@ public final class OrbitalAtlas {
         c = mix(c, tint(mix(0xffffff, 0xffe9cf, .5 * dawn), .92 + .12 * terrain(5 * u, 7 * w)), .93 * over);
         c = tint(c, .94 + .10 * dawn);
         return air(c, d, haze, rim, .0085, .66);
+    }
+
+    /** The parent planet as a lit globe on a transparent square, sized for the sky of one moon. */
+    private static void companion(OrbitSurface moon, File out) {
+        OrbitSurface body = moon.parent;
+        int size = (int)ceil(moon.span * body.margin() * 18), fine = 3;
+        BufferedImage img = new BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB);
+        for (int j = 0; j < size; ++j) for (int i = 0; i < size; ++i) {
+            double a = 0, r = 0, g = 0, b = 0;
+            int spare = 0;
+            for (int k = 0; k < fine * fine; k++) {
+                double x = ((i + (k % fine + .5) / fine) / size * 2 - 1) * body.margin();
+                double y = (1 - (j + (k / fine + .5) / fine) / size * 2) * body.margin();
+                double[] c = globe(body, moon.ordinal(), x, y);
+                a += c[1];
+                spare = (int)c[0];
+                r += (spare >> 16) * c[1];
+                g += (spare >> 8 & 255) * c[1];
+                b += (spare & 255) * c[1];
+            }
+            // Clear pixels keep a colour, so that filtering leaves no dark outline.
+            int c = a > 0 ? rgb(r / a, g / a, b / a) : spare;
+            img.setRGB(i, j, (int)round(a / (fine * fine) * 255) << 24 | c);
+        }
+        try {
+            if (!ImageIO.write(img, "png", new File(out, moon.key + "-parent.png"))) throw new IOException("No PNG encoder");
+        } catch (IOException ex) {
+            throw new UncheckedIOException(ex);
+        }
+    }
+
+    /** Colour and opacity at a point of the disc, y upwards, in planetary radii. */
+    private static double[] globe(OrbitSurface body, int turn, double px, double py) {
+        double roll = body == OrbitSurface.URANUS ? 1.42 : body == OrbitSurface.NEPTUNE ? .47
+                : body == OrbitSurface.SATURN ? -.21 : body == OrbitSurface.JUPITER ? .07 : .38;
+        double x = px * cos(roll) + py * sin(roll), y = py * cos(roll) - px * sin(roll);
+        // The same sun as on the ground below: from the east, a little north and behind the viewer.
+        double sx = .66 * cos(roll) + .34 * sin(roll), sy = .34 * cos(roll) - .66 * sin(roll), sz = .67;
+        double r = hypot(x, y), n = sqrt(max(0, 1 - r * r));
+        double edge = max(r, 1), sun = (x * sx + y * sy) / edge + n * sz, day = smooth((sun + .10) * 1.7);
+        boolean saturn = body == OrbitSurface.SATURN;
+        int haze, rim;
+        switch (body) {
+            case EARTH: haze = 0x6fa8ea; rim = 0xd8ecff; break;
+            case MARS: haze = 0xce7250; rim = 0xffd2a7; break;
+            case URANUS: haze = 0x9fe0e6; rim = 0xe9ffff; break;
+            case NEPTUNE: haze = 0x5c86f2; rim = 0xcfe0ff; break;
+            case BARNARDA_C: haze = 0x6fc7c9; rim = 0xe6fffb; break;
+            default: haze = 0xc89d7a; rim = 0xffefd1; break;
+        }
+        double alpha = r <= 1 ? 1 : .8 * exp((1 - r) / .012) * day;
+        int c = mix(haze, rim, .5);
+        if (r <= 1) {
+            double lon = atan2(x, n) * 1.5 + .37 * (turn % 5), lat = asin(max(-1, min(1, y))) * 1.5;
+            double arc = r < 1e-6 ? 1.5 : asin(r) / r * 1.5, u = x * arc + .9 * (turn % 5), w = -y * arc;
+            switch (body) {
+                case JUPITER: case SATURN:
+                    lon = atan2(x, n) * 1.5;
+                    c = bands(lon, (-lat + .32 * lon - .028 * lon * lon) / .91, saturn);
+                    break;
+                case URANUS: case NEPTUNE: {
+                    boolean storm = body == OrbitSurface.NEPTUNE;
+                    double z = (-lat + .28 * lon) / .9;
+                    c = gas(lon, lon, z - 17.3 * OrbitSurface.NEPTUNE.ordinal(), storm ? 0x15309a : 0x6fbecb,
+                            storm ? 0x5b8dff : 0xbdeeee, storm ? .85 : .32, storm);
+                    break;
+                }
+                case MARS: c = rock(u, w + .6, n, false); break;
+                default: c = living(1, u, u + 31.7 * body.ordinal(), w - 17.3 * body.ordinal(), n, body);
+            }
+            c = mix(c, haze, .75 * pow(1 - n, 2.2));
+            c = mix(c, rim, .45 * pow(1 - n, 7));
+            c = mix(0x04060b, c, day * (.55 + .45 * max(0, min(1, sun * 1.25))));
+        }
+        if (saturn) {
+            double open = Math.toRadians(15), q = hypot(x, y / sin(open)), f = (q - 1.19) / 1.14;
+            if (f > 0 && f < 1 && (y < 0 || r > 1)) {
+                double grain = .10 * sin(247 * f) + .07 * sin(54 * f) + .05 * sin(131 * f);
+                double solid = (f < .23 ? .24 : f < .67 ? .92 : f < .717 ? .05 : .68) * smooth(f * 40) * smooth((1 - f) * 60);
+                double depth = -y / tan(open), along = x * sx + y * sy + depth * sz;
+                double off = sqrt(max(0, q * q - along * along));
+                double lit = along < 0 ? .07 + .93 * smooth((off - .97) * 14) : 1;
+                int ice = tint(0xdcc49b, (1 + grain) * lit);
+                double total = solid + alpha * (1 - solid);
+                c = mix(c, ice, total > 0 ? solid / total : 1);
+                alpha = total;
+            } else if (r > 1 && alpha < .01) c = 0xdcc49b;
+        }
+        return new double[] {c, alpha};
     }
 
     // Signed, repeatable value noise. Rotate each octave to avoid an axis-aligned grid.
