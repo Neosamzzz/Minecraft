@@ -14,17 +14,17 @@
 | --- | --- | --- | --- |
 | A12 | GC 降落伞 `galacticraftcore:parachute` | `GCItems` 注册；`recipes/parachute_0.json` 等配方 | 颜色可选；取得不证明已装备或完成降落 |
 | A13 | GC 旗帜 `galacticraftcore:flag` | `GCItems` 注册；`recipes/flag.json` | 仅检测获得，不虚构已插旗判定 |
-| A14 | GC 月球车 `galacticraftcore:buggy` | `GCItems` 注册；`RecipeManagerGC` 中调用 `RecipeUtil.addBuggyBenchRecipe` 的 NASA 工作台车辆配方 | 核对图纸解锁；接受货舱变体，不检测实际驾驶 |
+| A14 | GC 星球车 `galacticraftcore:buggy` | `GCItems` 注册；`RecipeManagerGC` 中调用 `RecipeUtil.addBuggyBenchRecipe` 的 CNSA工程台车辆配方 | 核对图纸解锁；接受货舱变体，不检测实际驾驶 |
 | A15 | GC 氧气收集器 `galacticraftcore:collector` | `GCBlocks` 注册；`recipes/collector.json` | 工作依赖供电和环境，获得不等于已有氧气来源 |
 | A16 | GC 氧气压缩机 `galacticraftcore:oxygen_compressor` | `GCBlocks` 注册；`recipes/oxygen_compressor_0.json` | 与材料压缩机不同；核对物品元数据，不混入其他机器 |
 | B07 | GC 保暖衬垫 `galacticraftplanets:thermal_padding` | `AsteroidsItems` 注册；`ItemThermalPadding` 的可见部位元数据 0～3 | 任一部位即可；不声称穿一件或这一级可覆盖所有星球 |
 | B08 | EP 罐头 `extraplanets:canned_food` | `ExtraPlanets_Items` 注册；`ExtraPlanets_RecipeGeneration` 用 GC 空罐和熟食生成 0～3 配方 | 本机 `Custom Canned Food=true`；首版仅匹配 0～3，不把空罐、脱水原料都算作食品 |
-| C13 | GC 抓钩 `galacticraftplanets:grapple` | `AsteroidsItems` 注册；`recipes/grapple.json` 为铁锭和线 | 属于可提前制作的移动工具，不表示需先登陆小行星带 |
-| C14 | GC 自动采矿机 `galacticraftplanets:astro_miner` | `AsteroidsItems`、`RecipeManagerAsteroids` 的 NASA 工作台配方；`ItemAstroMiner` 的矿机基地检查 | 需要图纸与配套基地；代码拒绝部分部署情形，如轨道空间站，不能承诺全维度可用 |
-| C15 | GC 氧气密封器 `galacticraftcore:sealer` | `GCBlocks` 注册；`recipes/sealer.json` | 只证明设备获得，房间密封、通电和供氧另核 |
+| C13 | GC 攀援钩爪 `galacticraftplanets:grapple` | `AsteroidsItems` 注册；`recipes/grapple.json` 为铁锭和线 | 属于可提前制作的移动工具，不表示需先登陆小行星带 |
+| C14 | GC 太空采矿机 `galacticraftplanets:astro_miner` | `AsteroidsItems`、`RecipeManagerAsteroids` 的 CNSA工程台配方；`ItemAstroMiner` 的矿机基地检查 | 需要图纸与配套基地；代码拒绝部分部署情形，如轨道空间站，不能承诺全维度可用 |
+| C15 | GC 氧气供给机 `galacticraftcore:sealer` | `GCBlocks` 注册；`recipes/sealer.json` | 只证明设备获得，房间密封、通电和供氧另核 |
 | C16 | EP 高级电池 `extraplanets:advanced_battery` | `ExtraPlanets_Items` 注册；生成配方使用 GC 电池、压缩钛和 GC 火星方块 | 本机 `Custom Batteries=true`；与 GS 同名电池分开，不连入依赖关闭行星的 EP 终极电池配方 |
-| D08 | GS 地质扫描仪 `galaxyspace:geo_scanner` | `GSItems` 注册；`CraftingRecipesOverworld` 的装配配方；`ItemGeologicalScanner.onItemUse` | 工具消耗电量，存在岩层和地下流体等扫描逻辑；不声称能标出全部矿物 |
-| D09 | GS 电动喷气背包 `galaxyspace:jetpack` | `GSItems` 注册；`CraftingRecipesOverworld` 普通合成；`ItemJetpack.canFly` 与电量检查 | 需要电量和对应使用状态；不承诺无限飞行、免除氧气或完全替代宇航装备 |
+| D08 | GS 地质勘探仪 `galaxyspace:geo_scanner` | `GSItems` 注册；`CraftingRecipesOverworld` 的装配配方；`ItemGeologicalScanner.onItemUse` | 工具消耗电量，存在岩层和地下流体等扫描逻辑；不声称能标出全部矿物 |
+| D09 | GS 电力喷气背包 `galaxyspace:jetpack` | `GSItems` 注册；`CraftingRecipesOverworld` 普通合成；`ItemJetpack.canFly` 与电量检查 | 需要电量和对应使用状态；不承诺无限飞行、免除氧气或完全替代宇航装备 |
 | G07 | EP 铂锭 `extraplanets:tier11_items:5` | `ItemTier11Items.getItemList`；Kepler 的 `BiomeDecoratorKepler22bOres` 有铂矿生成分支 | 系外路线适配与掉落、冶炼待验；压缩铂为同物品元数据 6，不能混成铂锭 |
 | G08 | EP 彩色钻石 `extraplanets:tier11_items:0～4` | `ItemTier11Items.getItemList`；Kepler 地形装饰器有多色材料树和材料球实现 | 样本目标任一种即可，不接受普通钻石；最终核心配方另要求五色全部参与 |
 
@@ -40,7 +40,7 @@ G07、G08随开普勒阶段接入；彩钻样本目标接受任一种，核心�
 | EP 盖革计数器 | 已注册不等于配方和共存读数均已落实；不以此验收 GS / EP 全部环境防护 |
 | GS 多座火箭、流体货运火箭、物质操纵器 | `GSItems.initialize` 中对应注册为注释，不能根据类存在就写成当前可取得物品 |
 | 九阶结构配件与控制面板 | 九阶五类配件与控制面板已实现，制造关系由物品线维护；不逐个建立 FTB 节点 |
-| 最终能源核心 | 已接入 GS 装配机：五色钻石各1＋压缩铂4→`newearth:final_energy_core`；G07/G08 记录样本，J02 记录核心；核心消耗于黑洞引擎升级，航行校验十阶飞船身份 |
+| 最终能源核心 | 已接入 GS 元件装配机：五色钻石各1＋压缩铂4→`newearth:final_energy_core`；G07/G08 记录样本，J02 记录核心；核心消耗于黑洞引擎升级，航行校验十阶飞船身份 |
 
 ## 转配置时
 

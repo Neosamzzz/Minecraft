@@ -2,8 +2,8 @@
   "title": "大航海时代",
   "icon": "galaxyspace:assembly_machine 1 0",
   "description": [
-    "材料各有来处，火箭在这里成形。",
-    "任务自由完成；连线仅提示关系。"
+    "四处搬材料，回来造四级火箭。",
+    "想先做哪个都行，连线只是提示。"
   ],
   "always_invisible": false,
   "group": 0,

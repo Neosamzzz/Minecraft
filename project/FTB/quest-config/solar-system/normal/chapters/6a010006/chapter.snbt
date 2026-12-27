@@ -1,7 +1,7 @@
 {
   "title": "离开故乡",
   "icon": "galaxyspace:gs_basic 1 23",
-  "description": ["太阳掠身后，航线已漫长。", "任务自由完成；连线仅提示关系。"],
+  "description": ["从海王星往外走，凑齐七阶火箭的材料。", "想先做哪个都行，连线只是提示。"],
   "always_invisible": false,
   "group": 0,
   "default_quest_shape": "circle",

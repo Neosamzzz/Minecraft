@@ -1,6 +1,6 @@
 {
   "title": "梦开始的地方",
-  "description": "获得 NASA 工作台",
+  "description": "获得 CNSA工程台",
   "icon": "galacticraftcore:rocket_workbench 1 0",
   "x": -8.71875,
   "y": 3.4375,
@@ -9,7 +9,7 @@
   "tasks": [
     {
       "uid": "6a210103",
-      "title": "获得 NASA 工作台",
+      "title": "获得 CNSA工程台",
       "type": "ftbquests:item",
       "items": [
         {

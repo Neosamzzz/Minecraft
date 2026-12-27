@@ -1,7 +1,7 @@
 {
   "title": "红色星球",
   "icon": "galacticraftplanets:item_basic_mars 1 2",
-  "description": ["人类的下一步——赤色星球。", "任务自由完成；连线仅提示关系。"],
+  "description": ["坐上二级火箭，去火星。", "想先做哪个都行，连线只是提示。"],
   "always_invisible": false,
   "group": 0,
   "default_quest_shape": "circle",

@@ -1,6 +1,6 @@
 {
   "title": "月球驾照",
-  "description": "获得月球车",
+  "description": "获得星球车",
   "icon": "galacticraftcore:buggy 1 0",
   "x": 8.875,
   "y": -1.40625,
@@ -11,7 +11,7 @@
   "tasks": [
     {
       "uid": "6a21010e",
-      "title": "获得月球车",
+      "title": "获得星球车",
       "type": "ftbquests:item",
       "items": [
         {

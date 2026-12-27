@@ -1,6 +1,6 @@
 {
   "title": "失败的Man",
-  "description": "获得抓钩",
+  "description": "获得攀援钩爪",
   "icon": "galacticraftplanets:grapple 1 0",
   "x": -12.15625,
   "y": 7.34375,
@@ -11,7 +11,7 @@
   "tasks": [
     {
       "uid": "6a21030d",
-      "title": "获得抓钩",
+      "title": "获得攀援钩爪",
       "type": "ftbquests:item",
       "items": [
         {

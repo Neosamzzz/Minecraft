@@ -1,6 +1,6 @@
 {
   "title": "大跃进",
-  "description": "获得 GS 装配机",
+  "description": "获得元件装配机",
   "icon": "galaxyspace:assembly_machine 1 0",
   "x": -1.75,
   "y": 1.78125,
@@ -11,7 +11,7 @@
   "tasks": [
     {
       "uid": "6a210309",
-      "title": "获得 GS 装配机",
+      "title": "获得元件装配机",
       "type": "ftbquests:item",
       "items": [
         {

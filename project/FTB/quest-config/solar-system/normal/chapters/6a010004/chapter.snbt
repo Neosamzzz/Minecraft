@@ -1,7 +1,7 @@
 {
   "title": "木星和它的朋友们",
   "icon": "galaxyspace:gs_basic 1 12",
-  "description": ["四颗卫星，四种落脚处。", "任务自由完成；连线仅提示关系。"],
+  "description": ["木星有四颗大卫星，挨个转一圈。", "想先做哪个都行，连线只是提示。"],
   "always_invisible": false,
   "group": 0,
   "default_quest_shape": "circle",

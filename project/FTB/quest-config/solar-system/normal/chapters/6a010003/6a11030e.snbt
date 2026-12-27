@@ -1,6 +1,6 @@
 {
   "title": "全自动矿工",
-  "description": "获得自动采矿机",
+  "description": "获得太空采矿机",
   "icon": "galacticraftplanets:astro_miner 1 0",
   "x": -8.5625,
   "y": 7.375,
@@ -11,7 +11,7 @@
   "tasks": [
     {
       "uid": "6a21030e",
-      "title": "获得自动采矿机",
+      "title": "获得太空采矿机",
       "type": "ftbquests:item",
       "items": [
         {

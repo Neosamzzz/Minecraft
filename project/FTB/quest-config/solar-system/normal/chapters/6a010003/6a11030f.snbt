@@ -1,6 +1,6 @@
 {
   "title": "诶盆友空气给一下",
-  "description": "获得氧气密封器",
+  "description": "获得氧气供给机",
   "icon": "galacticraftcore:sealer 1 0",
   "x": -5.53125,
   "y": 7.34375,
@@ -11,7 +11,7 @@
   "tasks": [
     {
       "uid": "6a21030f",
-      "title": "获得氧气密封器",
+      "title": "获得氧气供给机",
       "type": "ftbquests:item",
       "items": [
         {

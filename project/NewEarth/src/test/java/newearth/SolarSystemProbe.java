@@ -302,7 +302,8 @@ public final class SolarSystemProbe {
             check(names.getProperty("item.wafer.diamond_wafer.name") != null, "Repurposed wafer has a localized name: " + language);
             check(names.values().stream().noneMatch(value -> value.toString().contains("2.0")), "No 2.0 label remains: " + language);
             check(names.getProperty("planet.MercuryEP").contains("EP"), "Dual Mercury destinations remain distinguishable: " + language);
-            check(names.values().stream().filter(value -> value.toString().contains("EP")).count() == 2,
+            check(names.stringPropertyNames().stream().filter(key -> key.startsWith("planet.") || key.startsWith("moon."))
+                    .filter(key -> names.getProperty(key).contains("EP")).count() == 2,
                     "Only the two retained dual planets need source labels: " + language);
         }
     }

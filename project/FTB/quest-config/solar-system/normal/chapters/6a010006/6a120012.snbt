@@ -1,11 +1,11 @@
 {
-  "title": "远方压成一块板",
+  "title": "船板升级",
   "description": "获得钨基复合板",
   "icon": "newearth:composite_plate 1 0",
   "x": 1.875,
   "y": 4.6875,
   "text": [
-    "钨、钯和火山锭，最后压成了同一块船板。"
+    "六阶强化板配上钨、钯和火山岩锭。七阶火箭从头到尾都用它。"
   ],
   "optional": false,
   "tasks": [

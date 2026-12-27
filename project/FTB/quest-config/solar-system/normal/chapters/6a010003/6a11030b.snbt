@@ -1,6 +1,6 @@
 {
   "title": "拼好船",
-  "description": "获得火箭装配机",
+  "description": "获得火箭组装台",
   "icon": "galaxyspace:rocket_assembler 1 0",
   "x": 3.78125,
   "y": 3.15625,
@@ -11,7 +11,7 @@
   "tasks": [
     {
       "uid": "6a21030b",
-      "title": "获得火箭装配机",
+      "title": "获得火箭组装台",
       "type": "ftbquests:item",
       "items": [
         {

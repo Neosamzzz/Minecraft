@@ -1,6 +1,6 @@
 {
   "title": "石油大亨",
-  "description": "获得地质扫描仪",
+  "description": "获得地质勘探仪",
   "icon": "galaxyspace:geo_scanner 1 0",
   "x": -3.5625,
   "y": 7.09375,
@@ -11,7 +11,7 @@
   "tasks": [
     {
       "uid": "6a210408",
-      "title": "获得地质扫描仪",
+      "title": "获得地质勘探仪",
       "type": "ftbquests:item",
       "items": [
         {
