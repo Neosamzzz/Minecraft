@@ -12,6 +12,7 @@ import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.FieldInsnNode;
 import org.objectweb.asm.tree.InsnList;
 import org.objectweb.asm.tree.IntInsnNode;
+import org.objectweb.asm.tree.JumpInsnNode;
 import org.objectweb.asm.tree.MethodInsnNode;
 import org.objectweb.asm.tree.MethodNode;
 import org.objectweb.asm.tree.VarInsnNode;
@@ -26,6 +27,8 @@ public final class StationLampPlugin implements IFMLLoadingPlugin, IClassTransfo
     private static final String LAMP = "micdoodle8.mods.galacticraft.core.tile.TileEntityArclamp";
     private static final String HOOK = "newearth/preview/StationServices";
     private static final String RENDERER = "com.dhj.actinium.render.terrain.compile.pipeline.VintageBlockRenderer";
+    private static final String LOD_QUEUE =
+            "com.seibel.distanthorizons.core.api.internal.chunkUpdating.ChunkUpdateQueueManager";
 
     public String[] getASMTransformerClass() {
         return Boolean.getBoolean("newearth.station") ? new String[]{getClass().getName()} : new String[0];
@@ -40,6 +43,7 @@ public final class StationLampPlugin implements IFMLLoadingPlugin, IClassTransfo
         if (bytes == null) return null;
         if ("net.minecraft.world.chunk.Chunk".equals(mapped)) return columnStart(bytes);
         if (RENDERER.equals(mapped)) return renderMaterials(bytes);
+        if (LOD_QUEUE.equals(mapped)) return deferredLod(bytes);
         if (!LAMP.equals(mapped)) return bytes;
         ClassNode node = new ClassNode();
         new ClassReader(bytes).accept(node, 0);
@@ -50,6 +54,7 @@ public final class StationLampPlugin implements IFMLLoadingPlugin, IClassTransfo
             boolean light = method.name.equals("lightArea") && method.desc.equals("()V");
             boolean dark = method.name.equals("setDarkerAir");
             if (!tick && !light && !dark) continue;
+            if (light) skipMissingNeighbours(method, node.name);
             for (AbstractInsnNode insn : method.instructions.toArray()) {
                 if (insn.getOpcode() != Opcodes.INVOKEVIRTUAL) continue;
                 MethodInsnNode call = (MethodInsnNode) insn;
@@ -89,6 +94,39 @@ public final class StationLampPlugin implements IFMLLoadingPlugin, IClassTransfo
         ClassWriter writer = new ClassWriter(0);
         node.accept(writer);
         return writer.toByteArray();
+    }
+
+    // Only the neighbour loop has an explicit "null means skip this side"
+    // branch. The other four lookups have different contracts.
+    private static void skipMissingNeighbours(MethodNode method, String lamp) {
+        MethodInsnNode target = null;
+        String vec = "micdoodle8/mods/galacticraft/api/vector/BlockVec3";
+        for (AbstractInsnNode n : method.instructions.toArray()) {
+            if (n.getOpcode() != Opcodes.INVOKEVIRTUAL) continue;
+            MethodInsnNode call = (MethodInsnNode) n;
+            if (!call.owner.equals(vec) || !call.name.equals("getBlockStateSafe_noChunkLoad")
+                    || !call.desc.equals("(Lnet/minecraft/world/World;)Lnet/minecraft/block/state/IBlockState;"))
+                continue;
+            AbstractInsnNode store = nextOpcode(call);
+            if (!(store instanceof VarInsnNode) || store.getOpcode() != Opcodes.ASTORE) continue;
+            AbstractInsnNode read = nextOpcode(store);
+            if (!variable(read, Opcodes.ALOAD, ((VarInsnNode) store).var)) continue;
+            AbstractInsnNode branch = nextOpcode(read);
+            if (branch == null || branch.getOpcode() != Opcodes.IFNONNULL) continue;
+            if (target != null) return;
+            target = call;
+        }
+        if (target == null) return;
+        method.instructions.insertBefore(target, new VarInsnNode(Opcodes.ALOAD, 0));
+        method.instructions.set(target, new MethodInsnNode(Opcodes.INVOKESTATIC, HOOK, "lampNeighbour",
+                "(L" + vec + ";Lnet/minecraft/world/World;L" + lamp + ";)Lnet/minecraft/block/state/IBlockState;", false));
+        method.maxStack++;
+    }
+
+    private static AbstractInsnNode nextOpcode(AbstractInsnNode previous) {
+        AbstractInsnNode n = previous.getNext();
+        while (n != null && n.getOpcode() < 0) n = n.getNext();
+        return n;
     }
 
     // Only lower the initial Y of the client height scan. Keep vanilla's
@@ -131,6 +169,47 @@ public final class StationLampPlugin implements IFMLLoadingPlugin, IClassTransfo
 
     private static boolean variable(AbstractInsnNode insn, int opcode, int index) {
         return insn instanceof VarInsnNode && insn.getOpcode() == opcode && ((VarInsnNode) insn).var == index;
+    }
+
+    // DH 3.3.3 immediately polls a not-yet-due chunk again for up to 250 ms.
+    // Instrument only the return after that requeue. A successful dispatch,
+    // an empty queue and all executor errors keep their original control flow.
+    private static byte[] deferredLod(byte[] bytes) {
+        ClassNode node = new ClassNode();
+        new ClassReader(bytes).accept(node, 0);
+        String queue = node.name.substring(0, node.name.lastIndexOf('/') + 1) + "ChunkPosQueue";
+        String descriptor = "L" + queue + ";";
+        if (node.fields.stream().noneMatch(f -> f.name.equals("preUpdateQueue") && f.desc.equals(descriptor)
+                && (f.access & Opcodes.ACC_STATIC) == 0))
+            return bytes;
+        for (MethodNode method : node.methods) {
+            if (!method.name.equals("tryDispatchReadyChunkUpdate") || !method.desc.equals("()V")) continue;
+            for (AbstractInsnNode n : method.instructions.toArray()) {
+                if (!(n instanceof FieldInsnNode) || n.getOpcode() != Opcodes.GETSTATIC
+                        || !((FieldInsnNode) n).name.equals("UPDATE_DEBOUNCE_NANOS")) continue;
+                AbstractInsnNode compare = n.getNext();
+                if (compare == null || compare.getOpcode() != Opcodes.LCMP || compare.getNext() == null
+                        || compare.getNext().getOpcode() != Opcodes.IFGE) return bytes;
+                AbstractInsnNode end = ((JumpInsnNode) compare.getNext()).label;
+                for (AbstractInsnNode it = compare.getNext().getNext(); it != null && it != end; it = it.getNext()) {
+                    if (!(it instanceof MethodInsnNode) || it.getOpcode() != Opcodes.INVOKEVIRTUAL) continue;
+                    MethodInsnNode call = (MethodInsnNode) it;
+                    AbstractInsnNode exit = nextOpcode(call);
+                    if (!call.owner.equals(queue) || !call.name.equals("addItem") || !call.desc.endsWith(")V")
+                            || exit == null || exit.getOpcode() != Opcodes.RETURN) continue;
+                    InsnList tail = new InsnList();
+                    tail.add(new VarInsnNode(Opcodes.ALOAD, 0));
+                    tail.add(new FieldInsnNode(Opcodes.GETFIELD, node.name, "preUpdateQueue", descriptor));
+                    tail.add(new MethodInsnNode(Opcodes.INVOKEVIRTUAL, queue, "isEmpty", "()Z", false));
+                    tail.add(new MethodInsnNode(Opcodes.INVOKESTATIC, HOOK, "idleLod", "(Z)V", false));
+                    method.instructions.insert(it, tail);
+                    ClassWriter writer = new ClassWriter(0);
+                    node.accept(writer);
+                    return writer.toByteArray();
+                }
+            }
+        }
+        return bytes;
     }
 
     // Actinium repeats the material and block lookup per quad. Restrict the

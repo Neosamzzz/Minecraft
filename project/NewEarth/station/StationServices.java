@@ -6,6 +6,8 @@ import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.locks.LockSupport;
+import micdoodle8.mods.galacticraft.api.vector.BlockVec3;
 import micdoodle8.mods.galacticraft.core.GCBlocks;
 import micdoodle8.mods.galacticraft.core.dimension.WorldProviderOverworldOrbit;
 import micdoodle8.mods.galacticraft.core.energy.tile.EnergyStorageTile;
@@ -18,6 +20,7 @@ import net.minecraft.block.Block;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.player.EntityPlayerMP;
+import net.minecraft.init.Blocks;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.EnumFacing;
@@ -45,9 +48,27 @@ public final class StationServices {
 
     private StationServices() {}
 
+    // Never block the client, server or an unrelated dimension. The queue has
+    // already released its lock and retained the original update timestamp.
+    public static void idleLod(boolean noPreUpdates) {
+        if (noPreUpdates && StationPreview.running()
+                && Thread.currentThread().getName().startsWith("DH-Chunk Update Queue [Space Station:"))
+            LockSupport.parkNanos(1_000_000L);
+    }
+
     private static boolean stationLamp(TileEntityArclamp lamp) {
         return StationPreview.running() && lamp.getWorld().provider instanceof WorldProviderOverworldOrbit
                 && Math.abs(lamp.getPos().getX() >> 4) <= 29 && Math.abs(lamp.getPos().getZ() >> 4) <= 29;
+    }
+
+    // GC uses a bedrock sentinel for an unloaded chunk. A lamp should neither
+    // pass through it nor light the vacuum in front of it as if it were a wall.
+    // A real bedrock block in a loaded chunk still receives normal lighting.
+    public static IBlockState lampNeighbour(BlockVec3 pos, World world, TileEntityArclamp lamp) {
+        IBlockState state = pos.getBlockStateSafe_noChunkLoad(world);
+        if (state == Blocks.BEDROCK.getDefaultState() && stationLamp(lamp)
+                && !world.isBlockLoaded(pos.toBlockPos(), false)) return null;
+        return state;
     }
 
     // GC has already verified breathable air at the destination. Preserve
