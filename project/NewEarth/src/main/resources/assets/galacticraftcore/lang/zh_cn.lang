@@ -1,5 +1,5 @@
 container.oxygensealer.name=氧气供给机
 container.oxygencollector.name=氧气收集器
 tile.machine4.11.name=高级压缩机（GC）
-tile.magnetic_table.description=放进去的材料不会掉出来，关掉界面也还在。按住 Shift 点击可以快捷放入。用漏斗送料和取货时，会自动重复上一次的合成。
+tile.magnetic_table.description=关闭界面后，放入的材料会保留。按住 Shift 点击可以快速放入物品。使用漏斗输入和输出时，自动重复上一次的合成。
 jei.magnetic_crafting.info=能保存物品的工作台，亦能使用漏斗输入的原料自动合成上次合成的物品。

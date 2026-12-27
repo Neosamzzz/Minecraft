@@ -41,9 +41,9 @@ public final class EnvironmentMonitor extends ConsoleTile implements ITickable {
     static String describe(int air) {
         switch (air) {
             case BLOCKED: return "探头被挡";
-            case VACUUM: return "不能呼吸";
-            case REGULATED: return "能呼吸，恒温";
-            case AIR: return "能呼吸";
+            case VACUUM: return "不可呼吸";
+            case REGULATED: return "可呼吸，恒温";
+            case AIR: return "可呼吸";
             default: return "未知";
         }
     }
@@ -58,7 +58,7 @@ public final class EnvironmentMonitor extends ConsoleTile implements ITickable {
     @Override void panel(OutpostMenu menu, NBTTagCompound data) {
         int air = sample(world, pos.offset(facing()));
         data.setString("Air", describe(air));
-        String state = "没接供氧机";
+        String state = "未连接供氧机";
         BlockPos back = pos.offset(facing().getOpposite());
         TileEntity te = world.isBlockLoaded(back) ? world.getTileEntity(back) : null;
         if (te instanceof TileEntityOxygenSealer) {

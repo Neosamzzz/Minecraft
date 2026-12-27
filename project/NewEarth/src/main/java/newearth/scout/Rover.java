@@ -91,31 +91,31 @@ public class Rover extends Entity {
     }
     private boolean upgraded;
     private void install(EntityPlayer player, EnumHand hand){
-        if (upgraded) {PackedScout.say(player,"这辆车已经改装过了");return;}
+        if (upgraded) {PackedScout.say(player,"该车辆已安装飞行改装件");return;}
         if (!folded() || !onGround || Math.hypot(motionX,motionZ)>.005 || Math.abs(speed)>.005 || isBeingRidden()) {
-            PackedScout.say(player,"先把车停稳，让乘客下车");return;
+            PackedScout.say(player,"请先停稳车辆并让乘客下车");return;
         }
         upgraded=true;
         if(!player.capabilities.isCreativeMode)player.getHeldItem(hand).shrink(1);
         world.playSound(null,getPosition(),net.minecraft.init.SoundEvents.BLOCK_ANVIL_USE,SoundCategory.BLOCKS,.5f,1.4f);
-        PackedScout.say(player,"改装好了，上车后按 R 切换形态");
+        PackedScout.say(player,"改装完成，上车后按 R 切换形态");
     }
     void requestChange(EntityPlayer p){
         if(seat(p)!=0||direction!=0)return;
-        if(!upgraded){PackedScout.say(p,"还不能飞。去土星的残骸里找飞行核心，做个飞行改装件");return;}
+        if(!upgraded){PackedScout.say(p,"需要飞行改装件。所需的飞行核心可在土星的飞行器残骸中找到");return;}
         if(phase!=0&&(!flight.grounded||Math.abs(flight.pitch)>1||Math.abs(flight.bank)>1)){
-            PackedScout.say(p,"先降落停平，再按 R 收回");
+            PackedScout.say(p,"请先平稳降落，再切换形态");
             return;
         }
         if(!onGround||Math.hypot(motionX,motionZ)>.005||Math.abs(speed)>.005){
-            PackedScout.say(p,"先停稳，再切换形态");return;
+            PackedScout.say(p,"请先停稳车辆，再切换形态");return;
         }
         if(occupant(2)!=null||occupant(3)!=null){
-            PackedScout.say(p,"后排还有人，不能切换");return;
+            PackedScout.say(p,"后排有乘客，无法切换形态");return;
         }
         int end=phase==0?Pivot.LAST:0;
         if(!Pivot.clear(this,phase,end)){
-            PackedScout.say(p,"旁边或头顶地方不够");return;
+            PackedScout.say(p,"车辆周围或上方空间不足");return;
         }
         direction=end>phase?1:-1;
         flight.reset();
@@ -132,7 +132,7 @@ public class Rover extends Entity {
         if(direction==0)return;
         if(!Pivot.clear(this,phase,phase+direction)){
             if(ticksExisted%25==0&&occupant(0) instanceof EntityPlayer)
-                PackedScout.say((EntityPlayer)occupant(0),"变形卡住了，挪开挡着的东西");
+                PackedScout.say((EntityPlayer)occupant(0),"变形受阻，请移开障碍物");
             return;
         }
         phase+=direction;
@@ -140,7 +140,7 @@ public class Rover extends Entity {
         if(phase==0||phase==Pivot.LAST){
             direction=0;
             if(occupant(0) instanceof EntityPlayer)
-                PackedScout.say((EntityPlayer)occupant(0),phase==0?"陆地形态，坐两个人":"按空格起飞，Shift 下降，按住 Alt 看四周");
+                PackedScout.say((EntityPlayer)occupant(0),phase==0?"陆地形态，可乘坐两人":"飞行形态，空格上升，Shift 下降，按住 Alt 自由观察");
         }
     }
     private void resizeHull(){
@@ -197,7 +197,7 @@ public class Rover extends Entity {
             return true;
         }
         if(!player.isSneaking()&&!world.isRemote&&!player.isRiding()){
-            if(!folded()&&!expanded()){PackedScout.say(player,"等变形完再上车");return true;}
+            if(!folded()&&!expanded()){PackedScout.say(player,"请等待变形完成");return true;}
             if(canFitPassenger(player))player.startRiding(this,true);
             else PackedScout.say(player,"座位已满");
         }

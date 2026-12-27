@@ -83,11 +83,11 @@ public final class ScoutPad extends Block {
         if(!player.getHeldItem(hand).isEmpty())return false;
         if(!w.isRemote){
             Port center=controller(w,p);
-            if(center==null)PackedScout.say(player,"充电板要单独铺成 5×5 才能用");
+            if(center==null)PackedScout.say(player,"充电板需铺成独立的 5×5 平台");
             else {
                 Rover car=center.vehicle();
-                String status=car==null?"平台上没有车":("电量 "+car.percent()+"%，"+
-                    (car.storedEnergy()>=Rover.CAPACITY?"已充满":center.charging()?"充电中":"没在充电，看看旁边的漫游车充能器有没有电"));
+                String status=car==null?"平台上没有车辆":("电量 "+car.percent()+"%，"+
+                    (car.storedEnergy()>=Rover.CAPACITY?"已充满":center.charging()?"充电中":"未充电，请检查相邻的漫游车充能器"));
                 PackedScout.say(player,status);
             }
         }

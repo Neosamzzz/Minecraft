@@ -153,7 +153,7 @@ final class Atmosphere {
     }
     void toggleDock(EntityPlayer p){
         if(dock!=null){stopDock(p,moored?"已解除停靠":"已取消自动停靠");return;}
-        if(r.energy()==0){PackedScout.say(p,"没电了，不能自动停靠");return;}
+        if(r.energy()==0){PackedScout.say(p,"电量不足，无法自动停靠");return;}
         List<BlockPos> pads=ScoutPad.nearby(r,16);
         for(BlockPos c:pads){
             if(ScoutPad.occupied(r,c))continue;
@@ -170,14 +170,14 @@ final class Atmosphere {
                 return;
             }
         }
-        PackedScout.say(p,pads.isEmpty()?"16 格内没有完整的 5×5 充电平台":"平台上有车，或者地方不够停");
+        PackedScout.say(p,pads.isEmpty()?"16 格内没有完整的 5×5 充电平台":"平台已被占用或空间不足");
     }
     private static double approach(double amount,double limit){
         return Math.copySign(Math.min(Math.abs(amount),Math.min(limit,Math.abs(amount)*.22+.025)),amount);
     }
     private void approachPad(EntityPlayer p){
         if(++dockingTicks>180||!ScoutPad.complete(r.world,dock)||ScoutPad.occupied(r,dock)){
-            stopDock(p,"平台用不了，停靠取消");return;
+            stopDock(p,"平台不可用，已取消停靠");return;
         }
         double x=r.posX,y=r.posY,z=r.posZ;
         double dx=dock.getX()+.5-x,dz=dock.getZ()+.5-z,dy=dock.getY()+ScoutPad.PLATE.maxY-y;
@@ -185,7 +185,7 @@ final class Atmosphere {
         List<AxisAlignedBB> blocks=r.world.getCollisionBoxes(null,new AxisAlignedBB(x-6,y-2,z-6,x+6,y+7,z+6));
         float nextPitch=pitch+MathHelper.clamp(-pitch,-5f,5f),nextBank=bank+MathHelper.clamp(-bank,-4f,4f);
         Hull h=new Hull(blocks,x,y,z,shape(nextPitch,nextBank));
-        if(h.blocked(r.rotationYaw)){stopDock(p,"旁边有东西挡着，停靠取消");return;}
+        if(h.blocked(r.rotationYaw)){stopDock(p,"附近有障碍物，已取消停靠");return;}
         pitch=nextPitch;bank=nextBank;
         float delta=MathHelper.wrapDegrees(dockYaw-r.rotationYaw);
         boolean level=pitch==0&&bank==0;
@@ -205,12 +205,12 @@ final class Atmosphere {
         h.move(vx,vy,vz,false,0);
         boolean touchdown=aligned&&h.grounded&&Math.abs(h.dy-dy)<.002;
         if(!touchdown&&(Math.abs(h.dx-vx)>Hull.EPS||Math.abs(h.dy-vy)>Hull.EPS||Math.abs(h.dz-vz)>Hull.EPS)){
-            stopDock(p,"路上有东西挡着，停靠取消");return;
+            stopDock(p,"路径受阻，已取消停靠");return;
         }
         applyMove(h,vx,vy,vz,0,p);
         if(touchdown){
             moored=true;dockingTicks=0;
-            PackedScout.say(p,"停好了，按空格起飞");
+            PackedScout.say(p,"已停靠，按空格起飞");
         }
     }
     void tick(){
@@ -225,7 +225,7 @@ final class Atmosphere {
                 keys=0;
                 if(++dockingTicks==16){
                     ScoutPad.Port pad=ScoutPad.controller(r.world,dock);
-                    if(pad!=null)PackedScout.say(pilot,(r.energy()>=Rover.CAPACITY?"电充满了":pad.charging()?"停好了，正在充电":"停好了，还没充上电")+"，按空格起飞");
+                    if(pad!=null)PackedScout.say(pilot,(r.energy()>=Rover.CAPACITY?"电量已满":pad.charging()?"已停靠，正在充电":"已停靠，尚未充电")+"，按空格起飞");
                 }
             }
         }

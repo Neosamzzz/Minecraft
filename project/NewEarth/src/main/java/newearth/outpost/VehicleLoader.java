@@ -24,11 +24,11 @@ public final class VehicleLoader extends StockTile implements ITickable {
     @Override public void update() {
         if (world.isRemote || mode == STOP || (world.getTotalWorldTime() + pos.toLong()) % 8 != 0) return;
         ScoutPad.Port pad = ScoutPad.beside(world, pos);
-        if (pad == null) { status = "旁边没有完整的平台"; return; }
+        if (pad == null) { status = "未连接完整的平台"; return; }
         IInventory trunk = pad.dockedTrunk();
-        if (trunk == null) { status = "等车停稳"; return; }
+        if (trunk == null) { status = "等待车辆停稳"; return; }
         InvWrapper car = new InvWrapper(trunk);
-        status = (mode == LOAD ? move(stock, car) : move(car, stock)) ? "正在装卸" : "没货可搬，或放不下";
+        status = (mode == LOAD ? move(stock, car) : move(car, stock)) ? "正在装卸" : "没有货物或空间不足";
     }
 
     // Both handlers are local, synchronous and under our control. Commit only what fits.
@@ -54,7 +54,7 @@ public final class VehicleLoader extends StockTile implements ITickable {
 
     @Override void panel(OutpostMenu menu, NBTTagCompound data) {
         ScoutPad.Port pad = ScoutPad.beside(world, pos);
-        data.setString("Port", pad == null ? "没接平台" : pad.berthState());
+        data.setString("Port", pad == null ? "未连接平台" : pad.berthState());
         data.setString("Status", mode == STOP ? "已暂停" : status);
         data.setInteger("Mode", mode);
     }

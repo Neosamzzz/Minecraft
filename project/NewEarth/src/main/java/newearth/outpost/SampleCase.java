@@ -15,28 +15,28 @@ public final class SampleCase extends ConsoleTile {
     @Override void use(EntityPlayer player) {
         ItemStack held = player.getHeldItemMainhand();
         if (sample.isEmpty()) {
-            if (held.isEmpty()) { tell(player, "手里拿一件东西再右键"); return; }
+            if (held.isEmpty()) { tell(player, "手持物品右键放入"); return; }
             sample = held.splitStack(1);
             discovery = player.getName();
             int[] visited = PlanetProjector.visited(player);
             source = 0;
             for (int id : visited) if (id == player.dimension) source = id;
             player.inventory.markDirty();
-            tell(player, "放进去了，标签写的是" + PlanetProjector.name(source) + "。空手潜行右键可以换");
+            tell(player, "已放入，来源标签为" + PlanetProjector.name(source) + "。空手潜行右键更换");
         } else if (held.isEmpty() && player.isSneaking()) {
             int[] visited = PlanetProjector.visited(player);
             int i = 0;
             while (i < visited.length && visited[i] != source) i++;
             source = visited[i == visited.length ? 0 : (i + 1) % visited.length];
             markDirty();
-            tell(player, "标签换成" + PlanetProjector.name(source));
+            tell(player, "来源标签已改为" + PlanetProjector.name(source));
             return;
         } else if (held.isEmpty()) {
             player.setHeldItem(EnumHand.MAIN_HAND, sample);
             sample = ItemStack.EMPTY;
             discovery = "";
         } else {
-            tell(player, sample.getDisplayName() + "，来自" + PlanetProjector.name(source) + "，" + discovery + " 放的");
+            tell(player, sample.getDisplayName() + "，来自" + PlanetProjector.name(source) + "，" + "由 " + discovery + " 放入");
             return;
         }
         visualChanged();

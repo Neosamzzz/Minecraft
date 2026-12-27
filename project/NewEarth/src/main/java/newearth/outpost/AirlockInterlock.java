@@ -147,31 +147,31 @@ public final class AirlockInterlock extends ConsoleTile implements ITickable {
         EnumFacing side = doorSide();
         AirlockInterlock other = partner(side);
         if (other == null || other.output != null || (output != null && output != side)) {
-            close("配对断开了"); return;
+            close("配对已断开"); return;
         }
         Door here = Door.inspect(world, pos, side);
         Door there = Door.inspect(world, other.pos, side.getOpposite());
         if (here == null || there == null || !compatible(here.control) || !compatible(there.control)) {
-            close("门框或红石设置不对"); return;
+            close("门框或红石设置有误"); return;
         }
         if (output != null) {
-            if (!there.closed || here.blocked) { close("另一头没关严或门口被挡"); return; }
+            if (!there.closed || here.blocked) { close("对侧未密封或门口受阻"); return; }
             status = here.open ? "通行中" : "正在开门";
             if (timer == 0 && !here.occupied()) close("已自动关门");
             return;
         }
-        if (waiting > MAX_WAIT) { close("超时，检查供氧和门框"); return; }
-        if (here.blocked || there.blocked) { close("门口被挡住了"); return; }
+        if (waiting > MAX_WAIT) { close("超时，请检查供氧和门框"); return; }
+        if (here.blocked || there.blocked) { close("门口有障碍物"); return; }
         if (!here.closed || !there.closed) {
-            status = "等两道门都关严"; stable = 0; return;
+            status = "等待两道门密封"; stable = 0; return;
         }
         int outside = here.air(true), inside = here.air(false);
-        if (outside < 0 || inside < 0) { status = "等两侧读数"; stable = 0; return; }
+        if (outside < 0 || inside < 0) { status = "等待两侧读数"; stable = 0; return; }
         if (((oxygenRequired || outside > 0) && inside <= 0) || (oxygenRequired && outside <= 0)) {
-            status = "氧气不够，等供氧"; stable = 0; return;
+            status = "氧气不足，等待供氧"; stable = 0; return;
         }
         // GC has no continuous pressure value. Leave a dwell period after a confirmed seal.
-        status = "马上开门";
+        status = "即将开门";
         stable += 5;
         if (stable >= DELAY) {
             waiting = 0;
@@ -188,14 +188,14 @@ public final class AirlockInterlock extends ConsoleTile implements ITickable {
         Door b = other == null ? null : Door.inspect(world, other.pos, side.getOpposite());
         data.setString("Here", describe(a));
         data.setString("There", describe(b));
-        data.setString("Status", other == null ? "没找到另一台，请对齐" : status);
+        data.setString("Status", other == null ? "未找到配对的联锁器" : status);
         data.setBoolean("Require", oxygenRequired);
         data.setString("Air", a == null ? "未连接" : EnvironmentMonitor.describe(a.air(false)));
     }
     private String describe(Door d) {
         if (d == null) return "检查门框";
         if (!compatible(d.control)) return "待配置";
-        return d.blocked ? "被挡住" : d.closed ? "已密封" : d.open ? "打开" : "正在关";
+        return d.blocked ? "受阻" : d.closed ? "已密封" : d.open ? "打开" : "正在关闭";
     }
     private boolean canSet(EntityPlayer p, TileEntityAirLockController c) {
         return c.ownerName.isEmpty() || c.ownerName.equals(p.getName()) || p.canUseCommand(2, "setblock");
@@ -204,13 +204,13 @@ public final class AirlockInterlock extends ConsoleTile implements ITickable {
         EnumFacing side = doorSide();
         AirlockInterlock other = partner(side);
         if (action == 1) { close("关闭"); return; }
-        if (other == null) { status = "没找到另一台"; return; }
+        if (other == null) { status = "未找到配对的联锁器"; return; }
         if (action == 3) {
             Door a = Door.inspect(world, pos, side);
             Door b = Door.inspect(world, other.pos, side.getOpposite());
-            if (a == null || b == null) { status = "两边都要有完整门框"; return; }
+            if (a == null || b == null) { status = "两侧均需完整门框"; return; }
             if (!canSet(menu.player, a.control) || !canSet(menu.player, b.control)) {
-                status = "要由门主来配置"; return;
+                status = "仅门主可以配置"; return;
             }
             close("已配置"); other.close("已配置");
             for (TileEntityAirLockController c : new TileEntityAirLockController[] {a.control, b.control}) {
@@ -225,7 +225,7 @@ public final class AirlockInterlock extends ConsoleTile implements ITickable {
             oxygenRequired = !oxygenRequired;
             markDirty();
         } else if (action == 0) {
-            if (other.output != null || other.waiting > 0) { status = "另一头正在用"; return; }
+            if (other.output != null || other.waiting > 0) { status = "对侧正在使用"; return; }
             if (output != null) { timer = HOLD; return; }
             waiting = 1; stable = 0; status = "正在检查两道门";
         }

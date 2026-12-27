@@ -18,21 +18,21 @@ public final class SafetyWinch extends ConsoleTile implements ITickable {
     @Override void use(EntityPlayer player) {
         if (attached != null) {
             if (attached.equals(player.getUniqueID())) { release(); tell(player, "安全绳已解开"); }
-            else tell(player, "有人在用这台绞盘");
+            else tell(player, "绞盘正在使用中");
             return;
         }
-        if (player.isRiding() || player.isElytraFlying()) { tell(player, "先下车或落地，再来系绳"); return; }
+        if (player.isRiding() || player.isElytraFlying()) { tell(player, "请先下车或落地"); return; }
         WeakReference<SafetyWinch> ref = LINES.get(player.getUniqueID());
         SafetyWinch old = ref == null ? null : ref.get();
         if (old != null && old != this && !old.isInvalid() && player.getUniqueID().equals(old.attached)) {
-            tell(player, "身上还系着一条，先解开"); return;
+            tell(player, "请先解开已有的安全绳"); return;
         }
         attached = player.getUniqueID();
         LINES.put(attached, new WeakReference<>(this));
         stalled = 0;
         previous = 0;
         visualChanged();
-        tell(player, "安全绳系好了，绳长 24 格。按住潜行往回收，再右键解开");
+        tell(player, "安全绳已系好，长 24 格。按住潜行收绳，再次右键解开");
     }
 
     private void clearLine() {
@@ -55,12 +55,12 @@ public final class SafetyWinch extends ConsoleTile implements ITickable {
         }
         Vec3d pull = new Vec3d(pos).add(.5,.5,.5).subtract(p.posX,p.posY+.85,p.posZ);
         double d = pull.length();
-        if (d > RANGE + 8) { release(); tell(p, "离绞盘太远，绳子脱开了"); return; }
+        if (d > RANGE + 8) { release(); tell(p, "距离绞盘过远，安全绳已脱开"); return; }
         if (p.isSneaking() && d > 1.6 && previous - d < .01) stalled++; else stalled = 0;
         previous = d;
         if (stalled >= 45) {
             release();
-            tell(p, "收绳时被卡住，绳子已解开");
+            tell(p, "收绳受阻，安全绳已解开");
             return;
         }
         if (d < 1 || (!p.isSneaking() && d < RANGE - 1)) return;
@@ -74,7 +74,7 @@ public final class SafetyWinch extends ConsoleTile implements ITickable {
         }
         if (pull.y > 0 && p.motionY > -.25) p.fallDistance = 0;
         if (world.getTotalWorldTime() % 20 == 0)
-            tell(p, p.isSneaking() ? "正在往回收，松开潜行就停" : "绳子到头了，按住潜行往回收");
+            tell(p, p.isSneaking() ? "正在收绳，松开潜行停止" : "安全绳已拉紧，按住潜行收绳");
     }
 
     @Override void writeVisual(NBTTagCompound data) {

@@ -83,7 +83,7 @@ public final class FlightPack {
             stack.removeSubCompound(TAG);
             for (ItemStack item : items)
                 if (!item.isEmpty() && !player.inventory.addItemStackToInventory(item)) player.dropItem(item, false);
-            player.sendStatusMessage(new TextComponentString("喷气背包里的物品已取出，放不下的掉在脚边"), true);
+            player.sendStatusMessage(new TextComponentString("喷气背包里的物品已取出，放不下的已掉落"), true);
             return;
         }
     }

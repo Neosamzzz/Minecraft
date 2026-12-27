@@ -26,7 +26,7 @@ public final class PackedScout extends Item {
             info.add("§7"+net.minecraft.client.resources.I18n.format("newearth.scout_schematic.hint"));
             n=factoryState();
         }
-        info.add(n.getBoolean("FlightUpgrade")?"§b能飞，开车时按 R 切换形态":"§7只能在地上开，装上飞行改装件就能飞");
+        info.add(n.getBoolean("FlightUpgrade")?"§b已安装飞行改装件，驾驶时按 R 切换形态":"§7安装飞行改装件后可以飞行");
         info.add("§b电量  "+(int)n.getDouble("Energy")+" / "+Rover.CAPACITY);
         info.add("§7后备箱  "+n.getCompoundTag("Cargo").getTagList("Items",10).tagCount()+" / "+Cargo.SIZE+" 格");
         info.add("§7对地面右键放车，空手潜行右键收车");
@@ -46,18 +46,18 @@ public final class PackedScout extends Item {
     }
     static void pack(Rover r,EntityPlayer p){
         if(r.isDead||p.getRidingEntity()!=null||!p.getHeldItemMainhand().isEmpty()){
-            say(p,"先下车，再空手潜行右键收车");return;
+            say(p,"请先下车，再空手潜行右键收车");return;
         }
-        if(!r.folded()){say(p,"先切回陆地形态，再收车");return;}
-        if(!r.onGround||Math.hypot(r.motionX,r.motionZ)>.005){say(p,"车辆还没停稳");return;}
-        if(r.isBeingRidden()){say(p,"先让乘客下车");return;}
+        if(!r.folded()){say(p,"请先切回陆地形态");return;}
+        if(!r.onGround||Math.hypot(r.motionX,r.motionZ)>.005){say(p,"车辆尚未停稳");return;}
+        if(r.isBeingRidden()){say(p,"请先让乘客下车");return;}
         ItemStack stack=capture(r);
         p.setHeldItem(EnumHand.MAIN_HAND,stack);
         if(p.getHeldItemMainhand()!=stack)return;
         r.setDead();
         r.trunk.clear(); // A trunk window that is still open must not hand the cargo out again.
         p.inventory.markDirty();
-        say(p,"车收好了，还有 "+r.percent()+"% 的电，后备箱里的东西都在");
+        say(p,"车辆已收起，剩余电量 "+r.percent()+"%，后备箱物品已保留");
     }
     static boolean fits(World w,double x,double y,double z,float yaw){
         BlockPos center=new BlockPos(x,y,z);
@@ -95,13 +95,13 @@ public final class PackedScout extends Item {
         double x=pos.getX()+.5,y=pos.getY()+ground.maxY,z=pos.getZ()+.5;
         float yaw=p.getHorizontalFacing().getHorizontalAngle();
         if(!fits(w,x,y,z,yaw)){
-            say(p,"这里放不下，找块 5×7 格左右的平地");return EnumActionResult.FAIL;
+            say(p,"空间不足，需要约 5×7 格的平地");return EnumActionResult.FAIL;
         }
         Rover car=deploy(w,x,y,z,yaw,state);
         if(car==null)return EnumActionResult.FAIL;
         stack.shrink(1);
         p.inventory.markDirty();
-        say(p,"右键上车，电量 "+car.percent()+"%");
+        say(p,"车辆已放置，电量 "+car.percent()+"%，右键上车");
         return EnumActionResult.SUCCESS;
     }
     static Rover deploy(World w,double x,double y,double z,float yaw,NBTTagCompound state){

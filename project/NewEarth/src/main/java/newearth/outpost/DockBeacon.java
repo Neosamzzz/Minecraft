@@ -88,9 +88,9 @@ public final class DockBeacon extends ConsoleTile {
     }
 
     private static String status(World w, BlockPos pos) {
-        if (!w.isAreaLoaded(pos, 5)) return "太远，看不到";
+        if (!w.isAreaLoaded(pos, 5)) return "距离过远";
         ScoutPad.Port port = ScoutPad.beside(w, pos);
-        return port == null ? "没接平台" : port.berthState();
+        return port == null ? "未连接平台" : port.berthState();
     }
 
     private static void select(EntityPlayerMP player, BlockPos target) {
@@ -115,7 +115,7 @@ public final class DockBeacon extends ConsoleTile {
             next = target.toLong() == saved.getLong(TARGET);
         }
         select(player, null);
-        tell(player, entries.isEmpty() ? "这个维度还没有导航信标" : "已关闭导航");
+        tell(player, entries.isEmpty() ? "当前维度没有导航信标" : "已关闭导航");
     }
     private static void update(EntityPlayerMP player) {
         NBTTagCompound saved = player.getEntityData();
