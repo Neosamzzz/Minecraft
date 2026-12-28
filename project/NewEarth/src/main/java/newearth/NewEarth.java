@@ -82,6 +82,9 @@ public final class NewEarth {
         EndDimension.bindCelestialBody();
         Manufacturing.install();
         ItemCatalogue.distinguishBatteries();
-        if (event.getSide().isClient()) ItemCatalogue.repairLegacyIcons();
+        if (event.getSide().isClient()) {
+            ItemCatalogue.repairLegacyIcons();
+            newearth.client.DrawerIconCulling.install();
+        }
     }
 }

@@ -4,6 +4,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.zip.ZipFile;
+import net.minecraft.util.EnumFacing;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.Vec3d;
 import newearth.InventoryTweaksTransformer;
 import org.objectweb.asm.*;
 import org.objectweb.asm.tree.*;
@@ -15,7 +18,37 @@ public final class DrawerAutoRefillProbe {
         if (!result) throw new AssertionError(message);
         checks++;
     }
+    private static void iconCulling() {
+        // A south-facing drawer at the origin: its front is the z = 1 plane, or z = 0.5 at half depth.
+        BlockPos drawer = BlockPos.ORIGIN;
+        EnumFacing south = EnumFacing.SOUTH;
+        check(DrawerIconCulling.inFront(new Vec3d(3, 2, 4), drawer, south, .5), "Viewer in front");
+        check(!DrawerIconCulling.inFront(new Vec3d(.5, .5, -5), drawer, south, .5), "Viewer behind");
+        check(!DrawerIconCulling.inFront(new Vec3d(5, .5, .7), drawer, south, .5), "Viewer beside a full drawer");
+        check(DrawerIconCulling.inFront(new Vec3d(5, .5, .7), drawer, south, 0), "Viewer beside a half drawer");
+        for (EnumFacing facing : EnumFacing.HORIZONTALS) {
+            Vec3d eye = new Vec3d(.5, 1.6, .5).add(new Vec3d(facing.getDirectionVec()).scale(8));
+            check(DrawerIconCulling.inFront(eye, drawer, facing, .5), "Front " + facing);
+            check(!DrawerIconCulling.inFront(eye, drawer, facing.getOpposite(), .5), "Back " + facing);
+            check(DrawerIconCulling.clear(eye, drawer, facing, .5, at -> false), "Open room " + facing);
+            BlockPos wall = drawer.offset(facing, 4);
+            check(!DrawerIconCulling.clear(eye, drawer, facing, .5,
+                    at -> facing.getAxis() == EnumFacing.Axis.X ? at.getX() == wall.getX() : at.getZ() == wall.getZ()),
+                    "Solid wall " + facing);
+        }
+        Vec3d upstairs = new Vec3d(2.5, 6.6, 6.5), room = new Vec3d(2.5, 1.6, 6.5);
+        check(!DrawerIconCulling.clear(upstairs, drawer, south, .5, at -> at.getY() == 4), "Floor hides the storage room");
+        check(DrawerIconCulling.clear(room, drawer, south, .5, at -> at.getY() == 4 || at.getY() == -1 || at.getZ() == 0),
+                "Neighbouring drawers and the ceiling do not hide the front");
+        check(DrawerIconCulling.clear(new Vec3d(12.5, 1.6, 1.3), drawer, south, .5, at -> at.getZ() == 0),
+                "Grazing view along a drawer wall");
+        check(DrawerIconCulling.clear(room, drawer, south, .5, at -> at.getZ() == 3 && at.getX() <= 0),
+                "A front half behind a pillar stays visible");
+        check(!DrawerIconCulling.clear(room, drawer, south, .5, at -> at.equals(new BlockPos(0, 0, 1))),
+                "A block against the front hides it");
+    }
     public static void main(String[] args) throws Exception {
+        iconCulling();
         Object player = new Object(), world = new Object();
         DrawerAutoRefill.PendingDeposit pending = new DrawerAutoRefill.PendingDeposit();
         check(!pending.consume(27, "minecraft:stone", 0, true), "Ordinary depletion refills");
