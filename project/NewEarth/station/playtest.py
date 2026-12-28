@@ -1,0 +1,281 @@
+"""Drive repeatable checks inside a disposable local NewEarth station, never the source instance."""
+
+import argparse
+from datetime import datetime
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+
+STATION = Path(__file__).resolve().parent
+ROOT = STATION.parents[2]
+RENDER = ROOT / ".local/newearth-render"
+GAME = RENDER / "station-check"
+CHECK = ROOT / "build/checks/newearth/station/playtest"
+MARKER = GAME / ".station-test"
+QUEUE = GAME / "steps.txt"
+PROPERTIES = (STATION.parent / "gradle.properties").read_text("utf8")
+VERSION = next(line.split("=", 1)[1].strip() for line in PROPERTIES.splitlines() if line.startswith("mod_version="))
+GUIDE = dict(re.findall(r'"([^"\n]+)\|(-?[\d .-]+)"', (STATION / "StationGuide.java").read_text("utf8")))
+
+# Moves specify settle ticks, x/y/z and yaw/pitch. Screenshots use the game framebuffer.
+ROUTES = {
+    "arrival": """
+go 80 @中央大厅
+shot arrival
+go 68 @下望电梯接驳
+shot elevator
+go 90 -38.5 146 23.5 -106 1
+shot junction
+go 160 -260.5 155 263.5 -42 4
+shot diagonal
+""",
+    "screens": """
+go 165 3.5 177.05 5.5 159 -5
+bench command
+shot command
+go 45 @选择指挥主屏
+open 0 180 -11 SOUTH
+shot pages
+page 3
+go 45 0.5 177.05 -2.9 180 -12
+wall PORT
+shot selected
+go 60 @硬盘柜与航标
+shot drives
+go 40 0.5 195 1 0 -9
+shot capacity
+go 155 @港口调度室
+go 155 0.5 177.05 -2.9 180 -12
+wall PORT
+shot returned
+go 35 @选择指挥主屏
+open 0 180 -11 SOUTH
+page 19
+go 47 0.5 177.05 -2.9 180 -12
+wall DECK
+shot restored
+""",
+    "freight": """
+go 155 -8 145.05 6 0 0
+open -9 146 7 NORTH
+shot lift
+lift
+input
+go 50 0.5 126 3 180 -7
+shot cargo
+go 269 @北桥中段
+delivered
+shot north-bridge
+go 130 -36.5 146 -174.5 180 -12
+shot receiving
+go 70 @制造与维修间
+shot workshop
+go 37 41.5 146 -175.5 -90 -12
+shot cpu
+go 45 @合成终端
+open 32 149 -180 SOUTH
+shot materials
+bars order
+button GuiCraftAmount plus10
+button GuiCraftAmount plus1
+button GuiCraftAmount plus1
+button GuiCraftAmount plus1
+button GuiCraftAmount plus1
+button GuiCraftAmount plus1
+button GuiCraftAmount plus1
+button GuiCraftAmount next
+button GuiCraftConfirm selectCPU
+shot order
+button GuiCraftConfirm start
+close
+go 95 @仓库面板
+open -45 149 -181 SOUTH
+shot delivery
+bars take
+bars store
+inventory
+shot collected
+close
+""",
+    "port": """
+go 180 @港口调度室
+shot vacant
+go 65 45.5 147 322.5 110 -5
+rocket
+go 48 48 158 329 132 24
+shot rocket
+go 60 6.5 167 316.5 180 -14
+shot telemetry
+go 55 @港口调度室
+bench dispatch
+shot dispatch
+go 159 @飞行器装卸库
+bench hangar
+shot hangar
+go 157 @主推进器大厅
+shot engine
+go 45 0.5 87.05 257.5 180 -9
+shot section
+""",
+    "rooms": """
+go 159 @领航员小舱
+shot cabin
+go 64 @观星套房
+shot suite
+go 68 @水培花园
+shot garden
+go 159 @光伏储能机房
+shot energy
+go 60 187.5 146 -40.5 180 -13
+shot grid
+go 60 @光伏观测廊
+shot solar
+go 164 @制氧充装间
+shot oxygen
+""",
+    "orbit": """
+sky saturn
+arrived saturn
+go 166 @南窗 · 行星环
+shot saturn
+go 162 @星图与通信厅
+shot projector
+sky mars
+arrived mars
+go 160 @站外远眺行星
+shot mars
+sky earth
+arrived earth
+""",
+}
+
+
+def init_profile(source):
+    if GAME.exists():
+        if GAME.resolve() != GAME or not MARKER.is_file() or not (GAME / ".isolated").is_file():
+            raise SystemExit(f"Refusing to use unmarked directory {GAME}")
+        return
+    if not (source / ".isolated").is_file() or source == GAME:
+        raise SystemExit("Provide an isolated reference instance using --source")
+    args = (source / "preview.args").read_text("utf8")
+    old = str(source).replace("\\", "\\\\")
+    if args.count(old) != 1 or "-Dnewearth.station=true" not in args:
+        raise SystemExit("Expected the standalone station preview launch arguments")
+    GAME.mkdir()
+    for folder in ("config", "mods", "resourcepacks", "shaderpacks"):
+        if (source / folder).is_dir():
+            shutil.copytree(source / folder, GAME / folder, ignore=shutil.ignore_patterns(
+                "NewEarth-StationPreview-*.jar", "NewEarth-StationTest-*.jar", "qa-windows.jar"))
+    shutil.copyfile(source / "options.txt", GAME / "options.txt")
+    args = args.replace(old, str(GAME).replace("\\", "\\\\"))
+    (GAME / "preview.args").write_text('"-Dnewearth.station.test=true"\n' + args, "utf8")
+    (GAME / ".isolated").touch()
+    MARKER.touch()
+
+
+def launch(options):
+    home = os.environ.get("NEWEARTH_JAVA_HOME") or Path(os.environ["APPDATA"]) / ".minecraft/runtime/java-runtime-epsilon"
+    java = Path(home) / "bin/java.exe"
+    if not java.is_file():
+        raise SystemExit("Set NEWEARTH_JAVA_HOME to the Java 25 runtime")
+    os.environ["NEWEARTH_JAVA_HOME"] = str(home)
+    if not options.no_build:
+        subprocess.run([str(ROOT / "dependencies/GalaxySpace/gradlew.bat"), "-p", "project/NewEarth",
+                        "stationPlaytest", "--console", "plain"], cwd=ROOT, check=True)
+    init_profile(options.source.resolve())
+    args = (GAME / "preview.args").read_text("utf8").splitlines()
+    home_arg = args.index('"--gameDir"') + 1
+    if (args[home_arg] != '"' + str(GAME).replace("\\", "\\\\") + '"'
+            or '"-Dnewearth.station.test=true"' not in args or '"-Dnewearth.station=true"' not in args):
+        raise SystemExit("The test profile must point to the isolated station-check directory")
+    (GAME / "ready").unlink(missing_ok=True)
+    if QUEUE.exists():
+        raise SystemExit("Unprocessed steps in station-check. Check that instance before restarting.")
+    for path in (ROOT / f"build/libs/NewEarth-StationPreview-{VERSION}.jar",
+                 CHECK / f"NewEarth-StationTest-{VERSION}.jar"):
+        shutil.copyfile(path, GAME / "mods" / path.name)
+    save = GAME / "saves/NE_DoubleRing"
+    if save.exists() and not options.reopen:
+        if save.resolve() != save or not MARKER.is_file():
+            raise SystemExit("Unexpected check save location")
+        save.rename(save.with_name("check-" + datetime.now().strftime("%Y%m%d-%H%M%S")))
+    elif options.reopen and not (save / "level.dat").is_file():
+        raise SystemExit("No previous station check save")
+    run_steps(options)
+    info = subprocess.STARTUPINFO()
+    info.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+    info.wShowWindow = subprocess.SW_HIDE
+    log = CHECK / "client.log"
+    print(f"Running {GAME} · {log}", flush=True)
+    try:
+        with log.open("wb") as out, subprocess.Popen(
+            [str(java), "@preview.args"], cwd=GAME, startupinfo=info,
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT
+        ) as client:
+            for raw in client.stdout:
+                out.write(raw)
+                if b"[stationtest]" in raw:
+                    out.flush()
+                    if b"STEP " not in raw:
+                        print(raw.decode("utf8", errors="replace").rstrip(), flush=True)
+            rc = client.wait()
+    finally:
+        (GAME / "ready").unlink(missing_ok=True)
+    data = log.read_text("utf8", errors="replace")
+    if rc or "STATION PASS" not in data or any(s in data for s in (
+            "STATION FAIL", "[File IO Thread/ERROR]", "Game crashed!", "Exception caught during firing event",
+            "Wrong gamescreen type detected", "Debug - connected right to a non-screen tile",
+            "Debug - connected left to a non-screen tile")):
+        raise SystemExit(f"Playtest failed. See {log}")
+
+
+def run_steps(options):
+    steps = []
+    for case in options.cases:
+        for line in ROUTES[case].strip().splitlines():
+            move, _, destination = line.partition("@")
+            steps.append(move + GUIDE[destination] if destination else move)
+    steps.append("done stay" if options.stay else "done")
+    tmp = QUEUE.with_suffix(".tmp")
+    with tmp.open("x", encoding="utf8") as output:
+        output.write("\n".join(steps) + "\n")
+    tmp.rename(QUEUE)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("cases", nargs="*", help=" ".join(ROUTES))
+    parser.add_argument("--source", type=Path, default=RENDER / "station-interior")
+    parser.add_argument("--no-build", action="store_true", help="Use the existing stationPlaytest artifacts")
+    parser.add_argument("--reopen", action="store_true", help="Use the last check save")
+    parser.add_argument("--stay", action="store_true", help="Keep client open for more checks")
+    parser.add_argument("--attach", action="store_true", help="Append cases to an open check instance, then quit unless --stay")
+    options = parser.parse_args()
+    if not options.cases and not options.attach:
+        options.cases = ["arrival", "screens"]
+    if set(options.cases) - ROUTES.keys():
+        parser.error("Available cases are " + ", ".join(ROUTES))
+    if os.name != "nt":
+        parser.error("The standalone launch profile requires Windows")
+    import msvcrt
+    CHECK.mkdir(parents=True, exist_ok=True)
+    with (CHECK / "client.lock").open("a+b") as lock:
+        lock.seek(0)
+        try:
+            msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+        except OSError:
+            if not options.attach:
+                parser.error("A playtest is running. Use --attach for more cases.")
+            if not MARKER.is_file() or not (GAME / "ready").is_file():
+                parser.error("Wait for the open playtest to finish its current route")
+            run_steps(options)
+            return
+        if options.attach:
+            parser.error("No active playtest awaiting steps")
+        launch(options)
+
+
+if __name__ == "__main__":
+    main()

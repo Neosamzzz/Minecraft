@@ -31,10 +31,8 @@ from blocks import (
     NICKEL,
     PANE,
     PORCELAIN,
-    RACK,
     SHELF,
     SIDES,
-    SLAB,
     STEEL,
     STRUT,
     TIN,
@@ -48,6 +46,9 @@ from blocks import (
     border,
     box,
     disk,
+    display,
+    network,
+    bus,
     fit,
     light,
     line,
@@ -131,9 +132,34 @@ def lower_spine():
         if 133 <= y <= 135:
             disk(AMBER if y == 134 else STRUT, 0, y, 0, r + 1, r, 1, True)
     shell("transfer")
+    # View the dock from inside the station. Keep the 13×13 transfer envelope above
+    # the parked cabin clear; the GC return threshold is below this model.
+    box(CLEAR, -4, 60, -4, 4, 64, 4)
+    box(AIR, -4, 60, -4, 4, 63, 4)
+    for s in SIDES:
+        for t in SIDES:
+            x, z = 6 * s, 6 * t
+            box(STEEL, x, 31, z, x + s, 43, z + t)
+            box(COPPER, x + s, 31, z, x + s, 62, z)
+            box(LINING, x, 31, z + t, x, 63, z + t)
+            for h in (34, 39, 45, 50, 55, 60):
+                put(LAMP, x, h, z + t)
+        for r in (-3, 3):
+            box(ALLOY, 7 * s, 31, r, 7 * s, 63, r)
+            for h in range(32, 64, 4):
+                put(LAMP, 7 * s, h, r)
+    for y, m in ((34, STEEL), (35, ALLOY), (42, GRAPHITE), (43, ALLOY)):
+        disk(m, 0, y, 0, 6, octagon=True)
+    border(GLAZE, -4, 36, -4, 4, 41, 4)
+    for x in (-4, 4):
+        for z in (-4, 4):
+            box(LINING, x, 36, z, x, 41, z)
+    disk(ICE, 0, 43, 0, 4, 3, 1, True)
+    disk(LAMP, 0, 42, 0, 4, 3, 1, True)
+    box(GRAPHITE, -1, 43, -1, 1, 43, 1)
     # The GC base occupies its two invisible head blocks. Keep the landing
     # cell at (0,65,0) clear of both when the player transfers dimensions.
-    box(ALLOY, -1, 64, -1, 1, 64, 1)
+    box(CLEAR, -1, 64, -1, 1, 64, 1)
     put(block("gc:space_station_base"), 4, 64, -3)
     box(AIR_IN, 4, 65, -3, 4, 67, -3)
     platform(-6, 65, -4, 100, 101, "到达大厅")
@@ -147,8 +173,12 @@ def lower_spine():
     put(block("ne:safety_winch", S), -8, 65, -8)
     for i in (1, 4, 7):
         locker(i, 65, -7)
-    console(7, 65, 0, W, "ne:environment_monitor")
+    console(7, 65, 0, W, "ne:environment_monitor", page="LIFT")
     sign(0, 67, -8, S, "§1稳定环", "双环空间站", "乘北侧传送台", "上行至 Y145")
+    box(GRAPHITE, -5, 65, 7, 5, 70, 7)
+    display(0, 66, 7, N, "LIFT", 7, 4)
+    for s in SIDES:
+        sign(s * 4, 66, 7, N, "电梯驳接区", "下望停靠舱", "井壁 Y44")
     shell("maint", "ew")
     box(GLASS, -13, 93, -7, -11, 101, 7)
     box(CLEAR, -20, 92, -7, -15, 92, 7)
@@ -159,15 +189,30 @@ def lower_spine():
     put(block("ne:safety_winch", W), -14, 94, -7)
     # The freight gallery and its underside are distinct from the public arrival floor.
     shell("freight")
-    for i in (-10, -5, 5, 10):
-        locker(i, 126, -9)
-        put(LOGISTICS, i, 126, -10)
-        box(LOGISTICS, i, 124, -10, i, 125, -10)
-    box(LOGISTICS, -10, 124, -10, 10, 124, -10)
-    for i in (-7, 7):
-        put(block("ne:order_filler"), i, 127, -9)
-        put(block("ne:power_panel"), i, 126, -9)
-    box(block("ne:storage_pipe"), 0, 124, -11, 0, 124, -22)
+    box(GRAPHITE, -10, 126, -9, 10, 131, -8)
+    box(LAMP, -10, 131, -8, 10, 131, -8)
+    display(0, 128, -8, S, "CARGO", 7, 4)
+    # The centre unloader has its own line to the north. Mixing it with the
+    # side buffers would stop both local deliveries when the bridge unloads.
+    put(block("gc:cargo", 4 + S), 0, 127, -8)
+    sign(-2, 127, -8, S, "北厅转运", "中间投货", "直达分拣厅")
+    sign(2, 127, -8, S, "沿北桥走", "沿线加载", "开始送货")
+    for s in SIDES:
+        for i in range(5, 10):
+            fit(block("sd:compdrawers"), i * s, 128, -8, "drawer", WALL[S])
+            fit(block("sd:compdrawers"), i * s, 129, -8, "drawer", WALL[S])
+            put(LOGISTICS, i * s, 126, -8)
+        put(block("sd:controller", WALL[S]), 7 * s, 127, -8)
+        fit(LOGISTICS, 7 * s, 126, -8, "pipe", 1, 3)
+        put(block("gc:cargo", 4 + S), 5 * s, 127, -8)
+        fit(LOGISTICS, 5 * s, 126, -8, "pipe", 1, 1)
+        sign(5 * s, 130, -8, S, "本地缓冲", "下方投货", "本侧取货")
+        bus(7 * s, 127, -9, S, "storage")
+        network(8 * s, 127, -9)
+        network(9 * s, 127, -9)
+        bus(9 * s, 127, -8, S, "terminal")
+        network(9 * s, 128, -9, S, "energy_acceptor")
+        put(block("ne:power_panel", S), 9 * s, 129, -9)
     for i in range(12, 168):
         box(STEEL, -2, 130, -i, 2, 130, -i)
         box(STRUT, -2, 132, -i, 2, 132, -i)
@@ -177,8 +222,8 @@ def lower_spine():
             if i % 12 < 2:
                 box(TIN, 2 * s, 129, -i, 2 * s, 133, -i)
                 put(LAMP, 2 * s, 129, -i)
-    for i in (0, 4):
-        console(9, 126, i, W, "ne:vehicle_loader" if i else "ne:order_filler")
+    box(ALLOY, 11, 126, -3, 11, 130, 3)
+    display(11, 127, 0, W, "LIFT", 5, 3)
     box(FLOOR, -14, 92, 5, -6, 92, 9)
     box(AIR_IN, -14, 93, 5, -6, 97, 9)
     link("x", -13, -6, 93, 7, 1, GOLD)
@@ -196,9 +241,7 @@ def galleries():
         for z in range(-11, 11, 5):
             box(ALLOY, s * 24, 142, z, s * 34, 142, z)
             put(LAMP, s * 32, 142, z)
-        for z in (-9, -7, 5, 7):
-            put(stair(W if s > 0 else E), s * 27, 143, z)
-            put(SLAB, s * 26, 143, z)
+        # Recessed observation floor stays flush with the stair landing.
         for p in (-12, 10):
             box(GLAZE, 25 * s, 143, p, 34 * s, 151, p)
         # Steps down on either side. A level bridge crosses above the middle.
@@ -279,7 +322,6 @@ def north_window():
             if 0 < h < 8:
                 box(GLAZE, left * s, 145 + h, -16, right * s, 145 + h, -16)
                 box(AIR_IN, left * s, 145 + h, -15, right * s, 145 + h, -15)
-        box(SLAB, 6 * s, 145, -14, 15 * s, 145, -14)
         box(SHELF, 6 * s, 153, -14, 15 * s, 153, -14)
         # Low kick plates, with one exposed joint for each load-bearing buttress.
         for x in (5, 16):
@@ -308,7 +350,7 @@ def north_window():
                 box(AIR_IN, -w, 145 + h, z, w, 145 + h, z)
         box(FLOOR, -3, 144, z, 3, 144, z)
         for s in SIDES:
-            put(stair(W if s < 0 else E), s * 3, 145, z)
+            put(ALLOY, s * 3, 144, z)
             put(stair(W if s < 0 else E, True), s * 3, 150, z)
             put(stair(W if s < 0 else E, True), s * 2, 151, z)
             if j == 1:
@@ -331,8 +373,7 @@ def suspended_gallery():
         box(PORCELAIN, i - 2, 156, -9, i + 2, 156, -9)
         box(ALLOY, i - 2, 160, -13, i + 2, 160, -10)
         box(LINING, i - 1, 156, -12, i + 1, 156, -12)
-        put(block("gc:view_screen", WALL[S]), i, 157, -12)
-        put(stair(N), i, 156, -11)
+        display(i, 157, -12, S, ("AIR", "GRID", "DECK", "ORBIT", "PORT")[i // 5 + 2], 3, 2)
         strip(i, 159, -13, 0, 0xD9F6FF)
     for i in (-12, -6, 6, 12):
         box(LINING, i, 157, -9, i, 159, -9)
@@ -367,6 +408,10 @@ def suspended_gallery():
             box(PORCELAIN, s * 12, 158, z, s * 13, 158, z)
     box(FLOOR, -2, 160, -8, 2, 160, 15)
     box(LINING, -1, 160, -8, 1, 160, 15)
+    box(GRAPHITE, -11, 155, -8, 11, 159, -8)
+    display(0, 155, -8, S, "DECK", 9, 5)
+    for s in SIDES:
+        display(8 * s, 156, -8, S, "LIFT" if s < 0 else "PORT", 5, 3)
 
 
 def concourse():
@@ -384,13 +429,9 @@ def concourse():
         # Each destination has one console and one small route plate built into
         # its back. Nothing stands in front of the doors or the common path.
         face = E if s < 0 else W
-        box(ALLOY, 11 * s, 145, 2, 12 * s, 145, 5)
-        box(LINING, 12 * s, 146, 2, 12 * s, 146, 5)
-        box(SLAB, 12 * s, 147, 2, 12 * s, 147, 5)
-        for k in (2, 4, 5):
-            put(stair(face, True), 11 * s, 145, k)
-        put(block("ne:environment_monitor" if s < 0 else "ne:dock_beacon", face), 11 * s, 145, 3)
-        put(block("gc:view_screen", WALL[face]), 12 * s, 146, 3)
+        box(GRAPHITE, 12 * s, 145, 2, 12 * s, 148, 5)
+        display(12 * s, 146, 3, face, "CARGO" if s < 0 else "PORT", 3, 2)
+        put(block("ne:environment_monitor" if s < 0 else "ne:dock_beacon", face), 12 * s, 145, 3)
         sign(
             12 * s,
             146,
@@ -417,7 +458,7 @@ def concourse():
     platform(11, 145, 11, 101, 100, "稳定环 Y65")
     for x in (-8, 8):
         box(ALLOY, x, 145, 15, x, 149, 15)
-        put(block("ne:order_filler", N), x, 146, 15)
+        display(x, 146, 15, N, "LIFT" if x < 0 else "FLEET", 3, 2)
         put(LAMP, x, 149, 15)
 
     # North diagonals start at the circumferential gallery, leaving the axial view clear.
@@ -441,6 +482,35 @@ def concourse():
     box(FLOOR, -9, 144, 1, -8, 144, 3)
     box(ALLOY, -10, 145, 3, -10, 147, 3)
     sign(-10, 146, 3, N, "货运", "接收间 126", "检修层 93", "稳定环 65")
+
+
+def server_room():
+    shell("relay", "ew", True, False)
+    for s in SIDES:
+        x, face = 3 * s, W if s > 0 else E
+        box(ALLOY, x, 195, -5, x, 200, 5)
+        box(STEEL, x + s, 195, -5, x + s, 200, 5)
+        box(LAMP, x, 200, -5, x, 200, 5)
+        box(GRAPHITE, x - s, 194, -6, x - s, 194, 6)
+        box(LAMP, x - s, 201, -6, x - s, 201, 6)
+        for k in range(-5, 6):
+            network(x + s, 196, k)
+        # Two separate rows of existing ME drives. Depth is for cables, never hidden drives.
+        for bank in (-4, -1, 2):
+            for z in (bank, bank + 1):
+                for h in range(196, 200):
+                    network(x, h, z, face, "drive", 2 + (h + z + s) % 7)
+        for z, part in ((-5, "terminal"), (4, "craft")):
+            bus(x, 196, z, face, part)
+            network(x, 197, z, face, "cell_workbench")
+        network(x + s, 195, 5, face, "energy_acceptor")
+        put(block("ne:power_panel", face), x + s, 195, 6)
+        box(GLAZE, x, 196, 5, x, 199, 5)
+        strip(x, 199, -5, WALL[face], 0x80FFEA)
+    box(GRAPHITE, -3, 195, 8, 3, 200, 8)
+    display(0, 197, 8, N, "DATA", 7, 3)
+    fit(block("ne:dock_beacon", N), 0, 196, 8, "beacon", "通信塔 Y195")
+    sign(0, 196, -9, S, "数据中心", "存储阵列", "航标 195")
 
 
 def upper_spine():
@@ -497,13 +567,8 @@ def upper_spine():
         else:
             put(block("ne:environment_monitor" if x < 0 else "ne:power_panel", S), x + 1, 165, -15)
         for s in SIDES:
-            put(stair(S, True), x + 2 * s, 164, -14)
             put(LINING, x + 2 * s, 164, -15)
-            put(SLAB, x + 2 * s, 165, -15)
-        put(FLOOR, x, 165, -15)
-        put(stair(S), x, 164, -12)
-        put(PORCELAIN, x, 164, -11)
-        put(SLAB, x, 165, -11)
+        display(x, 165, -15, S, {-8: "AIR", 0: "ORBIT", 8: "GRID"}[x])
         light(x, 166, -12)
         for offset in (-2, -1, 0, 1, 2):
             strip(x + offset, 171, -14, 0, 0xD6F3FF)
@@ -528,22 +593,27 @@ def upper_spine():
     for x in (-6, 0, 6):
         for z in (-6, 0, 6):
             light(x, 179, z)
+    # Mission wall. The sky remains visible to both sides of the map table.
+    box(GRAPHITE, -11, 177, -11, 11, 185, -11)
+    box(ALLOY, -11, 177, -11, 11, 178, -11)
+    box(LAMP, -11, 185, -11, 11, 185, -11)
+    display(0, 179, -11, S, "DECK", 9, 5)
     for s in SIDES:
-        box(ALLOY, s * 11, 177, -6, s * 11, 177, 6)
-        for z in (-4, 4):
-            box(LINING, s * 12, 177, z - 1, s * 12, 179, z + 1)
-            box(FLOOR, s * 11, 178, z - 1, s * 11, 178, z + 1)
-            strip(11 * s, 179, z, WALL[W if s > 0 else E], 0xB5F2FF)
-        put(block("gc:telemetry"), s * 11, 178, 0)
-        console(s * 8, 177, 9, N, "ne:dock_beacon", 1, CYAN)
-    shell("relay", "ew", True)
-    for i in (-4, 4):
-        for z in (-3, 4):
-            box(STEEL, i - 1, 195, z - 1, i + 1, 195, z + 1)
-            box(RACK, i - 1, 196, z - 1, i + 1, 199, z + 1)
-            box(AQUA, i, 196, z + 1, i, 199, z + 1)
-            put(LAMP, i, 200, z)
-    fit(block("ne:dock_beacon", N), 0, 196, 8, "beacon", "通信塔 Y195")
+        display(s * 8, 179, -11, S, "LIFT" if s < 0 else "GRID", 5, 3)
+        display(s * 8, 183, -11, S, "ORBIT" if s < 0 else "AIR", 3, 2)
+        face = W if s > 0 else E
+        box(ALLOY, s * 12, 177, -5, s * 12, 178, 5)
+        box(GRAPHITE, s * 12, 179, -5, s * 12, 181, 5)
+        for z in (-3, 3):
+            display(s * 12, 179, z, face, ("WEST" if z < 0 else "EAST") if s > 0 else
+                    ("CARGO" if z < 0 else "FLEET"), 5, 3)
+        put(block("gc:telemetry"), s * 12, 178, 0)
+    for x, page in ((-7, "AIR"), (0, "ORBIT"), (7, "PORT")):
+        box(ALLOY, x - 2, 177, -8, x + 2, 177, -8)
+        box(SHELF, x - 2, 177, -7, x + 2, 177, -7)
+        display(x, 178, -8, S, page)
+        put(block("ne:environment_monitor" if x < 0 else "ne:dock_beacon", S), x - 1, 178, -8)
+    server_room()
     tube("x", 7, 11, 195, -8, 1, CYAN)
     shaft(12, -9, [164, 177, 195], W, BLUE)
     box(AIR_IN, 7, 195, -9, 11, 197, -8)

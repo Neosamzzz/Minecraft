@@ -53,6 +53,8 @@ public final class StationOrbit extends WorldSavedData {
 
     static final BlockPos PANEL = new BlockPos(-1, 165, -15);
     private static final BlockPos PROJECTOR = new BlockPos(1, 165, -15);
+    static final BlockPos CHART = new BlockPos(0, 176, 0);
+    static volatile boolean chartInstalled;
     private static final String KEY = "newearth_preview_berth";
     private static final String DISPLAY = "NewEarthBridgeDisplay";
     // The dedicated preview is single player. Publish the selected enum only,
@@ -61,6 +63,7 @@ public final class StationOrbit extends WorldSavedData {
     private OrbitSurface berth = OrbitSurface.EARTH;
     private boolean linked;
     private boolean pending = true;
+    private boolean chartPending = true;
 
     public StationOrbit(String name) { super(name); }
 
@@ -69,12 +72,14 @@ public final class StationOrbit extends WorldSavedData {
         berth = saved == null ? OrbitSurface.EARTH : saved;
         linked = tag.getBoolean("Linked");
         pending = tag.getBoolean("Pending") || !linked;
+        chartPending = tag.hasKey("ChartPending") ? tag.getBoolean("ChartPending") : pending;
     }
 
     @Override public NBTTagCompound writeToNBT(NBTTagCompound tag) {
         tag.setString("Berth", berth.key);
         tag.setBoolean("Linked", linked);
         tag.setBoolean("Pending", pending);
+        tag.setBoolean("ChartPending", chartPending);
         return tag;
     }
 
@@ -99,26 +104,41 @@ public final class StationOrbit extends WorldSavedData {
     static void update(WorldServer world) {
         StationOrbit station = data(world);
         view = station.berth;
+        if (world.getTotalWorldTime() % 10 == 0 || station.chartPending) {
+            TileEntity table = world.isBlockLoaded(CHART) ? world.getTileEntity(CHART) : null;
+            chartInstalled = table instanceof PlanetProjector && table.getTileData().getBoolean("ChartTable");
+            if (station.chartPending && world.isBlockLoaded(CHART)) {
+                if (chartInstalled) station.project(world, table);
+                station.chartPending = false;
+                station.markDirty();
+            }
+        }
         // The command can run from an observation deck hundreds of blocks away.
         // Do not load the hub. A replacement or player-owned projector is independent.
         if (!station.pending || !world.isBlockLoaded(PROJECTOR) || !world.isBlockLoaded(PANEL)) return;
         TileEntity te = world.getTileEntity(PROJECTOR);
         if (!(te instanceof PlanetProjector) || !panel(world.getTileEntity(PANEL))) return;
         if (station.linked && !te.getTileData().getBoolean(DISPLAY)) return;
-        CelestialBody body = body(station.berth);
-        if (body == null) return;
+        if (!station.project(world, te)) return;
         te.getTileData().setBoolean(DISPLAY, true);
-        NBTTagCompound tag = te.writeToNBT(new NBTTagCompound());
-        boolean lit = station.berth == OrbitSurface.EARTH || body.getReachable();
-        if (lit) tag.setInteger("Planet", station.berth == OrbitSurface.EARTH ? 0 : body.getDimensionID());
-        tag.setBoolean("Dark", !lit);
-        te.readFromNBT(tag);
-        te.markDirty();
-        IBlockState state = world.getBlockState(PROJECTOR);
-        world.notifyBlockUpdate(PROJECTOR, state, state, 2);
         station.pending = false;
         station.linked = true;
         station.markDirty();
+    }
+
+    private boolean project(WorldServer world, TileEntity tile) {
+        CelestialBody body = body(berth);
+        if (body == null) return false;
+        NBTTagCompound tag = tile.writeToNBT(new NBTTagCompound());
+        boolean lit = berth == OrbitSurface.EARTH || body.getReachable();
+        if (lit) tag.setInteger("Planet", berth == OrbitSurface.EARTH ? 0 : body.getDimensionID());
+        tag.setBoolean("Dark", !lit);
+        tile.readFromNBT(tag);
+        tile.markDirty();
+        BlockPos p = tile.getPos();
+        IBlockState state = world.getBlockState(p);
+        world.notifyBlockUpdate(p, state, state, 2);
+        return true;
     }
 
     static final class Select extends CommandBase {
@@ -147,6 +167,7 @@ public final class StationOrbit extends WorldSavedData {
             StationOrbit station = data(world);
             station.berth = target;
             station.pending = true;
+            station.chartPending = true;
             station.markDirty();
             update(world);
             sender.sendMessage(new TextComponentString("停靠预览 · " + target.title + "   " + target.feature));

@@ -14,6 +14,7 @@ from blocks import (
     FLOOR,
     GLAZE,
     GOLD,
+    GRAPHITE,
     GREEN,
     HYDRAULIC,
     ICE,
@@ -23,7 +24,6 @@ from blocks import (
     MESH,
     PIPE,
     PORCELAIN,
-    RACK,
     SHELF,
     SIDES,
     STEEL,
@@ -39,6 +39,11 @@ from blocks import (
     border,
     box,
     disk,
+    display,
+    network,
+    bus,
+    cable,
+    sign,
     fit,
     light,
     put,
@@ -46,7 +51,6 @@ from blocks import (
     strip,
 )
 from kit import (
-    console,
     link,
     locker,
     portal,
@@ -119,11 +123,11 @@ def base():
         "base",
         "nws",
         [("e", i) for i in (-229, -259, -285)],
-        [("s", -63), ("s", -14), ("n", -63), ("n", -14)],
+        [("s", -63), ("s", -40), ("s", -14), ("n", -51), ("n", -30), ("w", -275), ("w", -244)],
     )
     bare_bay("depot", "s", [("w", -229), ("w", -259), ("n", 19)], [("s", 15), ("s", 26)], BLUE)
-    bare_bay("mill", "se", [("n", 49), ("e", -242)], [("s", 43), ("s", 64)], GOLD)
-    bare_bay("hangar", "n", [("s", 19), ("s", 49), ("w", -285)], [("n", 15), ("n", 65)], GOLD)
+    bare_bay("mill", "se", [("n", 49), ("e", -242)], [("s", 43), ("s", 54), ("s", 65)], GOLD)
+    bare_bay("hangar", "n", [("s", 19), ("s", 49), ("w", -285)], [("n", 15), ("n", 32), ("n", 49), ("n", 65)], GOLD)
     # A single, removable, entirely passive wall; run both trunk lines along the opposite wall.
     box(ALLOY, 32, 146, -269, 32, 163, -219)
     for j in range(-266, -219, 7):
@@ -139,7 +143,9 @@ def base():
             portal("x", i, 146, j, 2, CYAN)
     for i in (19, 49):
         portal("z", -270, 146, i, 2, GOLD)
-    for i in (-63, -14, 15, 26, 43, 64):
+    for i in (10, 27, 38, 60):
+        service_wall("z", -270, 146, i, S)
+    for i in (-63, -40, -14, 15, 26, 43, 54, 65):
         box(BUS, i - 3, 144, -218, i - 3, 146, -218)
         box(LOGISTICS, i, 144, -218, i, 146, -218)
         put(PIPE, i + 3, 145, -219)
@@ -173,6 +179,99 @@ def base():
         box(DARK, x, 145, -265, x, 145, -221)
         for z in range(-265, -220, 4):
             put(MESH, x, 145, z)
+
+
+def inbound():
+    # Walk in from the east. The loaded drawer bank faces the cargo desk, the return
+    # line sits behind the wall, and its controller is reachable from the front.
+    box(GRAPHITE, -46, 146, -183, -26, 152, -181)
+    box(ALLOY, -46, 146, -181, -26, 146, -181)
+    for x in range(-44, -27):
+        for y in (147, 148):
+            if x == -36 and y == 147:
+                put(block("sd:controller", WALL[S]), x, y, -181)
+            elif x == -37 and y == 147:
+                # Separate west inlet for the long haul. South stays accessible,
+                # below is local intake and the back face is the ME storage bus.
+                fit(LOGISTICS, x, y, -181, "pipe", WALL[E], 3)
+            else:
+                fit(block("sd:compdrawers"), x, y, -181, "drawer", WALL[S])
+        network(x, 149, -181)
+    for x in (-45, -27):
+        put(block("ne:power_panel", S), x, 147, -181)
+        network(x, 148, -181, S, "energy_acceptor")
+        bus(x, 149, -181, S, "terminal" if x == -45 else "craft")
+    bus(-36, 147, -182, S, "storage")
+    network(-36, 148, -182)
+    network(-36, 149, -182)
+    for x, item in zip(range(-42, -29, 2),
+                       ("iron_ingot", "gold_ingot", "diamond", "redstone", "quartz", "coal", "glowstone_dust")):
+        bus(x, 149, -181, S, "convert" if x == -36 else "monitor", "minecraft:" + item, 0)
+    box(LAMP, -44, 150, -181, -28, 150, -181)
+    # Inputs go to the controller below the centre drawer. No stock is fabricated.
+    box(LOGISTICS, -36, 144, -181, -36, 146, -181)
+    fit(LOGISTICS, -36, 146, -181, "pipe", 1, 3)
+    box(LOGISTICS, -36, 144, -181, -36, 144, -164)
+    box(LOGISTICS, -44, 144, -164, -28, 144, -164)
+    box(ALLOY, -45, 146, -164, -27, 147, -163)
+    for x in (-44, -41, -31, -28):
+        # Only the GC cargo unloader exposes its 14 item slots from below.
+        # A parachest is suitable for personal storage but has no sided inventory.
+        put(block("gc:cargo", 4 + N), x, 147, -164)
+        box(LOGISTICS, x, 145, -164, x, 146, -164)
+        fit(LOGISTICS, x, 146, -164, "pipe", 1, 1)
+    box(GRAPHITE, -39, 147, -163, -33, 151, -163)
+    display(-36, 148, -163, N, "CARGO", 7, 4)
+    sign(-36, 147, -164, N, "到货缓冲", "两侧收件", "对面取货")
+    for x in (-44, -28):
+        sign(x, 148, -163, N, "物品入库", "下方卸货机", "放入货格")
+
+
+def computers():
+    # Each 2×2×3 bank is a separate crafting CPU. A continuous return bus links all six.
+    for z in (-179, -171):
+        face = S if z == -179 else N
+        dz = 1 if face == S else -1
+        for x in range(28, 45):
+            network(x, 150, z - dz)
+            put(GRAPHITE, x, 151, z - dz)
+            put(LINING, x, 151, z)
+            strip(x, 150, z, 0, 0xC5ECFF)
+        for x in (29, 35, 41):
+            box(STEEL, x - 1, 146, z - dz, x + 2, 146, z)
+            box(block("ae:crafting_unit"), x, 147, z, x + 1, 149, z - dz)
+            for y in (147, 149):
+                put(block("ae:crafting_accelerator"), x, y, z)
+                put(block("ae:crafting_storage_4k"), x + 1, y, z)
+            network(x, 148, z, face, "crafting_monitor")
+            put(block("ae:crafting_storage_16k"), x + 1, 148, z)
+            put(block("ae:crafting_accelerator"), x, 149, z - dz)
+            put(block("ae:crafting_storage_1k"), x + 1, 149, z - dz)
+            box(GLAZE, x - 1, 147, z - dz, x - 1, 149, z - dz)
+        for x, part in ((32, "craft"), (38, "patterns"), (44, "orders")):
+            put(ALLOY, x, 146, z - dz)
+            put(block("ne:power_panel", face), x, 147, z - dz)
+            network(x, 148, z - dz, face, "energy_acceptor")
+            bus(x, 149, z - dz, face, part)
+        # Store new products in ME cells first. A fresh drawer would reserve one
+        # item from every batch. Direct pipe intake still goes to the drawer bank.
+        network(28, 149, z - dz, face, "drive", 5, 10)
+        network(28, 148, z - dz, face, "interface", "rail" if z == -179 else "spare")
+        put(block("ae:molecular_assembler"), 28, 147, z - dz)
+        sign(33, 148, z - dz, face, "合成终端", "左上" if z == -179 else "右上",
+             "铁栏杆" if z == -179 else "可加样板")
+    box(GRAPHITE, 47, 146, -179, 47, 152, -171)
+    display(47, 148, -175, W, "CPU", 7, 4)
+    for z in (-180, -170):
+        for x in range(45, 49):
+            network(x, 150, z)
+    for z in range(-179, -170):
+        network(48, 150, z)
+    for z in (-177, -173):
+        box(ALLOY, 28, 145, z, 44, 145, z)
+        for x in (29, 35, 41):
+            put(LAMP, x, 145, z)
+            light(x + 1, 149, z)
 
 
 def receiving():
@@ -218,23 +317,8 @@ def receiving():
     box(ICE, 7, 147, -192, 7, 150, -189)
     put(block("gc:emergency_box"), 11, 147, -187)
     put(block("ne:environment_monitor", W), 11, 147, -186)
-    # Four buffers and two independent work orders. No automatic stock is fabricated.
-    for i in (-46, -41, -31, -26):
-        locker(i, 146, -164, N)
-        put(LOGISTICS, i, 146, -163)
-        box(LOGISTICS, i, 143, -163, i, 145, -163)
-    box(LOGISTICS, -46, 143, -163, -26, 143, -163)
-    for i in (-41, -31):
-        put(block("ne:order_filler", N), i, 147, -165)
-        put(BUS, i, 146, -165)
-    put(block("sd:controller", 2), -36, 147, -164)
-    box(STEEL, -38, 146, -164, -34, 146, -164)
-    for x in (-45, -37, -29):
-        box(RACK, x - 1, 146, -182, x + 1, 147, -181)
-        box(SHELF, x - 1, 148, -182, x + 1, 148, -181)
-        put(block("gc:view_screen", 3), x, 147, -180)
-    for k in (-176, -172):
-        box(COBALT, -46, 145, k, -24, 145, k)
+    inbound()
+    computers()
     # Real orbit-crafting machines face the centre and have local cable runs.
     for x, unit in (
         (27, "gs:adv_circuit_fabricator"),
@@ -251,9 +335,11 @@ def receiving():
             put(stair(W if u > 0 else E, True), x + u, 147, -183)
     box(WIRE, 27, 147, -184, 45, 147, -184)
     put(block("gc:machine_tiered", 8), 46, 147, -184)
+    # A continuous waist-high fabrication bench leaves the east-west doors clear.
+    box(ALLOY, 28, 146, -165, 44, 146, -165)
     for x in (28, 36, 44):
-        console(x, 146, -170, N, "ne:order_filler" if x == 36 else "ne:power_panel", 2, GOLD)
-        put(block("gc:compact_workbench"), x + 2, 146, -170)
+        put(block("gc:compact_workbench"), x, 147, -165)
+    # A single projection island, with recessed gallery cabinets along both walls.
     # Sample collection: a distinct delivery point and twelve usable one-item cases.
     for s in SIDES:
         x = -69 + s * 9
@@ -270,16 +356,39 @@ def receiving():
         (-164, "galacticraftcore:basic_item", 12),
     ):
         fit(block("ne:sample_case", E), -78, 147, z, "sample", item, meta)
-    for z in (-171, -162, -153):
-        disk(STEEL, -69, 146, z, 3)
-        disk(TIN, -69, 147, z, 2)
-        put(block("ne:planet_projector"), -69, 147, z)
-        for s in SIDES:
-            put(LAMP, -69 + 2 * s, 147, z)
+    disk(STEEL, -69, 146, -162, 2)
+    disk(ICE, -69, 146, -162, 2, 2)
+    put(block("ne:planet_projector"), -69, 147, -162)
+    box(GRAPHITE, -73, 146, -176, -65, 152, -176)
+    display(-69, 148, -176, S, "ORBIT", 7, 4)
     locker(-58, 146, -157, W)
     box(GLAZE, -70, 149, -178, -65, 155, -178)
+
+
+def freight_line():
+    """Send directly to the drawer controller through the existing north box beam."""
+    box(LOGISTICS, 0, 126, -8, 0, 126, -9)
+    fit(LOGISTICS, 0, 126, -8, "pipe", 1, 1)
+    box(LOGISTICS, 0, 126, -9, 0, 131, -9)
+    # hull.underpass carries the line under the lowered service ring, including both elbows.
+    box(LOGISTICS, 0, 131, -9, 0, 131, -23)
+    box(LOGISTICS, 0, 131, -67, 0, 131, -167)
+    for dy in (-1, 1):
+        box(STEEL, -38, 131 + dy, -167, -3, 131 + dy, -167)
+        box(STEEL, -37, 131 + dy, -168, -37, 131 + dy, -182)
+        box(TIN, -37 + dy, 131, -182, -37 + dy, 140, -182)
+    for x in range(-4, -37, -8):
+        box(COPPER, x, 131, -168, x, 131, -166)
+    box(LOGISTICS, 0, 131, -167, -37, 131, -167)
+    box(LOGISTICS, -37, 131, -167, -37, 131, -182)
+    box(LOGISTICS, -37, 131, -182, -37, 147, -182)
 
 
 def build():
     receiving()
     base()
+    freight_line()
+    # The workshop and drawers stay local even when the central hub is unloaded.
+    box(STEEL, -36, 141, -183, 28, 143, -181)
+    cable((-36, 147, -182), (-36, 142, -182), (28, 142, -182), (28, 142, -180),
+          (28, 145, -180), (27, 145, -180), (27, 150, -180), (28, 150, -180))

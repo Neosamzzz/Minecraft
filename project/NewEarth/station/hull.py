@@ -24,6 +24,7 @@ from blocks import (
     ICE,
     INDIGO,
     LAMP,
+    LOGISTICS,
     MESH,
     NICKEL,
     SIDES,
@@ -309,11 +310,13 @@ def underpass():
             box(AIR, x, 137, -11, x, 143, -8)
 
     # Carry the underfloor service trays below the crossing.
+    previous = 131
     for i in range(24, 67):
         h = 130 - min(5, i - 24, 66 - i)
         box(STEEL, -2, h, -i, 2, h, -i)
         box(NICKEL, -2, h + 1, -i, 2, h + 2, -i)
-        put(COPPER, 0, h + 1, -i)
+        box(LOGISTICS, 0, previous, -i, 0, h + 1, -i)
+        previous = h + 1
     for x, z, d, _ in annulus(47, 5):
         if z >= -26 or abs(x) > 30:
             continue

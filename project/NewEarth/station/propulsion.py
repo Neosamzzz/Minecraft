@@ -12,7 +12,6 @@ from blocks import (
     BLUE,
     COBALT,
     COPPER,
-    CYAN,
     FLOOR,
     FRAME,
     GOLD,
@@ -39,13 +38,15 @@ from blocks import (
     border,
     box,
     disk,
+    display,
+    sign,
+    light,
     line,
     put,
     strip,
 )
 from kit import (
     airlock,
-    console,
     link,
     locker,
     shaft,
@@ -151,7 +152,15 @@ def core():
             box(AIR_IN, 13 * s, h, 254, 14 * s, h + 2, 256)
             box(TIN, 13 * s, h - 1, 254, 14 * s, h - 1, 256)
         box(AIR_IN, 14 * s, 57, 255, 14 * s, 59, 255)
-    console(0, 87, 257, S, "ne:power_panel", 2, RED)
+    for h, name in ((87, "上层检修"), (74, "供料回路"), (61, "喷口冷却")):
+        box(GRAPHITE, -3, h, 251, 4, h + 4, 251)
+        display(0, h + 1, 251, S, "DRIVE", 7, 4)
+        sign(4, h + 1, 251, S, "主推进器", name, "Y" + str(h))
+        box(LAMP, -3, h - 1, 252, 4, h - 1, 252)
+        for edge in (-12, 12):
+            for z in range(258, {87: 262, 74: 268, 61: 271}[h], 3):
+                light(edge, h + 2, z)
+    put(block("ne:power_panel", S), 4, 89, 251)
     for x in (-12, 12):
         put(PIPE, x, 74, 253)
         put(PIPE, x, 61, 253)
@@ -190,10 +199,11 @@ def fuels():
         COPPER,
     )
     box(block("gc:fluid_pipe", 1), -11, 126, 234, 11, 126, 234)
-    console(5, 95, 241, W, "ne:power_panel", 2, RED)
-    console(5, 95, 247, W, "ne:environment_monitor", 2, CYAN)
-    for z in (243, 246):
-        put(block("gc:view_screen", 3), 0, 97, z)
+    box(GRAPHITE, 8, 95, 239, 8, 100, 247)
+    display(8, 97, 243, W, "DRIVE", 7, 4)
+    put(block("ne:environment_monitor", W), 8, 96, 241)
+    put(block("ne:power_panel", W), 8, 96, 245)
+    display(0, 119, 233, S, "DRIVE", 5, 2)
     for s in SIDES:
         for y in range(110, 138):
             if y in (110, 114, 131, 136):

@@ -6,6 +6,9 @@ from blocks import (
     AQUA,
     BLUE,
     BUS,
+    GLAZE,
+    GRAPHITE,
+    BARS,
     COBALT,
     CYAN,
     FLOOR,
@@ -33,12 +36,14 @@ from blocks import (
     block,
     box,
     disk,
+    display,
+    stair,
+    sign,
     light,
     put,
     strip,
 )
 from kit import (
-    console,
     link,
     locker,
     shaft,
@@ -100,6 +105,15 @@ def power():
         ],
         BLUE,
     )
+    # Equipment along a continuous face, leaving direct access to each controller.
+    for z in range(-42, -24):
+        if z not in (-41, -36, -31, -26):
+            put(block("gs:modern_storage_module", E), 180, 147, z)
+            put(BUS, 179, 147, z)
+        put(block("gc:machine_tiered", 8 + E), 180, 148, z)
+        put(BUS, 179, 148, z)
+    for z in (-38, -29):
+        display(180, 149, z, E, "GRID" if z == -38 else "ORBIT", 5, 2)
     for z in (-42, -24):
         disk(TRIM, 193, 145, z, 4)
         disk(STEEL, 193, 146, z, 3)
@@ -130,6 +144,37 @@ def power():
     box(FLUID, 180, 134, -27, 194, 134, -27)
     box(WIRE, 180, 134, -39, 194, 134, -39)
     shaft(183, -34, [126, 146], E, BLUE)
+    # Put the eye line over the inner ring. Ascend from the south end.
+    box(GLAZE, 200, 155, -46, 200, 158, -21)
+    box(AIR_IN, 198, 155, -45, 199, 158, -21)
+    box(ALLOY, 196, 154, -46, 199, 154, -26)
+    box(BARS, 196, 155, -46, 196, 155, -31)
+    for i in range(9):
+        box(stair(N), 196, 146 + i, -21 - i, 197, 146 + i, -21 - i)
+        box(AIR_IN, 196, 147 + i, -21 - i, 197, 149 + i, -21 - i)
+        if i:
+            box(ALLOY, 196, 146, -21 - i, 197, 145 + i, -21 - i)
+    box(LINING, 196, 155, -46, 199, 158, -46)
+    sign(198, 156, -46, S, "光伏翼", "东侧观测廊")
+    box(ALLOY, 199, 154, -44, 199, 154, -28)
+    # Cross the inner-ring roof at Y155, then look along the actual array.
+    box(ALLOY, 200, 154, -46, 217, 159, -37)
+    box(AIR_IN, 200, 155, -45, 216, 158, -38)
+    box(GLAZE, 217, 155, -45, 217, 158, -38)
+    for edge in (-46, -37):
+        box(GLAZE, 202, 155, edge, 216, 158, edge)
+        for x in (201, 207, 213):
+            box(LINING, x, 154, edge, x, 159, edge)
+            put(LAMP, x, 159, edge + (1 if edge == -46 else -1))
+    box(GLAZE, 216, 155, -46, 216, 158, -46)
+    box(LINING, 217, 155, -46, 217, 158, -46)
+    for x in range(200, 217):
+        strip(x, 159, -41, 0, 0xB0EDFF)
+    box(GRAPHITE, 203, 154, -42, 216, 154, -41)
+    box(ALLOY, 185, 146, -47, 190, 151, -47)
+    display(187, 148, -47, S, "GRID", 5, 3)
+    box(ALLOY, 183, 126, -21, 191, 131, -21)
+    display(187, 128, -21, N, "GRID", 7, 3)
     box(AIR_IN, 185, 126, -34, 188, 129, -33)
 
 
@@ -165,7 +210,14 @@ def life():
     box(block("gc:fluid_pipe", 9), -180, 154, 22, -180, 154, 39)
     put(block("ne:environment_monitor", N), -183, 147, 42)
     put(block("gc:oxygen_detector"), -183, 148, 42)
-    console(-193, 146, 24, E, "ne:order_filler")
+    box(ALLOY, -197, 146, 20, -197, 152, 28)
+    display(-197, 148, 24, E, "AIR", 7, 4)
+    for z in (25, 28, 30, 32, 35, 37):
+        put(block("ep:advanced_oxygen_compressor", W), -180, 147, z)
+        put(BUS, -179, 147, z)
+        put(PIPE, -180, 148, z)
+    for z in (26, 36):
+        display(-180, 149, z, W, "AIR", 5, 2)
     bank(-180, 146, -30, W, [("gs:oxygen_storage_module_1", 0), ("gs:oxygen_storage_module_1", 0)], GREEN)
     disk(STEEL, -191, 145, -35, 4)
     disk(CYAN, -191, 145, -35, 3, 3)
@@ -176,7 +228,12 @@ def life():
     for z in (-37, -24):
         put(block("ne:environment_monitor", W), -177, 147, z)
         put(block("gc:oxygen_detector"), -177, 148, z)
-    console(-193, 146, -25, E, "ne:power_panel", 2, GREEN)
+    box(GRAPHITE, -195, 146, -27, -195, 151, -23)
+    display(-195, 148, -25, E, "AIR", 5, 3)
+    for z in range(-32, -26):
+        put(block("gs:oxygen_storage_module_1", W), -181, 147, z)
+        put(BUS, -180, 147, z)
+    put(block("ne:power_panel", E), -195, 147, -25)
     for x in (-194, -181):
         for z in (25, 37):
             tank(x, 126, z, 6, ICE if x < -187 else AQUA, 2)
@@ -186,6 +243,7 @@ def life():
     for x in (-190, -185):
         locker(x, 126, 39, N)
     shaft(-192, 30, [126, 146], E, GREEN)
+    display(-187, 128, 40, N, "BOTANY", 5, 3)
 
 
 def build():

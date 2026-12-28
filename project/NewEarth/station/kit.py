@@ -33,7 +33,6 @@ from blocks import (
     SHELF,
     SIDES,
     SLAB,
-    SMOKE,
     STEEL,
     STRUT,
     TANK,
@@ -44,11 +43,11 @@ from blocks import (
     N,
     S,
     W,
-    at,
     block,
     border,
     box,
     disk,
+    display,
     fit,
     light,
     put,
@@ -129,12 +128,10 @@ def shell(key, windows="nesw", skylight=False, ribs=True):
                 draw(wall, u, y + 1, k, u, t - 1, k)
                 if inset:
                     s = v - u
-                    draw(PORCELAIN, v, y, k, v, t - 1, k)
-                    draw(wall, v + s, y, k, v + s, y, k)
+                    draw(PORCELAIN, v, y + 4, k, v, t - 1, k)
                     draw(PORCELAIN, v + s, t - 2, k, v + s, t, k)
                     draw(PORCELAIN, v + 2 * s, t - 1, k, v + 2 * s, t, k)
-                    draw(wall, v, y + 1, k, v, y + 1, k)
-                    draw(accent, v, y + 2, k, v, y + 2, k)
+                    draw(accent, u, y + 2, k, u, y + 2, k)
             if off % 10 == 4 and industrial:
                 draw(LAMP, u, t - 2, k, u, t - 2, k)
         if inset:
@@ -144,7 +141,7 @@ def shell(key, windows="nesw", skylight=False, ribs=True):
             draw(PORCELAIN, v + step, t, start, v + step, t, end)
             draw(FLOOR, v + step, top, start, v + step, top, end)
             draw(SHELF, v, t - 2, start, v, t - 2, end)
-            draw(SLAB, v, y, start, v, y, end)
+            draw(ALLOY, v, y - 1, start, v, y - 1, end)
     if skylight:
         box(CLEAR, a + 3, top, c + 2, b - 3, top + 1, d - 2)
     for i in range(a + 1, b):
@@ -185,7 +182,6 @@ def tube(axis, start, end, y, centre, radius=3, accent=CYAN, height=5, floor=FLO
         draw(ALLOY, start, y - 1, i, end, y - 1, i)
         draw(ALLOY, start, h - 1, i, end, h - 1, i)
         if radius >= 2:
-            draw(SLAB, start, y, i, end, y, i)
             draw(SHELF, start, h - 2, i, end, h - 2, i)
     draw(PORCELAIN, start, h, centre, end, h, centre)
     for u in range(min(start, end), max(start, end) + 1):
@@ -219,7 +215,7 @@ def portal(axis, u, y, k, radius=2, accent=CYAN, top=5):
         if radius > 1:
             f = (N if s < 0 else S) if axis == "x" else (W if s < 0 else E)
             draw(stair(f, True), u, y + top - 2, i, u, y + top - 2, i)
-            draw(stair(f), u, y, i, u, y, i)
+            draw(ALLOY, u, y - 1, i, u, y - 1, i)
 
 
 def link(axis, start, end, y, centre, radius=2, accent=CYAN):
@@ -283,6 +279,11 @@ def shaft(x, z, stops, face=S, accent=GOLD):
         box(ALLOY, a, y - 1, b, a + abs(dz), y - 1, b + abs(dx))
         box(LAMP, a, y + 3, b, a + abs(dz), y + 3, b + abs(dx))
         put(COBALT, a - abs(dz), y + 1, b - abs(dx))
+        # Facing the door from inside the shaft. The GC lift keeps its short mechanical hops.
+        # The panel lists only landings with an actual exit.
+        rear = x + (2 if dx < 0 else -dx), z + (2 if dz < 0 else -dz)
+        fit(block("gc:panel_lighting", 4), rear[0], y + 1, rear[1],
+            "lift", WALL[face], x, z, *landings)
 
 
 def platform(x, y, z, address, target, label, side=1):
@@ -297,32 +298,24 @@ def platform(x, y, z, address, target, label, side=1):
     sign(u, y + 1, z, S, "通勤  " + str(address), label, "→ " + str(target), "站定传送")
 
 
-def console(x, y, z, face, machine="ne:power_panel", panels=1, accent=CYAN):
-    """A shallow angled desk; the controls are ordinary machine faces."""
+def console(x, y, z, face, machine="ne:power_panel", panels=1, accent=CYAN, page="GRID"):
+    """One continuous low worktop. Leave the approach and both sides of the operator clear."""
     dx, dz = VEC[face]
     for i in range(-panels, panels + 1):
         u, v = x + dz * i, z - dx * i
-        put(stair(face, True), u, y, v)
-        put(STEEL, u - dx, y, v - dz)
-        put(ALLOY if abs(i) == panels else SMOKE, u - dx, y + 1, v - dz)
+        put(ALLOY, u, y, v)
+        put(LINING, u - dx, y, v - dz)
+        put(GRAPHITE, u - dx, y + 1, v - dz)
         if abs(i) == panels:
-            put(COBALT if accent in (CYAN, GREEN, BLUE) else STEEL, u - dx, y, v - dz)
+            put(accent, u - dx, y, v - dz)
     put(block(machine, face), x, y, z)
-    put(block("gc:view_screen", WALL[face]), x - dx, y + 1, z - dz)
-    put(stair(face), x + dx * 2, y, z + dz * 2)
+    display(x - dx, y + 1, z - dz, face, page)
 
 
 def locker(x, y, z, face=S):
-    put(STEEL, x, y, z)
+    box(ALLOY, x, y, z, x, y + 2, z)
     put(block("gc:parachest", WALL[face]), x, y + 1, z)
     put(SHELF, x, y + 2, z)
-    put(ALLOY, x, y + 3, z)
-    dx, dz = VEC[face]
-    for s in SIDES:
-        u, v = x + s * dz, z - s * dx
-        if at(u, y, v) in (AIR_IN, AIR):
-            box(TIN, u, y, v, u, y + 3, v)
-            put(FLOOR, u, y + 1, v)
 
 
 def tank(x, y, z, height=7, colour=AQUA, radius=2):
@@ -348,11 +341,13 @@ def service_wall(axis, u, y, k, facing, liquid=True):
             block("ne:power_panel", facing),
             BUS,
             LOGISTICS,
-            block("ne:order_filler", facing),
+            LOGISTICS,
             LOGISTICS,
             PIPE if liquid else RACK,
         )
     ):
         v = k - 3 + i
         draw(mat, u, y + 1, v, u, y + 1, v)
-        draw(LAMP if i in (1, 4) else STRUT, u, y + 2, v, u, y + 2, v)
+        draw(LAMP if i in (1, 4) else ALLOY, u, y + 2, v, u, y + 2, v)
+    x, z = (u, k) if axis == "x" else (k, u)
+    sign(x, y + 3, z, facing, "公共接入", "电力  ·  物品", "侧接  ·  预留")

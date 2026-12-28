@@ -13,6 +13,8 @@ from blocks import (
     CYAN,
     FLOOR,
     GLASS,
+    GRAPHITE,
+    LINING,
     GOLD,
     GRATE,
     HYDRAULIC,
@@ -30,11 +32,14 @@ from blocks import (
     TRIM,
     E,
     N,
+    S,
     W,
     block,
     border,
     box,
     disk,
+    display,
+    sign,
     line,
     put,
 )
@@ -104,6 +109,21 @@ def launch(n):
     put(block("gp:mars_machine", 8), x, 145, z - 3)
     box(PIPE, x, 136, z + 3, x, 144, z + 3)
     box(BUS, x, 136, z - 3, x, 144, z - 3)
+    # Two vertical banks of floodlights and the apron's inlaid ring reach the rocket.
+    # GC bright_air is unpressurised, transparent and has no collision or ticking tile.
+    for side in SIDES:
+        for edge in (-4, 4):
+            box(GRAPHITE, x + edge, 146, z + 15 * side, x + edge, 185, z + 15 * side)
+            for h in (149, 155, 161, 167, 173, 179):
+                box(LAMP, x + edge, h, z + 15 * side, x + edge, h + 3, z + 15 * side)
+        for i in range(-3, 4):
+            put(LAMP, x + i, 145, z + 5 * side)
+            put(LAMP, x + side * 5, 145, z + i)
+        for h in range(147, 180, 4):
+            put(block("gc:bright_air"), x + 3 * side, h, z)
+        for h in (151, 164, 177):
+            put(block("gc:bright_air"), x + 9 * side, h, z + 9)
+            put(block("gc:bright_air"), x + 9 * side, h, z - 9)
     # The inner access tower cantilevers above the main spoke.
     link("x", s * 4, x - 17 * s, 146, z, 2, GOLD)
     box(AIR, x - 16 * s, 146, z - 2, x - 14 * s, 150, z + 2)
@@ -116,6 +136,10 @@ def launch(n):
             for h in (145, 156, 169, 182):
                 box(HYDRAULIC, u, h, 303, u + s, h, 304)
     # Distinguish the two shafts in game by cold / warm side stripes.
+    # The control tower sightline used to terminate on the blank inner wall.
+    box(GLASS, s * 20, 154, 312, s * 20, 174, 326)
+    box(AIR, s * 21, 158, 312, s * 21, 159, 326)
+    box(LAMP, s * 20, 175, 312, s * 20, 175, 326)
     for j in (305, 312, 326, 333):
         box(GOLD if s > 0 else BLUE, x + 16 * s, 148, j, x + 16 * s, 185, j)
         box(LAMP, x + 16 * s, 148, j + 1, x + 16 * s, 185, j + 1)
@@ -144,7 +168,8 @@ def control():
         for y in (155, 160, 165):
             box(TRIM, 7 * s, y, 311, 9 * s, y, 327)
             box(LAMP, 7 * s, y, 316, 7 * s, y, 322)
-        console(5 * s, 167, 319, E if s > 0 else W, "ne:dock_beacon", 2, GOLD)
+        console(6 * s, 167, 319, W if s > 0 else E, "ne:dock_beacon", 2, GOLD, "EAST" if s > 0 else "WEST")
+        box(ALLOY, 8 * s, 166, 312, 9 * s, 166, 326)
         box(GLASS, 10 * s, 167, 312, 10 * s, 175, 326)
         for u in (13, 17):
             line(STRUT, 9 * s, 166, 319, u * s, 153, 319, 1)
@@ -161,8 +186,19 @@ def control():
         box(FLOOR, 0, 145, 317, s * 4, 145, 321)
     box(AIR_IN, -2, 146, 321, -1, 148, 322)
     box(FLOOR, -2, 145, 321, -1, 145, 322)
-    put(block("gc:view_screen", 3), 0, 169, 311)
-    put(block("gc:telemetry"), 1, 168, 311)
+    # One wall carries the control picture. Both side windows remain unobstructed.
+    box(LINING, -9, 167, 311, 9, 174, 311)
+    box(GRAPHITE, -8, 168, 311, 8, 173, 311)
+    box(LAMP, -8, 174, 311, 8, 174, 311)
+    display(0, 169, 311, S, "PORT", 7, 4)
+    for s in SIDES:
+        display(6 * s, 169, 311, S, "WEST" if s < 0 else "EAST", 3, 3)
+        put(block("gc:telemetry"), s * 6, 168, 311)
+        sign(s * 6, 172, 311, S, "西井  01" if s < 0 else "东井  02", "发射遥测")
+        box(GOLD if s > 0 else BLUE, s * 4, 166, 311, s * 4, 166, 320)
+    box(ALLOY, -3, 167, 315, 3, 167, 315)
+    for x, page in ((-2, "WEST"), (0, "DECK"), (2, "EAST")):
+        display(x, 168, 315, S, page)
 
 
 def hangar():
@@ -190,7 +226,10 @@ def hangar():
         box(BARS, -79, 152, z, -79, 155, z)
         put(STEEL, -79, 151, z)
         if i == 2:
-            console(-73, 146, z, W, "ne:power_panel")
+            console(-73, 146, z, W, "ne:power_panel", page="FLEET")
+    for z in (309, 329):
+        box(GRAPHITE, -69, 146, z - 2, -69, 149, z + 2)
+        display(-69, 147, z, W, "FLEET" if z < 319 else "CARGO", 5, 3)
     for z in (306, 313, 323, 332):
         locker(-69, 146, z, W)
         put(LOGISTICS, -68, 146, z)

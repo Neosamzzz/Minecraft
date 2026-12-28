@@ -24,23 +24,31 @@ import net.minecraft.util.EnumActionResult;
 import net.minecraft.util.EnumHand;
 import net.minecraft.util.ResourceLocation;
 import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.ChunkPos;
+import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.util.text.TextFormatting;
 import net.minecraft.world.GameType;
 import net.minecraft.world.WorldServer;
 import net.minecraft.world.WorldSettings;
 import net.minecraft.world.WorldType;
 import net.minecraft.world.chunk.Chunk;
+import net.minecraft.world.chunk.storage.AnvilChunkLoader;
 import net.minecraft.world.chunk.storage.ExtendedBlockStorage;
+import net.minecraft.world.gen.ChunkProviderServer;
 import net.minecraftforge.client.event.EntityViewRenderEvent;
 import net.minecraftforge.client.event.RenderWorldLastEvent;
 import net.minecraftforge.common.DimensionManager;
+import net.minecraftforge.fml.common.Loader;
 import net.minecraftforge.fml.common.Mod;
+import net.minecraftforge.fml.common.event.FMLPostInitializationEvent;
 import net.minecraftforge.fml.common.event.FMLServerAboutToStartEvent;
 import net.minecraftforge.fml.common.event.FMLServerStartingEvent;
 import net.minecraftforge.fml.common.event.FMLServerStoppedEvent;
 import net.minecraftforge.fml.common.event.FMLServerStoppingEvent;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent;
 import net.minecraftforge.event.world.ChunkEvent;
+import net.minecraftforge.event.world.WorldEvent;
+import net.minecraftforge.fml.common.eventhandler.EventPriority;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 import net.minecraftforge.fml.common.gameevent.TickEvent;
 import net.minecraftforge.fml.relauncher.ReflectionHelper;
@@ -70,10 +78,23 @@ public final class StationPreview {
     static boolean running() { return active; }
 
     @SubscribeEvent
+    public static void screens(TickEvent.RenderTickEvent e) {
+        if (e.phase == TickEvent.Phase.START) StationDisplays.beginFrame();
+    }
+
+    @Mod.EventHandler
+    public void screenPages(FMLPostInitializationEvent event) {
+        if (Boolean.getBoolean("newearth.station") && new File(Minecraft.getMinecraft().gameDir, ".isolated").isFile())
+            StationDisplays.register();
+    }
+
+    @SubscribeEvent(priority = EventPriority.HIGHEST)
     public static void client(TickEvent.ClientTickEvent e) {
         if (!Boolean.getBoolean("newearth.station")) return;
         Minecraft mc = Minecraft.getMinecraft();
         if (e.phase == TickEvent.Phase.START) {
+            if (active && mc.world != null && mc.world.provider instanceof WorldProviderOverworldOrbit)
+                StationDisplays.beforeRefresh(mc.world);
             if (!incoming.isEmpty()) prepareChunks(mc);
             return;
         }
@@ -100,6 +121,8 @@ public final class StationPreview {
             StationSky.install(mc);
             boolean orbit = mc.world.provider instanceof WorldProviderOverworldOrbit;
             StationStrips.install(orbit);
+            StationDisplays.install(orbit);
+            if (orbit) StationDisplays.settle(mc.world);
             StationMaterials.install(orbit);
             if (orbit) loadSignPage(mc);
             StationServices.clientLights.drain(mc.world);
@@ -107,6 +130,7 @@ public final class StationPreview {
         } else {
             StationMaterials.install(false);
             StationStrips.install(false);
+            StationDisplays.install(false);
             StationServices.clientLights.clear();
             pendingPages.clear();
             signPages.clear();
@@ -127,6 +151,7 @@ public final class StationPreview {
             if (chunk.getWorld() != mc.world || !chunk.isLightPopulated()
                     || mc.world.getChunkProvider().getLoadedChunk(chunk.x, chunk.z) != chunk) continue;
             for (TileEntity tile : chunk.getTileEntityMap().values()) {
+                StationDisplays.arrived(tile);
                 if (tile instanceof TileEntityPanelLight && !tile.isInvalid()) queueSignPages(panelText(tile));
             }
             StationServices.heat(chunk, false);
@@ -321,15 +346,59 @@ public final class StationPreview {
 
     @Mod.EventHandler
     public void register(FMLServerStartingEvent event) {
-        if (active) event.registerServerCommand(new StationOrbit.Select());
+        if (!active) return;
+        event.registerServerCommand(new StationOrbit.Select());
+        // The flat preview skips GC's world map generator. Its client request still
+        // checks this directory before falling back to the built-in Earth texture.
+        File root = DimensionManager.getCurrentSaveRootDirectory();
+        if (root != null) {
+            File maps = new File(root, "galacticraft/overworldMap");
+            if (!maps.isDirectory() && !maps.mkdirs()) LOG.warn("Cannot prepare GC map directory {}", maps);
+        }
+    }
+
+    // Xaero reads the single-player map from disk. Its server-side flush and File IO Thread
+    // both drain Anvil's queue. In 1.12 they can select the same last key and kill the IO
+    // worker, leaving shutdown waiting forever. Serialize one entry at a time, including
+    // a pending update to the chunk being written. Preserve vanilla NBT, paths and flushing.
+    @SubscribeEvent(priority = EventPriority.HIGHEST)
+    public static void worldLoad(WorldEvent.Load event) {
+        if (!active || !(event.getWorld() instanceof WorldServer) || !Loader.isModLoaded("xaeroworldmap")) return;
+        WorldServer world = (WorldServer) event.getWorld();
+        if (world.provider.getDimension() != 0 && !(world.provider instanceof WorldProviderOverworldOrbit)) return;
+        ChunkProviderServer provider = world.getChunkProvider();
+        if (provider.chunkLoader.getClass() != AnvilChunkLoader.class || provider.getLoadedChunkCount() != 0) return;
+        AnvilChunkLoader old = (AnvilChunkLoader) provider.chunkLoader;
+        if (old.getPendingSaveCount() != 0) return;
+        try {
+            Field field = ReflectionHelper.findField(ChunkProviderServer.class, "chunkLoader", "field_73247_e");
+            field.set(provider, new AnvilChunkLoader(old.chunkSaveLocation, world.getMinecraftServer().getDataFixer()) {
+                @Override public synchronized boolean writeNextIO() { return super.writeNextIO(); }
+                @Override protected synchronized void addChunkToPending(ChunkPos pos, NBTTagCompound data) {
+                    super.addChunkToPending(pos, data);
+                }
+            });
+            LOG.info("Serializing map and background chunk writes in dimension {}", world.provider.getDimension());
+        } catch (ReflectiveOperationException | RuntimeException error) {
+            LOG.warn("Keeping the installed chunk loader for this preview", error);
+        }
     }
 
     @SubscribeEvent
     public static void destinations(PlayerInteractEvent.RightClickBlock e) {
-        if (!active || e.getHand() != EnumHand.MAIN_HAND || !e.getItemStack().isEmpty()
+        if (!active || e.getHand() != EnumHand.MAIN_HAND
+                || (!e.getItemStack().isEmpty() && !StationGuide.held(e.getItemStack()))
                 || e.getEntityPlayer().isSneaking()
-                || !(e.getWorld().provider instanceof WorldProviderOverworldOrbit)
-                || !StationOrbit.panel(e.getWorld().getTileEntity(e.getPos()))) return;
+                || !(e.getWorld().provider instanceof WorldProviderOverworldOrbit)) return;
+        TileEntity tile = e.getWorld().getTileEntity(e.getPos());
+        if (tile instanceof TileEntityPanelLight && tile.getTileData().hasKey("LiftStops")) {
+            e.setCancellationResult(EnumActionResult.SUCCESS);
+            e.setCanceled(true);
+            if (e.getWorld().isRemote) Minecraft.getMinecraft().displayGuiScreen(new LiftScreen(tile));
+            return;
+        }
+        if (StationDisplays.open(e, tile)) return;
+        if (!StationOrbit.panel(tile)) return;
         e.setCancellationResult(EnumActionResult.SUCCESS);
         e.setCanceled(true);
         if (e.getWorld().isRemote) {
@@ -370,6 +439,8 @@ public final class StationPreview {
         if (active) ConfigManagerCore.enableSealerEdgeChecks = previousEdgeChecks;
         StationServices.serverLights.clear();
         StationOrbit.view = OrbitSurface.EARTH;
+        StationOrbit.chartInstalled = false;
+        DisplayArt.reset();
         active = false;
         create = false;
     }

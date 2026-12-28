@@ -251,15 +251,20 @@ tasks.register('rocketClient', Copy) {
 sourceSets {
     station {
         java.srcDir 'station'
+        java.exclude 'test/**'
         compileClasspath += sourceSets.main.compileClasspath + sourceSets.main.output.classesDirs
         compileClasspath += fileTree('../../dependencies/GalaxySpace/libs') {
             include '*api*.jar', 'RedstoneFlux*.jar'
         }
     }
+    stationTest {
+        java.srcDir 'station/test'
+        compileClasspath += sourceSets.station.output + sourceSets.station.compileClasspath
+    }
 }
 def stationLayout = file('../../build/checks/newearth/station/station.orb')
 tasks.register('stationLayout', Exec) {
-    inputs.files fileTree('station') { include '*.py', 'StationGuide.java' }
+    inputs.files fileTree('station') { include '*.py', 'StationGuide.java'; exclude 'playtest.py' }
     outputs.file stationLayout
     if (System.getProperty('os.name').startsWith('Windows')) {
         commandLine 'py', '-3', '-B', '-X', 'utf8', 'station/build.py'
@@ -268,9 +273,18 @@ tasks.register('stationLayout', Exec) {
     }
 }
 def orbitalAtlas = file("$buildDir/generated/stationSkies")
+// JavaExec fingerprints its classpath. Keep changes to rooms, screens and tests
+// from invalidating the much more expensive set of 4096 px orbital panoramas.
+def atlasClasses = tasks.register('stationAtlasClasses', Sync) {
+    dependsOn compileStationJava
+    from(sourceSets.station.output.classesDirs) {
+        include '**/OrbitalAtlas*.class', '**/OrbitSurface*.class'
+    }
+    into file("$buildDir/classes/atlas")
+}
 tasks.register('stationSkies', JavaExec) {
-    dependsOn stationClasses
-    classpath = sourceSets.station.output.classesDirs
+    dependsOn atlasClasses
+    classpath = files(atlasClasses)
     main = 'newearth.preview.OrbitalAtlas'
     args orbitalAtlas.absolutePath
     inputs.files file('station/OrbitalAtlas.java'), file('station/OrbitSurface.java')
@@ -294,6 +308,20 @@ tasks.register('stationPreview', Copy) {
     dependsOn 'reobfStationJar'
     from tasks.named('stationJar')
     into file('../../build/libs')
+}
+
+// Only the dedicated QA launcher copies this add-on. Never include its test driver
+// in the standalone station preview, release or server jars.
+tasks.register('stationTestJar', Jar) {
+    dependsOn stationTestClasses
+    archiveBaseName = 'NewEarth-StationTest'
+    from sourceSets.stationTest.output
+}
+reobf { stationTestJar { } }
+tasks.register('stationPlaytest', Copy) {
+    dependsOn 'stationPreview', 'reobfStationTestJar'
+    from tasks.named('stationTestJar')
+    into file('../../build/checks/newearth/station/playtest')
 }
 
 // A separate server-only artifact; the ordinary NewEarth client/server JAR is unchanged.

@@ -23,7 +23,7 @@ import static org.lwjgl.opengl.GL11.*;
 /** Retain GC's starfield, sun and spin. Replace only its flat map below the station. */
 final class StationSky extends SkyProviderOrbit {
     private static final BooleanSupplier SHADERS = shaderProbe("isShaderPackInUse", false);
-    private static final BooleanSupplier SHADOW_PASS = shaderProbe("isRenderingShadowPass", true);
+    private static final BooleanSupplier SHADOW_PASS = shaderProbe("isRenderingShadowPass", false);
     private static StationSky terrestrial, other;
 
     // Optional Actinium/Iris. Query the active pack rather than the setting:

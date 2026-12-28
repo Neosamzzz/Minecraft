@@ -255,6 +255,7 @@ public final class StationServices {
             case "galaxyspace:modern_storage_module":
             case "galaxyspace:hydroponic_base":
             case "galacticraftcore:machine_tiered":
+            case "galacticraftcore:cargo":
             case "galacticraftcore:machine4":
             case "galacticraftplanets:mars_machine_t2":
                 mode = POWER;
@@ -363,6 +364,7 @@ public final class StationServices {
         if (!before) {
             serverLights.drain(world);
             StationOrbit.update(world);
+            DisplayArt.sample(world);
             maintainClimate(world);
             arrivals.forEach(StationServices::disembark);
             arrivals.clear();

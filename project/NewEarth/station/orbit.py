@@ -23,7 +23,6 @@ from blocks import (
     PORCELAIN,
     SHELF,
     SIDES,
-    SLAB,
     SOLAR,
     STEEL,
     STRUT,
@@ -203,8 +202,6 @@ def bridge(k):
                     if rib:
                         box(LINING, x, y, z, x, y + 4, z)
                         put(ALLOY, x, y + 1, z)
-                    elif not diag and level(k, r + 1) == y:
-                        put(SLAB, x, y, z)
                 if a == width - 2 and rib:
                     put(PORCELAIN, x, y + 5, z)
                     put(SHELF, x, y + 4, z)

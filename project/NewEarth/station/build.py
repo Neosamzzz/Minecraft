@@ -17,12 +17,15 @@ import pressure
 import propulsion
 import traffic
 import utilities
-from blocks import AIR, AIR_IN, CLEAR, GLAZE, HYDRAULIC, LUX, at, export, fittings, palette
+from blocks import (
+    AIR, AIR_IN, CLEAR, GLAZE, HYDRAULIC, LOGISTICS, LUX, VEC, WALL, at, block, export, fittings,
+    palette, sections,
+)
 from layout import EXPANSIONS, ROOMS, audit
 
 ROOT = Path(__file__).resolve().parents[3]
 OUTPUT = ROOT / "build/checks/newearth/station/station.orb"
-AIR_STATES = (AIR, AIR_IN, LUX)
+AIR_STATES = (AIR, AIR_IN, LUX, block("gc:bright_air"))
 
 
 def clear(label, bounds):
@@ -113,9 +116,10 @@ def walk(interior=False):
     }
     if interior:
         free.remove(AIR)
+        free.remove(block("gc:bright_air"))
     unsupported = (
         free
-        | {AIR}
+        | set(pressure.VACUUM)
         | {
             m
             for m, (key, _) in enumerate(palette)
@@ -168,6 +172,13 @@ def walk(interior=False):
 
 
 def check_routes(seen, interior=False):
+    for point in ((0, 195, -5), (-2, 195, 3), (2, 195, 3), (-45, 146, -178),
+                  (32, 146, -176), (0, 146, -91), (0, 126, -5), (216, 155, -43)):
+        if point not in seen:
+            raise ValueError(f"Blocked workstation approach at {point}")
+    for name, room in ROOMS.items():
+        if name.startswith(("pilot", "mechanic", "biologist")):
+            clear(name, (room.x - 1, 154, room.z - 3, room.x + 1, 155, room.z + 4))
     for x, y, side in habitat.WINDOWS:
         # Reach the viewing edge and the selector without flying or leaving the sealed route.
         for point in ((x, y, side * 442), (x, y - 4, side * 448), (x + side * 5, y, side * 442)):
@@ -211,6 +222,111 @@ def check_routes(seen, interior=False):
                 raise ValueError(f"Blocked ring R{r} at {(x, y, z)}")
 
 
+def adjacent(pos):
+    x, y, z = pos
+    for dx, dy, dz in pressure.FACES:
+        yield x + dx, y + dy, z + dz
+
+
+def connected(origin, blocks):
+    """Face-connected component in the finished station, after hull and light passes."""
+    if at(*origin) not in blocks:
+        raise ValueError(f"Missing service origin at {origin}")
+    seen = {origin}
+    stack = [origin]
+    while stack:
+        for pos in adjacent(stack.pop()):
+            if pos not in seen and at(*pos) in blocks:
+                seen.add(pos)
+                stack.append(pos)
+    return seen
+
+
+def check_services():
+    """A distant branch must not suspend local pipes, and no invisible gap may split the ME bus."""
+    targets = {}
+    sources = []
+    panels = {}
+    fronts = ((0, -1, 0), (0, 1, 0), (0, 0, -1), (0, 0, 1), (-1, 0, 0), (1, 0, 0))
+    for pos, (state, spec) in fittings.items():
+        x, y, z = pos
+        args = spec.split("\t")
+        if args[0] == "pipe":
+            side, port = map(int, args[1:])
+            dx, dy, dz = fronts[side]
+            dest = x + dx, y + dy, z + dz
+            if port == 1 and side == 1 and at(*dest) in (block("gc:cargo", 4), block("gc:cargo", 6)):
+                sources.append(pos)
+            elif port == 3 and palette[at(*dest)][0] == "storagedrawers:controller":
+                targets[pos] = dest
+            else:
+                raise ValueError(f"Misaligned transfer port {pos} -> {dest}")
+        elif args[0] == "lift":
+            a, b, *stops = map(int, args[2:])
+            if y - 1 not in stops or stops != sorted(set(stops)):
+                raise ValueError(f"Invalid lift stops at {pos}")
+            for h in stops:
+                if fittings.get((x, h + 1, z)) != (state, spec) or any(
+                    at(a + dx, h - 1, b + dz) != HYDRAULIC for dx in range(2) for dz in range(2)
+                ):
+                    raise ValueError(f"Missing lift landing {(a, h, b)}")
+        elif args[0] == "screen":
+            col, row, w, h = map(int, args[2:])
+            dx, dz = VEC[(WALL.index(palette[state][1]) + 1) % 4]
+            origin = x - col * dx, y - row, z - col * dz
+            key = state, args[1], w, h
+            if panels.setdefault(origin, key) != key or not (0 <= col < w and 0 <= row < h):
+                raise ValueError(f"Misaligned panel at {pos}")
+        elif args[0] == "me" and state == block("ae:energy_acceptor"):
+            if not any(palette[at(*q)][0] == "newearth:power_panel" for q in adjacent(pos)):
+                raise ValueError(f"Missing energy connection at {pos}")
+        elif args[0] == "me" and state == block("ae:cable_bus") and args[2:3] == ["220"]:
+            dx, dy, dz = fronts[int(args[1])]
+            if palette[at(x + dx, y + dy, z + dz)][0] != "storagedrawers:controller":
+                raise ValueError(f"ME storage bus does not face drawer controller at {pos}")
+    for (x, y, z), (state, page, w, h) in panels.items():
+        dx, dz = VEC[(WALL.index(palette[state][1]) + 1) % 4]
+        for col in range(w):
+            for row in range(h):
+                pos = x + col * dx, y + row, z + col * dz
+                if fittings.get(pos) != (state, f"screen\t{page}\t{col}\t{row}\t{w}\t{h}"):
+                    raise ValueError(f"Missing {page} screen at {pos}")
+    if len(sources) != 7 or len(targets) != 4:
+        raise ValueError("Missing freight connections")
+    for p in sources:
+        group = connected(p, {LOGISTICS})
+        ends = group.intersection(targets)
+        wanted = (-36, 147, -181) if p[2] < -100 or p[0] == 0 else (7 if p[0] > 0 else -7, 127, -8)
+        if len(ends) != 1 or targets[ends.pop()] != wanted:
+            raise ValueError(f"Incomplete or mixed freight route {p} -> {wanted}")
+    network = connected((-36, 147, -182), {block("ae:cable_bus")})
+    processors = {i for i, (name, _) in enumerate(palette) if name.startswith("appliedenergistics2:crafting_")}
+    monitors = []
+    for p, (state, spec) in fittings.items():
+        if p[2] < -160 and spec.startswith("me\t") and state == block("ae:cable_bus") and p not in network:
+            raise ValueError(f"Disconnected workshop bus {p}")
+        if state == block("ae:crafting_monitor"):
+            monitors.append(p)
+    if len(monitors) != 6:
+        raise ValueError("Expected six local crafting monitors")
+    for p in monitors:
+        group = connected(p, processors)
+        shape = sorted(len(set(axis)) for axis in zip(*group))
+        if len(group) != 12 or shape != [2, 2, 3] or len(group.intersection(monitors)) != 1:
+            raise ValueError(f"Incomplete or joined CPU bank at {p}")
+        if not any(q in network for v in group for q in adjacent(v)):
+            raise ValueError(f"Missing CPU connection at {p}")
+    chambers = {i for i, (name, meta) in enumerate(palette) if name == "galacticraftplanets:mars_machine" and 4 <= meta < 8}
+    for (a, c, b), cells in sections.items():
+        if not any(m in cells for m in chambers):
+            continue
+        for index, m in enumerate(cells):
+            if m in chambers:
+                x, y, z = a * 16 + (index & 15), b * 16 + (index >> 8), c * 16 + (index >> 4 & 15)
+                clear("GC cryogenic chamber", (x, y + 1, z, x, y + 2, z))
+    return len(panels)
+
+
 def check_guide():
     """Check full player collision volumes for all destinations in the written book."""
     source = Path(__file__).with_name("StationGuide.java").read_text("utf8")
@@ -243,10 +359,11 @@ def main():
     pressure.build()
     check_materials()
     pads = check_envelopes()
+    panels = check_services()
     check_routes(walk())
     check_routes(walk(True), True)
     check_guide()
-    print(f"{len(ROOMS)} locations, 8 spokes, 3 rings, {pads} pads and construction envelopes checked")
+    print(f"{len(ROOMS)} locations, 8 spokes, 3 rings, {pads} pads, {panels} screens and construction envelopes checked")
     export(args.output)
 
 

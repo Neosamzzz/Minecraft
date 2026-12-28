@@ -26,6 +26,8 @@ from blocks import (
     block,
     border,
     box,
+    display,
+    sign,
     fit,
     line,
     put,
@@ -86,6 +88,9 @@ def aprons():
             box(GOLD, x + s * 8, y - 1, z - 5, x + s * 8, y - 1, z + 5)
             line(STRUT, x - 8, y - 9, z + s * 5, x + 8, y - 3, z + s * 5, 1)
         berth(x, y, z)
+        box(STEEL, x - 8, y, z - 5, x - 8, y + 3, z - 3)
+        sign(x - 8, y + 1, z - 4, E, "通勤  0" + str(n), "飞行器泊位", "停靠  ·  补电")
+        box(LAMP, x - 8, y + 3, z - 5, x - 8, y + 3, z - 3)
         box(GOLD, x - 9, y - 1, z, x - 5, y - 1, z)
         put(block("ne:safety_winch", E), x - 8, y, z + 3)
     link("x", 44, 48, 145, -21, 2, GOLD)
@@ -123,6 +128,8 @@ def eva():
             )
             for j, unit in enumerate(devices):
                 draw(block(unit, f), u - 4 + 3 * j, y + 1, k, u - 4 + 3 * j, y + 1, k)
+            px, pz = (u - 3, k) if n == 1 else (k, u - 3)
+            display(px, y + 3, pz, f, "AIR" if side < 0 else "FLEET", 5, 2)
             draw(BUS, u - 4, y - 1, k, u - 1, y - 1, k)
             draw(PIPE, u - 4, y - 1, k + side, u - 1, y - 1, k + side)
         if n == 1:
@@ -185,6 +192,8 @@ def interchanges():
             locker(7, 146, z + 6, W)
             locker(-7, 146, z - 6, E)
         put(block("ne:environment_monitor", S), -4, 147, z - 7)
+        display(-5, 149, z - 7, S, "CREW" if s < 0 else "DRIVE", 3, 2)
+        display(5, 149, z + 7, N, "CARGO" if s < 0 else "PORT", 3, 2)
         fit(
             block("ne:dock_beacon", N), 4, 147, z + 7, "beacon", "北厅 · 共建" if s < 0 else "南厅 · 航天港"
         )

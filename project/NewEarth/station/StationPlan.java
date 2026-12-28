@@ -23,9 +23,12 @@ import micdoodle8.mods.galacticraft.core.tile.TileEntityPanelLight;
 import micdoodle8.mods.galacticraft.planets.asteroids.tile.TileEntityShortRangeTelepad;
 import net.minecraft.block.Block;
 import net.minecraft.block.state.IBlockState;
+import net.minecraft.init.Blocks;
+import net.minecraft.init.Items;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.nbt.NBTTagList;
 import net.minecraft.network.play.server.SPacketChunkData;
 import net.minecraft.server.management.PlayerChunkMapEntry;
 import net.minecraft.tileentity.TileEntity;
@@ -47,6 +50,7 @@ public final class StationPlan {
     private final Map<Long, ExtendedBlockStorage[]> chunks = new LinkedHashMap<>();
     private final IBlockState[] palette;
     private final boolean[] tile;
+    private final boolean ae2 = Block.REGISTRY.containsKey(new ResourceLocation("appliedenergistics2:drive"));
 
     private static long key(int x, int y, int z) {
         return ((long) x << 32) | (z & 65535L) << 16 | (y & 65535L);
@@ -83,6 +87,13 @@ public final class StationPlan {
             for (int i = 0; i < palette.length; i++) {
                 ResourceLocation name = new ResourceLocation(text(in));
                 int meta = in.readUnsignedByte();
+                // AE2 is optional in NewEarth. Keep backplanes solid without importing an AE class.
+                if (!ae2 && "appliedenergistics2".equals(name.getNamespace())) {
+                    palette[i] = Block.REGISTRY.getObject(new ResourceLocation("galaxyspace:machineframes"))
+                            .getDefaultState();
+                    opacity[i] = 15;
+                    continue;
+                }
                 if (!Block.REGISTRY.containsKey(name)) throw new IOException("Missing " + name);
                 Block b = Block.REGISTRY.getObject(name);
                 IBlockState state = b.getStateFromMeta(meta);
@@ -169,11 +180,18 @@ public final class StationPlan {
         if (!(w.provider instanceof WorldProviderOverworldOrbit)
                 || !StationPreview.SAVE.equals(w.getMinecraftServer().getFolderName())
                 || !w.getMinecraftServer().isSinglePlayer()) throw new IOException("Not the orbit sandbox");
-        // Let the provider populate empty orbit first. Interleaving full sections and new
-        // chunks makes vanilla relight the station on each neighbouring chunk generation.
+        // Vanilla postpones terrain population until the east/south neighbours exist.
+        // Without this border the first visitor triggers full column relighting on the
+        // populated station, even though the template already contains light arrays.
+        // Finish generation in empty orbit. Only the original template columns are written.
         List<Chunk> changed = new ArrayList<>();
         for (long key : chunks.keySet()) {
             changed.add(w.getChunk((int)(key >> 32), (short)(key >> 16)));
+        }
+        for (Chunk chunk : changed) {
+            for (int x = chunk.x - 1; x <= chunk.x + 1; ++x)
+                for (int z = chunk.z - 1; z <= chunk.z + 1; ++z)
+                    if (w.getChunkProvider().getLoadedChunk(x, z) == null) w.getChunk(x, z);
         }
         for (Chunk chunk : changed) {
             for (BlockPos pos : new ArrayList<>(chunk.getTileEntityMap().keySet())) {
@@ -191,6 +209,7 @@ public final class StationPlan {
             TileEntity te = w.getTileEntity(pos);
             if (te == null) throw new IOException("Missing tile at " + pos + ": " + w.getBlockState(pos));
             StationServices.connect(te);
+            if (pos.equals(StationOrbit.CHART)) te.getTileData().setBoolean("ChartTable", true);
             if (te instanceof EnergyStorageTile) {
                 EnergyStorageTile e = (EnergyStorageTile) te;
                 e.storage.setEnergyStored(e.getMaxEnergyStoredGC());
@@ -206,6 +225,27 @@ public final class StationPlan {
             TileEntity te = w.getTileEntity(pos);
             String[] args = entry.getValue();
             switch (args[0]) {
+                case "me":
+                    if (ae2) installNetwork(te, args);
+                    break;
+                case "drawer": {
+                    NBTTagCompound n = te.writeToNBT(new NBTTagCompound());
+                    n.setByte("Dir", Byte.parseByte(args[1]));
+                    te.readFromNBT(n);
+                    break;
+                }
+                case "pipe": {
+                    if (!ae2) continue;
+                    NBTTagCompound n = te.writeToNBT(new NBTTagCompound());
+                    byte[] parts = new byte[6];
+                    parts[Integer.parseInt(args[1])] = Byte.parseByte(args[2]);
+                    n.setByteArray("Parts", parts);
+                    te.readFromNBT(n);
+                    break;
+                }
+                case "screen":
+                    StationDisplays.configure(te, args);
+                    break;
                 case "arc":
                     // Set the initial local angle only. The GC wrench and the
                     // lamp's own NBT manage all subsequent changes.
@@ -232,6 +272,7 @@ public final class StationPlan {
                     te.readFromNBT(data);
                     break;
                 }
+                case "lift":
                 case "route":
                     TileEntityPanelLight board = (TileEntityPanelLight) te;
                     int face = Integer.parseInt(args[1]);
@@ -239,8 +280,14 @@ public final class StationPlan {
                     board.color = 0x142432;
                     board.getTileData().setInteger("RouteFace", face);
                     board.getTileData().setLong("RouteOrigin", pos.toLong());
-                    board.getTileData().setString("NewEarthRoute",
-                            String.join("\n", Arrays.copyOfRange(args, 2, args.length)));
+                    if (args[0].equals("lift")) {
+                        board.getTileData().setString("NewEarthRoute", "升降机\nY " + (pos.getY() - 1) + "\n右键选层");
+                        board.getTileData().setIntArray("LiftStops", Arrays.stream(args, 2, args.length)
+                                .mapToInt(Integer::parseInt).toArray());
+                    } else {
+                        board.getTileData().setString("NewEarthRoute",
+                                String.join("\n", Arrays.copyOfRange(args, 2, args.length)));
+                    }
                     break;
                 case "pad":
                     TileEntityShortRangeTelepad pad = (TileEntityShortRangeTelepad) te;
@@ -255,7 +302,7 @@ public final class StationPlan {
                     break;
                 default: throw new IOException("Unknown fitting " + args[0]);
             }
-            te.markDirty();
+            if (te != null) te.markDirty();
         }
         fittings.forEach((pos, args) -> {
             if (args[0].equals("pad")) {
@@ -270,5 +317,67 @@ public final class StationPlan {
         }
         return changed.size() + " chunks, " + machines.size() + " tiles, " + count
                 + " multi-blocks, " + fittings.size() + " fittings";
+    }
+
+    private static NBTTagCompound one(String id, int damage) throws IOException {
+        Item item = Item.REGISTRY.getObject(new ResourceLocation(id));
+        if (item == null) throw new IOException("Missing preview item: " + id);
+        return new ItemStack(item, 1, damage).writeToNBT(new NBTTagCompound());
+    }
+
+    // A single removable, standard crafting pattern. The interface starts empty of
+    // ingredients. Only AE2 can request a job, reserve stock and insert the product.
+    private static NBTTagCompound railingPattern() {
+        NBTTagList in = new NBTTagList(), out = new NBTTagList();
+        for (int slot = 0; slot < 9; ++slot) {
+            NBTTagCompound item = new NBTTagCompound();
+            if (slot < 6) new ItemStack(Items.IRON_INGOT).writeToNBT(item);
+            in.appendTag(item);
+        }
+        out.appendTag(new ItemStack(Blocks.IRON_BARS, 16).writeToNBT(new NBTTagCompound()));
+        NBTTagCompound recipe = new NBTTagCompound();
+        recipe.setTag("in", in);
+        recipe.setTag("out", out);
+        recipe.setBoolean("crafting", true);
+        return recipe;
+    }
+
+    /** UEL 0.56.6 native save tags, before the first AE grid tick. Only new templates receive parts. */
+    private static void installNetwork(TileEntity te, String[] args) throws IOException {
+        NBTTagCompound tag = te.writeToNBT(new NBTTagCompound());
+        int side = Integer.parseInt(args[1]);
+        String id = te.getBlockType().getRegistryName().getPath();
+        if (id.equals("cable_bus")) {
+            tag.setTag("def:6", one("appliedenergistics2:part", 16));
+            if (args.length > 2) {
+                tag.setTag("def:" + side, one("appliedenergistics2:part", Integer.parseInt(args[2])));
+                if (args.length > 3) {
+                    NBTTagCompound extra = new NBTTagCompound();
+                    extra.setTag("configuredItem", one(args[3], Integer.parseInt(args[4])));
+                    extra.setBoolean("isLocked", true);
+                    tag.setTag("extra:" + side, extra);
+                }
+            }
+        } else {
+            tag.setString("forward", net.minecraft.util.EnumFacing.byIndex(side).name());
+            tag.setString("up", "UP");
+            if (id.equals("drive")) {
+                if (args.length > 3) tag.setInteger("priority", Integer.parseInt(args[3]));
+                NBTTagCompound inventory = new NBTTagCompound();
+                for (int i = 0; i < Integer.parseInt(args[2]); ++i)
+                    inventory.setTag("item" + i, one("appliedenergistics2:storage_cell_1k", 0));
+                tag.setTag("inv", inventory);
+            } else if (id.equals("interface") && args.length > 2 && args[2].equals("rail")) {
+                NBTTagCompound stack = one("appliedenergistics2:encoded_pattern", 0);
+                stack.setTag("tag", railingPattern());
+                stack.setInteger("Slot", 0);
+                NBTTagList patterns = new NBTTagList();
+                patterns.appendTag(stack);
+                NBTTagCompound slots = tag.getCompoundTag("patterns");
+                slots.setTag("Items", patterns);
+                tag.setTag("patterns", slots);
+            }
+        }
+        te.readFromNBT(tag);
     }
 }

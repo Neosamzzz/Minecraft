@@ -18,9 +18,9 @@ from blocks import (
     GLAZE,
     GRAPHITE,
     GREEN,
+    ICE,
     LAMP,
     LINING,
-    MESH,
     PANE,
     PIPE,
     PORCELAIN,
@@ -44,6 +44,8 @@ from blocks import (
     border,
     box,
     disk,
+    display,
+    fit,
     light,
     put,
     sign,
@@ -65,34 +67,12 @@ from layout import ROOMS
 LEAF = block("mc:leaves", 4)
 BIRCH = block("mc:leaves", 6)
 PLANT = block("mc:grass")
-NIGHT = block("mc:carpet", 7)
-PADDED = block("mc:carpet", 8)
-COVER = block("mc:carpet", 0)
 
 
-def berth(x, y, z, side, high=False):
-    """Recessed white bunk with an instrument rail, ventilation slot and storage below."""
-    base = y + int(high)
-    for s in (0, 1):
-        u = x + side * s
-        box(GRAPHITE, u, y, z - 2, u, base, z + 1)
-        box(SHELF, u, base, z - 1, u, base, z + 1)
-        box(PADDED, u, base + 1, z - 1, u, base + 1, z + 1)
-        put(COVER, u, base + 1, z - 1)
-        box(LINING, u, base + 1, z - 2, u, base + 2, z - 2)
-        box(FLOOR, u, base + 3, z - 2, u, base + 3, z + 1)
-        box(SLAB, u, base + 4, z - 2, u, base + 4, z + 1)
-        put(COBALT, u, base + 1, z + 2)
-        put(SLAB, u, base + 2, z + 2)
-        put(ALLOY, u, base, z + 2)
-    box(TIN, x + side, base + 1, z - 1, x + side, base + 2, z + 1)
-    box(FROST, x + side, base + 2, z - 1, x + side, base + 2, z + 1)
-    put(block("gc:view_screen", 3), x, base + 1, z - 2)
-    strip(x, base + 3, z - 1, 0, 0xFFE4B8)
-    if high:
-        put(block("gc:parachest", WALL[W if side > 0 else E]), x, y, z)
-        put(stair(E if side > 0 else W), x - side, y, z + 1)
-        put(stair(E if side > 0 else W), x, y + 1, z + 1)
+def cryo(x, y, z, face):
+    """A real 1×3 GC chamber. Keep both proxy cells free until IMultiBlock.onCreate."""
+    box(AIR_IN, x, y, z, x, y + 2, z)
+    put(block("gp:mars_machine", 4 + face), x, y, z)
 
 
 def planter(x, y, z, span, kind=0):
@@ -122,11 +102,7 @@ def garden_column(x, y, z, h):
 
 def bench(x, y, z, length, facing):
     dx, dz = VEC[facing]
-    for k in range(length):
-        u, v = x + k * abs(dz), z + k * abs(dx)
-        put(stair((facing + 2) % 4), u, y, v)
-    for k in (-1, length):
-        put(SLAB, x + k * abs(dz), y, z + k * abs(dx))
+    box(SLAB, x, y, z, x + (length - 1) * abs(dz), y, z + (length - 1) * abs(dx))
 
 
 def dome():
@@ -186,7 +162,8 @@ def dome():
             v = -350 + round(4 * math.sin(a * math.tau / 26))
             put(block("mc:red_flower", (a + 2) % 9) if a % 4 else LEAF, u, 155, v)
         garden_column(i, 155, -350, 8)
-        bench(i - 2, 154, -343, 5, N)
+        box(GRAPHITE, i - 2, 154, -343, i + 2, 157, -343)
+        display(i, 155, -343, N, "BOTANY", 5, 3)
         for s in SIDES:
             box(ALLOY, i + 5 * s, 154, -356, i + 5 * s, 155, -344)
             box(LEAF, i + 5 * s, 156, -356, i + 5 * s, 156, -344)
@@ -234,44 +211,33 @@ def mess():
         for k in range(-1, 2):
             strip(-67, 157, z + k, 0, 0xFFDBAB, True)
         put(block("gc:parachest", WALL[W]), -66, 155, z)
-        put(block("ne:order_filler", W), -67, 155, z + 2)
+        display(-67, 155, z + 2, W, "BOTANY" if z < -354 else "CREW")
         put(block("mc:cauldron", 3), -67, 154, z - 1)
         put(PIPE, -67, 153, z - 1)
     box(ALLOY, -89, 164, -371, -63, 164, -337)
     box(PORCELAIN, -88, 163, -371, -86, 163, -337)
     box(PORCELAIN, -66, 163, -371, -64, 163, -337)
-    # Rounded commissary tables with shadow gaps, a pedestal, gimballed
-    # stools and a lamp integrated in each overhead cable tray.
+    # Continuous banquet tables and recessed window bar. Keep both cross aisles clear.
     for z in (-364, -354, -344):
-        box(FLOOR, -80, 153, z - 3, -72, 153, z + 3)
-        border(ALLOY, -80, 153, z - 3, -72, 153, z + 3)
-        box(GRAPHITE, -78, 153, z - 2, -74, 153, z + 2)
+        box(ALLOY, -80, 153, z - 3, -72, 153, z + 3)
+        box(FLOOR, -79, 153, z - 2, -73, 153, z + 2)
         box(SHELF, -77, 154, z - 2, -75, 154, z + 2)
-        box(PORCELAIN, -76, 154, z - 1, -76, 154, z + 1)
+        box(LINING, -76, 154, z - 2, -76, 154, z + 2)
+        for side in SIDES:
+            bench(-76 + 3 * side, 154, z - 2, 5, E)
+            box(LINING, -76 + side, 160, z - 3, -76 + side, 164, z + 3)
+            for j in range(-2, 3):
+                strip(-76 + side, 159, z + j, 0, 0xFFF2D3, True)
+        box(GRAPHITE, -76, 159, z - 3, -76, 164, z + 3)
         for i in (-80, -76, -72):
             light(i, 156, z)
-        for s in SIDES:
-            for t in SIDES:
-                put(AIR_IN, -76 + s, 154, z + 2 * t)
-                put(PADDED, -76 + s, 155, z + t)
-                put(stair(W if s < 0 else E), -76 + s * 3, 154, z + t)
-                put(SHELF, -76 + s * 3, 154, z)
-            box(GRAPHITE, -76 + 2 * s, 159, z - 3, -76 + 2 * s, 161, z + 3)
-            box(WHITE, -76 + s, 160, z - 3, -76 + s, 161, z + 3)
-            for j in range(-2, 3):
-                strip(-76 + s, 159, z + j, 0, 0xFFF2D3, True)
-            box(ALLOY, -77, 159, z + 3 * s, -75, 160, z + 3 * s)
-        box(FLOOR, -78, 162, z - 3, -74, 164, z + 3)
-        box(LINING, -76, 160, z - 3, -76, 161, z + 3)
-        # Window bar continuous with the sill. No floating fixtures or timber.
-        box(SHELF, -89, 154, z - 2, -88, 154, z + 2)
-        for k in (-2, 0, 2):
-            put(stair(E), -86, 154, z + k)
+        box(SHELF, -89, 154, z - 3, -88, 154, z + 3)
         box(FROST, -90, 155, z - 3, -90, 160, z + 3)
         box(LINING, -89, 160, z - 3, -88, 163, z + 3)
-        box(SHELF, -88, 159, z - 3, -88, 159, z + 3)
         for k in range(-2, 3):
             strip(-89, 159, z + k, 0, 0xFFE2B9, True)
+    box(GRAPHITE, -80, 154, -370, -72, 160, -370)
+    display(-76, 156, -370, S, "ORBIT", 7, 4)
     for z in (-369, -359, -349, -339):
         for i in range(4):
             box(LINING, -89 + i, 154 if i == 0 else 158 + i, z - 1, -89 + i, 163, z)
@@ -319,35 +285,25 @@ def suite(key, kind):
             light(x + s * 3, 156, z + t)
             light(x + s * 6, 159, z + t)
     portal("z", -390, 154, x, 1, tint, 4)
-    # The berth and storage form a single wall cassette. The inner opening
-    # has a folded frame and reading light; only the pressure window faces space.
-    box(STEEL, x - 9, 154, z - 5, x - 6, 160, z + 3)
-    box(ALLOY, x - 5, 154, z - 5, x - 5, 160, z + 3)
-    box(AIR_IN, x - 8, 155, z - 4, x - 5, 158, z + 2)
-    box(SILVER, x - 8, 154, z - 4, x - 5, 154, z + 2)
-    box(GRAPHITE, x - 8, 155, z - 4, x - 6, 155, z + 1)
-    box(PADDED, x - 8, 156, z - 3, x - 6, 156, z + 1)
-    box(COVER, x - 8, 156, z - 4, x - 6, 156, z - 4)
-    box(COBALT, x - 8, 155, z + 2, x - 6, 156, z + 2)
-    box(FROST, x - 9, 156, z - 4, x - 9, 158, z + 2)
-    box(CLEAR, x - 10, 156, z - 4, x - 10, 158, z + 2)
-    for j in range(-4, 3):
-        strip(x - 6, 159, z + j, 0, 0xFFE7C7, True)
-        put(SHELF, x - 5, 158, z + j)
-    for j in (-4, 2):
-        box(TIN, x - 5, 155, z + j, x - 5, 158, z + j)
-        strip(x - 5, 156, z + j, WALL[E], 0x62DEE1, True)
-    box(stair(W), x - 4, 154, z - 3, x - 4, 154, z + 1)
-    put(block("gc:view_screen", WALL[E]), x - 5, 155, z + 3)
-    for i in (-7, -4, 5, 8):
-        locker(x + i, 154, z + 10, N)
-        box(LINING, x + i - 1, 158, z + 10, x + i + 1, 160, z + 11)
+    # Full-height berth recess, backlit side glazing and one contiguous service cabinet.
+    box(ALLOY, x - 9, 154, z - 5, x - 7, 159, z + 4)
+    box(GRAPHITE, x - 7, 154, z - 4, x - 7, 158, z + 3)
+    box(AIR_IN, x - 7, 154, z - 3, x - 7, 156, z + 2)
+    box(LAMP, x - 8, 154, z - 3, x - 8, 157, z + 2)
+    box(ICE, x - 8, 154, z - 3, x - 8, 156, z + 2)
+    cryo(x - 7, 154, z - 1, E)
+    for j in (-4, 3):
+        put(block("gc:parachest", WALL[E]), x - 7, 155, z + j)
+    display(x - 7, 155, z + 1, E, "CREW")
+    put(block("ne:environment_monitor", E), x - 7, 154, z + 1)
+    for i in (-7, 6):
+        box(ALLOY, x + i - 2, 154, z + 10, x + i + 2, 157, z + 11)
+        display(x + i, 155, z + 10, N, ("ORBIT", "BOTANY", "DATA")[kind], 3, 2)
     # Desk and reading light under the wraparound observation window.
     box(GRAPHITE, x + 4, 154, z - 10, x + 8, 154, z - 10)
     box(SHELF, x + 4, 154, z - 9, x + 8, 154, z - 9)
     box(ALLOY, x + 4, 154, z - 10, x + 4, 157, z - 10)
-    put(stair(S), x + 6, 154, z - 7)
-    put(block("gc:view_screen", 3), x + 4, 155, z - 10)
+    display(x + 4, 155, z - 10, S, ("DECK", "BOTANY", "CARGO")[kind])
     put(block("ne:environment_monitor", S), x + 4, 156, z - 10)
     if kind == 0:
         # North looks along the inhabited band. A wraparound sky window sees
@@ -412,39 +368,51 @@ def cabins():
             shell(k, "n", False, False)
             colour = (COBALT, COPPER, COBALT)[category]
             portal("z", z + 5, 154, x, 1, colour, 4)
-            box(FLOOR, x - 3, 153, z - 4, x + 3, 153, z + 4)
-            box(ALLOY, x, 153, z - 4, x, 153, z + 4)
-            box(GRAPHITE, x + 3 * s, 154, z - 4, x + 3 * s, 158, z + 4)
-            box(ALLOY, x - 3 * s, 154, z - 4, x - 3 * s, 158, z + 4)
-            for side in SIDES:
-                box(LINING, x + side * 2, 158, z - 4, x + side * 3, 158, z + 4)
-                for j in range(-3, 4):
-                    strip(x + side, 159, z + j, 0, 0xFFECD8 if m == 1 else 0xCCE8FF, True)
-                box(FLOOR, x + 3 * side, 156, z + 3, x + 3 * side, 158, z + 4)
-            berth(x + s * 2, 154, z - 1, s, category == 1)
-            put(block("gc:parachest", WALL[W if s > 0 else E]), x + s * 2, 154, z + 3)
-            box(LINING, x + 2 * s, 156, z + 3, x + 3 * s, 158, z + 4)
-            # A continuous equipment rail, recessed desk, narrow port and overhead locker.
-            box(SHELF, x - s * 3, 154, z - 4, x - s, 154, z - 4)
-            box(GRAPHITE, x - s * 3, 155, z - 3, x - s * 3, 156, z + 2)
-            box(SHELF, x - s * 2, 157, z - 3, x - s * 3, 157, z + 2)
-            put(stair(S), x - s * 2, 154, z - 2)
-            box(FROST, x - 2, 155, z - 5, x + 2, 157, z - 5)
-            for i in (-2, 2):
-                put(ALLOY, x + i, 157, z - 5)
-                put(ALLOY, x + i, 155, z - 5)
-            box(colour, x - 3, 153, z + 3, x + 3, 153, z + 3)
+            # A compact cabin inside the existing shell. The vestibule carries the lockers;
+            # the aft 3×5 clear area opens onto a window bench and a recessed workstation.
+            wall = E if s < 0 else W
+            work = W if s < 0 else E
+            box(ALLOY, x - 3, 157, z - 4, x + 3, 158, z + 4)
+            box(FLOOR, x - 1, 153, z - 4, x + 1, 153, z + 4)
+            for hand in SIDES:
+                box(LINING, x + hand * 2, 154, z - 4, x + hand * 3, 156, z + 4)
+                box(GRAPHITE, x + hand * 2, 154, z - 4, x + hand * 2, 154, z + 4)
+                for t in (-4, -3, -2, -1, 0, 1, 3, 4):
+                    strip(x + hand, 157, z + t, 0, 0xFFE5CB if m == 1 else 0xB3F8FF, True)
+            box(ALLOY, x - 1, 154, z - 5, x + 1, 157, z - 5)
+            box(GLAZE, x - 1, 155, z - 5, x + 1, 156, z - 5)
+            box(colour, x - 1, 153, z + 2, x + 1, 153, z + 2)
+            # The inner door surround stops at the wall. No plinth, step or stool in the aisle.
+            for j in (-2, 2):
+                box(colour, x + j, 154, z + 2, x + j, 156, z + 2)
+            box(GRAPHITE, x - 1, 157, z + 2, x + 1, 157, z + 2)
+            box(SLAB, x - 1, 154, z - 4, x + 1, 154, z - 4)
+            box(colour, x + 3 * s, 154, z - 3, x + 3 * s, 156, z)
+            box(AIR_IN, x + 2 * s, 154, z - 2, x + 2 * s, 156, z)
+            box(LAMP, x + 3 * s, 154, z - 1, x + 3 * s, 156, z - 1)
+            cryo(x + 2 * s, 154, z - 1, wall)
+            for i in (-2, 0):
+                put(ALLOY, x + 2 * s, 154, z + i)
+                strip(x + 3 * s, 155, z + i, WALL[wall], 0x8BE3EA)
+            for t in (-3, 0, 3):
+                light(x, 156, z + t)
+            put(block("gc:parachest", WALL[wall]), x + s * 2, 155, z + 3)
+            put(block("ne:environment_monitor", wall), x + s * 2, 155, z + 1)
+            sign(x + 2 * s, 155, z + 5, S, ("领航员", "机修员", "采样员")[category], "0" + str(m), "单人舱")
+            desk = x - s * 2
+            box(SHELF, desk, 154, z - 3, desk, 154, z)
+            box(AIR_IN, desk, 155, z - 3, desk, 156, z)
+            display(desk - s, 155, z - 2, work, ("ORBIT", "DRIVE", "BOTANY")[category], 3, 2)
+            put(block("gc:parachest", WALL[work]), desk - s, 155, z)
+            put(block("ne:power_panel", work), desk, 155, z + 3)
+            put(block("gc:enclosed", 15), desk, 155, z + 4)
             if category == 0:
-                put(block("gc:view_screen", WALL[E if s > 0 else W]), x - s * 3, 155, z - 1)
-                put(block("ne:planet_projector"), x - s * 2, 154, z + 1)
+                box(AIR_IN, desk, 155, z + 1, desk, 156, z + 1)
+                put(block("ne:planet_projector"), desk, 154, z + 1)
             elif category == 1:
-                box(MESH, x - s * 3, 155, z - 1, x - s * 3, 156, z + 2)
-                put(block("gc:compact_workbench"), x - s * 3, 154, z + 1)
-                put(block("ne:power_panel", E if s > 0 else W), x - s * 3, 155, z + 2)
+                put(block("gc:compact_workbench"), desk, 155, z + 1)
             else:
-                planter(x - 3 if s > 0 else x + 1, 154, z + 2, 2, 1 + m)
-                put(block("ne:sample_case"), x - s, 155, z - 4)
-                put(block("gc:basic_block_moon", 4 if s > 0 else 6), x + s * 3, 155, z + 2)
+                fit(block("ne:sample_case", work), desk, 155, z + 1, "sample", "galacticraftcore:basic_item", 2 if m == 1 else 12)
 
 
 # Two existing glazed bays, one facing the rings and one facing satellite parent planets.
@@ -543,8 +511,7 @@ def observation(cx, y, side):
         # Recessed side lounges and low consoles do not cross the line of sight.
         fill(GRAPHITE, hand * 8, 0, 438, hand * 12, 0, 442)
         fill(SILVER, hand * 8, 1, 438, hand * 11, 1, 438)
-        for offset in (8, 9, 10):
-            put(stair(inside), cx + hand * offset, y + 1, side * 439)
+        fill(SLAB, hand * 8, 1, 439, hand * 10, 1, 439)
         fill(SHELF, hand * 8, 1, 441, hand * 10, 1, 441)
         for depth in range(439, 443):
             panel(hand * 12, 3, depth, WALL[inward], accent, True)
@@ -588,13 +555,14 @@ def promenade():
     platform(5, 154, -378, 113, 112, "北厅 · 基地")
     locker(-6, 154, -374, E)
     put(PIPE, -7, 155, -377)
-    put(block("ne:order_filler", E), -7, 155, -376)
+    display(-7, 155, -376, E, "CREW")
     box(AIR_IN, -3, 154, -390, 3, 158, -385)
     box(ALLOY, -3, 153, -390, 3, 153, -385)
     for s in SIDES:
         box(AIR_IN, 4 * s, 154, -389, 10 * s, 158, -385)
         box(FLOOR, 4 * s, 153, -389, 10 * s, 153, -385)
-    bare_bay("reserve", "new", [("n", 0), ("s", 0)], [("s", -17), ("s", 17)], GREEN)
+    bare_bay("reserve", "new", [("n", 0), ("s", 0)], [("s", -17), ("s", 17), ("w", -406), ("e", -406), ("n", -16), ("n", 16)], GREEN)
+    sign(4, 156, -390, N, "外环空舱", "自由共建", "51 × 31")
     tube("z", -430, -422, 154, 0, 3, CYAN, 5)
     box(AIR_IN, -2, 154, -434, 2, 158, -422)
     box(FLOOR, -2, 153, -434, 2, 153, -422)

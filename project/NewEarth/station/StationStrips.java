@@ -2,6 +2,7 @@ package newearth.preview;
 
 import java.util.IdentityHashMap;
 import java.util.Map;
+import newearth.outpost.PlanetProjector;
 import micdoodle8.mods.galacticraft.core.blocks.BlockPanelLighting;
 import micdoodle8.mods.galacticraft.core.client.render.tile.TileEntityArclampRenderer;
 import micdoodle8.mods.galacticraft.core.client.render.tile.TileEntityPanelLightRenderer;
@@ -39,6 +40,29 @@ final class StationStrips extends TileEntityPanelLightRenderer {
     };
     private final Map<TileEntityPanelLight, Boolean> enabled = new IdentityHashMap<>();
     private DynamicTexture white;
+    private static TileEntitySpecialRenderer<PlanetProjector> projector;
+    private static final TileEntitySpecialRenderer<PlanetProjector> TABLE =
+            new TileEntitySpecialRenderer<PlanetProjector>() {
+        @Override public void render(PlanetProjector te, double x, double y, double z, float partial, int damage, float alpha) {
+            TileEntity tile = te;
+            boolean chart = StationOrbit.CHART.equals(tile.getPos()) && StationOrbit.chartInstalled;
+            // A projection cannot cast a shadow. Test the entire rotating globe and its
+            // orbit, not the projector block hidden under the glass table.
+            if (StationSky.shadowPass() || hidden(te, partial, chart ? 2.55 : 1.56, chart ? 2.3 : 1.2)) return;
+            if (!chart) {
+                projector.render(te, x, y, z, partial, damage, alpha);
+                return;
+            }
+            GlStateManager.pushMatrix();
+            try {
+                GlStateManager.translate(x + .5, y + .52, z + .5);
+                GlStateManager.scale(1.95, 1.95, 1.95);
+                projector.render(te, -.5, -.52, -.5, partial, damage, alpha);
+            } finally {
+                GlStateManager.popMatrix();
+            }
+        }
+    };
 
     static void install(boolean orbit) {
         // Called at the end of the client tick. Redstone advances per tick,
@@ -52,12 +76,17 @@ final class StationStrips extends TileEntityPanelLightRenderer {
         if (orbit) {
             if (current == null || current.getClass() != TileEntityPanelLightRenderer.class) return;
             original = current;
+            projector = TileEntityRendererDispatcher.instance.getRenderer(PlanetProjector.class);
+            if (projector != null) ClientRegistry.bindTileEntitySpecialRenderer(PlanetProjector.class, TABLE);
             ClientRegistry.bindTileEntitySpecialRenderer(TileEntityPanelLight.class, STRIPS);
             if (arc != null && arc.getClass() == TileEntityArclampRenderer.class) {
                 originalArc = arc;
                 ClientRegistry.bindTileEntitySpecialRenderer(TileEntityArclamp.class, ARC);
             }
         } else {
+            if (projector != null && TileEntityRendererDispatcher.instance.<PlanetProjector>getRenderer(PlanetProjector.class) == TABLE)
+                ClientRegistry.bindTileEntitySpecialRenderer(PlanetProjector.class, projector);
+            projector = null;
             if (arc == ARC && originalArc != null)
                 ClientRegistry.bindTileEntitySpecialRenderer(TileEntityArclamp.class, originalArc);
             originalArc = null;
@@ -73,6 +102,10 @@ final class StationStrips extends TileEntityPanelLightRenderer {
     // Require a solid floor or wall across the entire projected fixture.
     // A view through a cutout, a window or a gap remains visible.
     private static boolean hidden(TileEntity tile, float partial) {
+        return hidden(tile, partial, .5, .55);
+    }
+
+    private static boolean hidden(TileEntity tile, float partial, double height, double radius) {
         Minecraft mc = Minecraft.getMinecraft();
         World world = tile.getWorld();
         if (!StationPreview.running() || world == null || world != mc.world || mc.player == null
@@ -83,27 +116,27 @@ final class StationStrips extends TileEntityPanelLightRenderer {
         double x = mc.player.lastTickPosX + (mc.player.posX - mc.player.lastTickPosX) * partial;
         double y = mc.player.lastTickPosY + (mc.player.posY - mc.player.lastTickPosY) * partial + mc.player.getEyeHeight();
         double z = mc.player.lastTickPosZ + (mc.player.posZ - mc.player.lastTickPosZ) * partial;
-        double dx = pos.getX() + .5 - x, dy = pos.getY() + .5 - y, dz = pos.getZ() + .5 - z;
+        double dx = pos.getX() + .5 - x, dy = pos.getY() + height - y, dz = pos.getZ() + .5 - z;
         double d = Math.max(Math.abs(dx), Math.max(Math.abs(dy), Math.abs(dz)));
         if (!(d >= 5 && d <= 512)) return false;
-        if (d == Math.abs(dx)) return covered(world, 0, x, y, z, dx, dy, dz);
-        if (d == Math.abs(dy)) return covered(world, 1, y, z, x, dy, dz, dx);
-        return covered(world, 2, z, x, y, dz, dx, dy);
+        if (d == Math.abs(dx)) return covered(world, 0, x, y, z, dx, dy, dz, radius);
+        if (d == Math.abs(dy)) return covered(world, 1, y, z, x, dy, dz, dx, radius);
+        return covered(world, 2, z, x, y, dz, dx, dy, radius);
     }
 
     // Intersect the sight cone with block-centre planes along its longest
-    // axis. Allow 0.55 blocks around the fixture and 0.25 for camera bob.
+    // axis. Allow for the full fixture and 0.25 blocks for camera bob.
     private static boolean covered(World world, int axis, double eye, double u, double v,
-                                   double delta, double du, double dv) {
+                                   double delta, double du, double dv, double radius) {
         int step = delta > 0 ? 1 : -1;
         BlockPos.MutableBlockPos at = new BlockPos.MutableBlockPos();
         for (int plane = (int) Math.floor(eye) + step; ; plane += step) {
             double t = (plane + .5 - eye) / delta;
-            if (t >= 1 - 1 / Math.abs(delta)) return false;
+            if (t >= 1 - Math.max(1, radius + .25) / Math.abs(delta)) return false;
             double a = u + du * t, b = v + dv * t;
             int midA = (int) Math.floor(a), midB = (int) Math.floor(b);
             if (!solid(world, at, axis, plane, midA, midB)) continue;
-            double padding = (.25 + .30 * t) / (1 - .80 / Math.abs(delta));
+            double padding = (.25 + (radius - .25) * t) / (1 - (radius + .25) / Math.abs(delta));
             double ra = padding * (1 + Math.abs(du / delta));
             double rb = padding * (1 + Math.abs(dv / delta));
             boolean blocked = true;

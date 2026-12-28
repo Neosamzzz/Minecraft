@@ -20,6 +20,7 @@ NS = {
     "ep": "extraplanets",
     "ne": "newearth",
     "sd": "storagedrawers",
+    "ae": "appliedenergistics2",
     "mc": "minecraft",
 }
 palette = []
@@ -197,9 +198,46 @@ def sign(x, y, z, face, *rows):
     fit(block("gc:panel_lighting", 4), x, y, z, "route", WALL[face], *rows)
 
 
+def display(x, y, z, face, page, width=1, height=1):
+    """Place a GC screen around the lower centre. GC numbers columns along facing.rotateY()."""
+    if not (1 <= width <= 9 and 1 <= height <= 9) or min(width, height) == 1 and max(width, height) > 2:
+        raise ValueError(f"Unsupported GC panel {width}×{height}")
+    dx, dz = VEC[(face + 1) % 4]
+    for col in range(width):
+        for row in range(height):
+            u = col - width // 2
+            fit(block("gc:view_screen", WALL[face]), x + u * dx, y + row, z + u * dz,
+                "screen", page, col, row, width, height)
+
+
 def light(x, y, z):
     if at(x, y, z) == AIR_IN:
         put(LUX, x, y, z)
+
+
+def network(x, y, z, face=S, component="cable_bus", *setup):
+    fit(block("ae:" + component), x, y, z, "me", WALL[face], *setup)
+
+
+def cable(*points):
+    """Contiguous service trunk, never replace a configured terminal or a lamp."""
+    for (x, y, z), (a, b, c) in zip(points, points[1:]):
+        length = abs(a - x) + abs(b - y) + abs(c - z)
+        if not length or length != max(abs(a - x), abs(b - y), abs(c - z)):
+            raise ValueError("Cable segments must be axial")
+        for t in range(length + 1):
+            p = x + (a - x) * t // length, y + (b - y) * t // length, z + (c - z) * t // length
+            if p in fittings:
+                if at(*p) != block("ae:cable_bus"):
+                    raise ValueError(f"Overlapping service at {p}")
+                continue
+            network(*p)
+
+
+def bus(x, y, z, face, part, *item):
+    parts = {"terminal": 380, "craft": 360, "storage": 220, "monitor": 400, "convert": 420,
+             "patterns": 340, "orders": 480, "import": 240}
+    network(x, y, z, face, "cable_bus", parts[part], *item)
 
 
 def export(path):

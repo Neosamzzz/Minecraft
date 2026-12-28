@@ -16,7 +16,9 @@ from blocks import (
     GLAZE,
     LINING,
     LUX,
+    VEC,
     at,
+    block,
     palette,
     put,
     sections,
@@ -24,6 +26,7 @@ from blocks import (
 from kit import DOORS
 
 CABIN = (AIR_IN, LUX)
+VACUUM = (AIR, block("gc:bright_air"))
 SIDES = ((1, 0, 0), (-1, 0, 0), (0, 0, 1), (0, 0, -1))
 VERTICAL = ((0, 1, 0), (0, -1, 0))
 FACES = SIDES + VERTICAL
@@ -58,7 +61,7 @@ def boundaries():
     side_glass = {
         i for i, (name, _) in enumerate(palette) if name.startswith("galacticraftcore:space_glass")
     }
-    porous = {i for i, (name, _) in enumerate(palette) if name not in SOLID} - {AIR, *CABIN}
+    porous = {i for i, (name, _) in enumerate(palette) if name not in SOLID} - {*VACUUM, *CABIN}
     edges = set()
     work = deque()
     visited = set()
@@ -68,22 +71,22 @@ def boundaries():
         if AIR_IN not in cells and LUX not in cells and not any(m in porous for m in cells):
             continue
         for i, m in enumerate(cells):
-            if m == AIR:
+            if m in VACUUM:
                 continue
             dx, dy, dz = i & 15, i >> 8, i >> 4 & 15
             x, y, z = 16 * cx + dx, 16 * cy + dy, 16 * cz + dz
             if m in CABIN:
-                if (cells[i - 1] if dx else at(x - 1, y, z)) == AIR:
+                if (cells[i - 1] if dx else at(x - 1, y, z)) in VACUUM:
                     edges.add((x - 1, y, z))
-                if (cells[i + 1] if dx < 15 else at(x + 1, y, z)) == AIR:
+                if (cells[i + 1] if dx < 15 else at(x + 1, y, z)) in VACUUM:
                     edges.add((x + 1, y, z))
-                if (cells[i - 16] if dz else at(x, y, z - 1)) == AIR:
+                if (cells[i - 16] if dz else at(x, y, z - 1)) in VACUUM:
                     edges.add((x, y, z - 1))
-                if (cells[i + 16] if dz < 15 else at(x, y, z + 1)) == AIR:
+                if (cells[i + 16] if dz < 15 else at(x, y, z + 1)) in VACUUM:
                     edges.add((x, y, z + 1))
-                if (cells[i - 256] if dy else at(x, y - 1, z)) == AIR:
+                if (cells[i - 256] if dy else at(x, y - 1, z)) in VACUUM:
                     edges.add((x, y - 1, z))
-                if (cells[i + 256] if dy < 15 else at(x, y + 1, z)) == AIR:
+                if (cells[i + 256] if dy < 15 else at(x, y + 1, z)) in VACUUM:
                     edges.add((x, y + 1, z))
             elif m in porous:
                 faces = VERTICAL if m in side_glass else FACES
@@ -95,7 +98,7 @@ def boundaries():
         for a, b, c in VERTICAL if at(x, y, z) in side_glass else FACES:
             q = x + a, y + b, z + c
             m = at(*q)
-            if m == AIR:
+            if m in VACUUM:
                 edges.add(q)
             elif m in porous and q not in visited and (b or m not in side_glass):
                 visited.add(q)
@@ -136,13 +139,55 @@ def join_windows():
     gap = next(window_gaps(glass | elbows), None)
     if gap is not None:
         raise ValueError(f"Disconnected GC glazing at {gap}")
+    return glass | elbows
+
+
+def window_returns(glass):
+    """Turn a thin GC pane into its jamb, even if the post only touches it diagonally.
+
+    GC joins identical neighbours only. A pressure-tight diagonal contact with a
+    full block can still end the model half a block short of the structural post.
+    Continue the pane on the vacuum side, wrapping the backing around its end.
+    """
+    panes, caps = set(), {}
+    for x, y, z in sorted(glass):
+        if not 140 <= y <= 159:
+            continue
+        for dx, dz in VEC:
+            if (x - dx, y, z - dz) not in glass or at(x + dx, y, z + dz) not in CABIN:
+                continue
+            for a, b in ((-dz, dx), (dz, -dx)):
+                outer = x + a, y, z + b
+                if at(*outer) != AIR or outer in DOORS or at(x - a, y, z - b) not in CABIN:
+                    continue
+                post = at(x + a + dx, y, z + b + dz)
+                if palette[post][0] not in SOLID:
+                    continue
+                back = (x + 2 * a, y, z + 2 * b)
+                edge = (back[0] + dx, y, back[2] + dz)
+                if any(p in DOORS or at(*p) != AIR and palette[at(*p)][0] not in SOLID for p in (back, edge)):
+                    caps[outer] = CLEAR
+                    continue
+                panes.add(outer)
+                for p in (back, edge):
+                    if at(*p) == AIR:
+                        caps[p] = CLEAR if post == CLEAR else LINING
+    for p, m in caps.items():
+        put(m, *p)
+    for p in panes:
+        put(GLAZE, *p)
+    glass.update(panes)
+    for x, y, z in panes:
+        for h in (y - 1, y + 1):
+            if at(x, h, z) == AIR and (x, h, z) not in DOORS:
+                put(ALLOY, x, h, z)
 
 
 def build():
     """Cap stair-step edges where a curved hull or different-width tunnels meet.
     Never overwrite a service, structural block, door leaf or breathable cell.
     """
-    join_windows()
+    glass = join_windows()
     for pos in DOORS:
         if at(*pos) != AIR:
             raise ValueError(f"Blocked GC door leaf at {pos}")
@@ -156,6 +201,9 @@ def build():
         else:
             m = LINING
         put(m, x, y, z)
+    window_returns(glass)
+    if next(window_gaps(glass), None) is not None:
+        raise ValueError("Open diagonal after joining window frames")
     gaps = boundaries()
     if gaps:
         raise ValueError(f"{len(gaps)} gaps in pressure skin, first at {min(gaps)}")
