@@ -22,22 +22,29 @@ import static org.lwjgl.opengl.GL11.*;
 
 /** Retain GC's starfield, sun and spin. Replace only its flat map below the station. */
 final class StationSky extends SkyProviderOrbit {
-    private static final BooleanSupplier SHADERS = shaderProbe();
+    private static final BooleanSupplier SHADERS = shaderProbe("isShaderPackInUse", false);
+    private static final BooleanSupplier SHADOW_PASS = shaderProbe("isRenderingShadowPass", true);
     private static StationSky terrestrial, other;
 
     // Optional Actinium/Iris. Query the active pack rather than the setting:
     // a pack that failed to load still has its checkbox enabled.
-    private static BooleanSupplier shaderProbe() {
+    static boolean shadowPass() {
+        return SHADOW_PASS.getAsBoolean();
+    }
+
+    private static BooleanSupplier shaderProbe(String method, boolean fallback) {
         try {
             Class<?> api = Class.forName("net.irisshaders.iris.api.v0.IrisApi");
             Object iris = api.getMethod("getInstance").invoke(null);
-            Method active = api.getMethod("isShaderPackInUse");
+            Method active = api.getMethod(method);
             return () -> {
                 try { return Boolean.TRUE.equals(active.invoke(iris)); }
-                catch (ReflectiveOperationException ignored) { return false; }
+                catch (ReflectiveOperationException ignored) { return fallback; }
             };
-        } catch (ReflectiveOperationException | LinkageError ignored) {
+        } catch (ClassNotFoundException absent) {
             return () -> false;
+        } catch (ReflectiveOperationException | LinkageError ignored) {
+            return () -> fallback;
         }
     }
 

@@ -3,9 +3,13 @@ package newearth.preview;
 import java.util.IdentityHashMap;
 import java.util.Map;
 import micdoodle8.mods.galacticraft.core.blocks.BlockPanelLighting;
+import micdoodle8.mods.galacticraft.core.client.render.tile.TileEntityArclampRenderer;
 import micdoodle8.mods.galacticraft.core.client.render.tile.TileEntityPanelLightRenderer;
 import micdoodle8.mods.galacticraft.core.dimension.WorldProviderOverworldOrbit;
+import micdoodle8.mods.galacticraft.core.tile.TileEntityArclamp;
 import micdoodle8.mods.galacticraft.core.tile.TileEntityPanelLight;
+import net.minecraft.block.state.IBlockState;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.BufferBuilder;
 import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.client.renderer.Tessellator;
@@ -13,8 +17,11 @@ import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.client.renderer.tileentity.TileEntityRendererDispatcher;
 import net.minecraft.client.renderer.tileentity.TileEntitySpecialRenderer;
 import net.minecraft.client.renderer.vertex.DefaultVertexFormats;
+import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.EnumFacing;
+import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Vec3i;
+import net.minecraft.world.World;
 import net.minecraftforge.fml.client.registry.ClientRegistry;
 import org.lwjgl.opengl.GL11;
 
@@ -23,6 +30,13 @@ import org.lwjgl.opengl.GL11;
 final class StationStrips extends TileEntityPanelLightRenderer {
     private static final StationStrips STRIPS = new StationStrips();
     private static TileEntitySpecialRenderer<TileEntityPanelLight> original;
+    private static TileEntitySpecialRenderer<TileEntityArclamp> originalArc;
+    private static final TileEntityArclampRenderer ARC = new TileEntityArclampRenderer() {
+        @Override
+        public void render(TileEntityArclamp tile, double x, double y, double z, float partial, int damage, float alpha) {
+            if (damage >= 0 || !hidden(tile, partial)) super.render(tile, x, y, z, partial, damage, alpha);
+        }
+    };
     private final Map<TileEntityPanelLight, Boolean> enabled = new IdentityHashMap<>();
     private DynamicTexture white;
 
@@ -33,11 +47,20 @@ final class StationStrips extends TileEntityPanelLightRenderer {
         if (orbit == (original != null)) return;
         TileEntitySpecialRenderer<TileEntityPanelLight> current =
                 TileEntityRendererDispatcher.instance.getRenderer(TileEntityPanelLight.class);
+        TileEntitySpecialRenderer<TileEntityArclamp> arc =
+                TileEntityRendererDispatcher.instance.getRenderer(TileEntityArclamp.class);
         if (orbit) {
             if (current == null || current.getClass() != TileEntityPanelLightRenderer.class) return;
             original = current;
             ClientRegistry.bindTileEntitySpecialRenderer(TileEntityPanelLight.class, STRIPS);
+            if (arc != null && arc.getClass() == TileEntityArclampRenderer.class) {
+                originalArc = arc;
+                ClientRegistry.bindTileEntitySpecialRenderer(TileEntityArclamp.class, ARC);
+            }
         } else {
+            if (arc == ARC && originalArc != null)
+                ClientRegistry.bindTileEntitySpecialRenderer(TileEntityArclamp.class, originalArc);
+            originalArc = null;
             if (current == STRIPS) ClientRegistry.bindTileEntitySpecialRenderer(TileEntityPanelLight.class, original);
             if (STRIPS.white != null) {
                 STRIPS.white.deleteGlTexture();
@@ -45,6 +68,65 @@ final class StationStrips extends TileEntityPanelLightRenderer {
             }
             original = null;
         }
+    }
+
+    // Require a solid floor or wall across the entire projected fixture.
+    // A view through a cutout, a window or a gap remains visible.
+    private static boolean hidden(TileEntity tile, float partial) {
+        Minecraft mc = Minecraft.getMinecraft();
+        World world = tile.getWorld();
+        if (!StationPreview.running() || world == null || world != mc.world || mc.player == null
+                || !(world.provider instanceof WorldProviderOverworldOrbit)
+                || mc.getRenderViewEntity() != mc.player || mc.gameSettings.thirdPersonView != 0
+                || mc.player.isRiding() || mc.player.isPlayerSleeping() || StationSky.shadowPass()) return false;
+        BlockPos pos = tile.getPos();
+        double x = mc.player.lastTickPosX + (mc.player.posX - mc.player.lastTickPosX) * partial;
+        double y = mc.player.lastTickPosY + (mc.player.posY - mc.player.lastTickPosY) * partial + mc.player.getEyeHeight();
+        double z = mc.player.lastTickPosZ + (mc.player.posZ - mc.player.lastTickPosZ) * partial;
+        double dx = pos.getX() + .5 - x, dy = pos.getY() + .5 - y, dz = pos.getZ() + .5 - z;
+        double d = Math.max(Math.abs(dx), Math.max(Math.abs(dy), Math.abs(dz)));
+        if (!(d >= 5 && d <= 512)) return false;
+        if (d == Math.abs(dx)) return covered(world, 0, x, y, z, dx, dy, dz);
+        if (d == Math.abs(dy)) return covered(world, 1, y, z, x, dy, dz, dx);
+        return covered(world, 2, z, x, y, dz, dx, dy);
+    }
+
+    // Intersect the sight cone with block-centre planes along its longest
+    // axis. Allow 0.55 blocks around the fixture and 0.25 for camera bob.
+    private static boolean covered(World world, int axis, double eye, double u, double v,
+                                   double delta, double du, double dv) {
+        int step = delta > 0 ? 1 : -1;
+        BlockPos.MutableBlockPos at = new BlockPos.MutableBlockPos();
+        for (int plane = (int) Math.floor(eye) + step; ; plane += step) {
+            double t = (plane + .5 - eye) / delta;
+            if (t >= 1 - 1 / Math.abs(delta)) return false;
+            double a = u + du * t, b = v + dv * t;
+            int midA = (int) Math.floor(a), midB = (int) Math.floor(b);
+            if (!solid(world, at, axis, plane, midA, midB)) continue;
+            double padding = (.25 + .30 * t) / (1 - .80 / Math.abs(delta));
+            double ra = padding * (1 + Math.abs(du / delta));
+            double rb = padding * (1 + Math.abs(dv / delta));
+            boolean blocked = true;
+            for (int i = (int) Math.floor(a - ra); blocked && i <= a + ra; i++) {
+                for (int j = (int) Math.floor(b - rb); j <= b + rb; j++) {
+                    if (i == midA && j == midB) continue;
+                    if (!solid(world, at, axis, plane, i, j)) {
+                        blocked = false;
+                        break;
+                    }
+                }
+            }
+            if (blocked) return true;
+        }
+    }
+
+    private static boolean solid(World world, BlockPos.MutableBlockPos pos, int axis, int plane, int a, int b) {
+        if (axis == 0) pos.setPos(plane, a, b);
+        else if (axis == 1) pos.setPos(b, plane, a);
+        else pos.setPos(a, b, plane);
+        if (!world.isBlockLoaded(pos, false)) return false;
+        IBlockState state = world.getBlockState(pos);
+        return state.isOpaqueCube() && state.isFullCube();
     }
 
     @Override
@@ -55,6 +137,7 @@ final class StationStrips extends TileEntityPanelLightRenderer {
             super.render(tile, x, y, z, partial, damage, alpha);
             return;
         }
+        if (hidden(tile, partial)) return;
         if (white == null) {
             white = new DynamicTexture(1, 1);
             white.getTextureData()[0] = 0xffffffff;
