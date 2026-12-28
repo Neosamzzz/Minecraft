@@ -301,7 +301,7 @@ tasks.register('stationJar', Jar) {
         into 'newearth/station'
         include '*.jpg', '*.png'
     }
-    from file('station/earth-limb.jpg')
+    from file('station/earth-limb.jpg'), file('station/lift.mesh')
 }
 reobf { stationJar { } }
 tasks.register('stationPreview', Copy) {

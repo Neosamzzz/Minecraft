@@ -58,6 +58,7 @@ from blocks import (
     strip,
 )
 from kit import (
+    DOORS,
     console,
     cross,
     link,
@@ -68,6 +69,43 @@ from kit import (
     shell,
     tube,
 )
+
+
+def boarding():
+    """The moving car arrives on axis. Look along the causeway at the ring,
+    or take the west hydraulic lift to the original GC transfer floor.
+    """
+    box(ALLOY, -4, 43, 6, 4, 49, 26)
+    box(AIR_IN, -3, 44, 7, 3, 48, 25)
+    box(FLOOR, -3, 43, 7, 3, 43, 25)
+    box(GLAZE, -3, 44, 26, 3, 48, 26)
+    box(CLEAR, -2, 49, 12, 2, 49, 24)
+    box(CLEAR, -1, 43, 14, 1, 43, 19)
+    for s in SIDES:
+        box(GLAZE, s * 4, 44, 13, s * 4, 48, 25)
+        box(CYAN, s * 2, 43, 7, s * 2, 43, 20)
+        for z in (8, 12, 20, 25):
+            box(STEEL, s * 4, 44, z, s * 4, 48, z)
+            box(LAMP, s * 3, 49, z - 1, s * 3, 49, z)
+            put(LAMP, s * 2, 43, z)
+        box(GRAPHITE, s * 2, 44, 6, s * 2, 47, 6)
+        strip(s * 2, 46, 6, WALL[S], 0x60E5E3)
+    box(AIR, -1, 44, 6, 1, 47, 6)
+    for x in range(-1, 2):
+        for y in range(44, 48):
+            DOORS.add((x, y, 6))
+    sign(-2, 45, 6, S, "太空电梯", "地球地面站", "右键呼叫")
+    sign(2, 45, 6, S, "返回地面", "进入轿厢", "右键舱内屏")
+    # This branch also keeps the berth reachable on foot with both pads offline.
+    box(ALLOY, -9, 43, 3, -6, 48, 12)
+    box(AIR_IN, -8, 44, 2, -7, 47, 11)
+    box(ALLOY, -6, 43, 8, -4, 48, 12)
+    box(AIR_IN, -7, 44, 9, -4, 47, 11)
+    box(LAMP, -8, 48, 5, -7, 48, 5)
+    box(LAMP, -6, 48, 9, -6, 48, 11)
+    sign(-5, 45, 12, N, "检修通道", "稳定环 65")
+    sign(4, 45, 10, W, "中央大厅", "前方传送台", "站定换乘")
+    platform(0, 44, 22, 102, 103, "中央大厅", face=N)
 
 
 def lower_spine():
@@ -132,8 +170,7 @@ def lower_spine():
         if 133 <= y <= 135:
             disk(AMBER if y == 134 else STRUT, 0, y, 0, r + 1, r, 1, True)
     shell("transfer")
-    # View the dock from inside the station. Keep the 13×13 transfer envelope above
-    # the parked cabin clear; the GC return threshold is below this model.
+    # From the old GC landing, look down the clear well to the live berth.
     box(CLEAR, -4, 60, -4, 4, 64, 4)
     box(AIR, -4, 60, -4, 4, 63, 4)
     for s in SIDES:
@@ -148,15 +185,6 @@ def lower_spine():
             box(ALLOY, 7 * s, 31, r, 7 * s, 63, r)
             for h in range(32, 64, 4):
                 put(LAMP, 7 * s, h, r)
-    for y, m in ((34, STEEL), (35, ALLOY), (42, GRAPHITE), (43, ALLOY)):
-        disk(m, 0, y, 0, 6, octagon=True)
-    border(GLAZE, -4, 36, -4, 4, 41, 4)
-    for x in (-4, 4):
-        for z in (-4, 4):
-            box(LINING, x, 36, z, x, 41, z)
-    disk(ICE, 0, 43, 0, 4, 3, 1, True)
-    disk(LAMP, 0, 42, 0, 4, 3, 1, True)
-    box(GRAPHITE, -1, 43, -1, 1, 43, 1)
     # The GC base occupies its two invisible head blocks. Keep the landing
     # cell at (0,65,0) clear of both when the player transfers dimensions.
     box(CLEAR, -1, 64, -1, 1, 64, 1)
@@ -170,6 +198,7 @@ def lower_spine():
     for h in (44, 55):
         box(AIR_IN, -8, h, 1, -8, h + 2, 2)
         box(TIN, -8, h - 1, 1, -8, h - 1, 2)
+    boarding()
     put(block("ne:safety_winch", S), -8, 65, -8)
     for i in (1, 4, 7):
         locker(i, 65, -7)
@@ -178,7 +207,7 @@ def lower_spine():
     box(GRAPHITE, -5, 65, 7, 5, 70, 7)
     display(0, 66, 7, N, "LIFT", 7, 4)
     for s in SIDES:
-        sign(s * 4, 66, 7, N, "电梯驳接区", "下望停靠舱", "井壁 Y44")
+        sign(s * 4, 66, 7, N, "电梯驳接区", "西侧升降机", "下行至 Y44")
     shell("maint", "ew")
     box(GLASS, -13, 93, -7, -11, 101, 7)
     box(CLEAR, -20, 92, -7, -15, 92, 7)
@@ -456,6 +485,7 @@ def concourse():
     platform(-11, 145, -3, 110, 111, "北厅 · 基地", -1)
     platform(11, 145, -3, 120, 121, "南厅 · 港口")
     platform(11, 145, 11, 101, 100, "稳定环 Y65")
+    platform(-11, 145, 11, 103, 102, "太空电梯", -1, N)
     for x in (-8, 8):
         box(ALLOY, x, 145, 15, x, 149, 15)
         display(x, 146, 15, N, "LIFT" if x < 0 else "FLEET", 3, 2)

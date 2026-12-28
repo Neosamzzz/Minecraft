@@ -14,9 +14,12 @@ import javax.imageio.ImageIO;
 import micdoodle8.mods.galacticraft.api.GalacticraftRegistry;
 import micdoodle8.mods.galacticraft.core.dimension.WorldProviderOverworldOrbit;
 import micdoodle8.mods.galacticraft.core.tile.TileEntityScreen;
+import micdoodle8.mods.galacticraft.core.util.WorldUtil;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.settings.KeyBinding;
 import net.minecraft.client.gui.GuiButton;
 import net.minecraft.client.gui.GuiScreen;
+import net.minecraft.client.gui.GuiScreenBook;
 import net.minecraft.client.gui.inventory.GuiContainer;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.init.Blocks;
@@ -26,6 +29,7 @@ import net.minecraft.inventory.IInventory;
 import net.minecraft.inventory.Slot;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
+import net.minecraft.nbt.NBTTagList;
 import net.minecraft.server.integrated.IntegratedServer;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.EnumFacing;
@@ -55,13 +59,14 @@ public final class StationPlaytest {
     private static long last;
     private static String bench;
     private static volatile String fault;
-    private static boolean entered;
+    private static volatile boolean groundReady;
+    private static boolean initialized, entered;
+    private static NBTTagList luggage;
+    private static int boardingDim, crossed;
+    private static long departed;
 
-    private static boolean allowed(Minecraft mc) {
-        return Boolean.getBoolean("newearth.station.test") && StationPreview.running()
-                && mc.world != null && mc.player != null && mc.world.provider instanceof WorldProviderOverworldOrbit
-                && mc.isIntegratedServerRunning() && mc.getIntegratedServer() != null
-                && StationPreview.SAVE.equals(mc.getIntegratedServer().getFolderName())
+    private static boolean profile(Minecraft mc) {
+        return Boolean.getBoolean("newearth.station.test")
                 && mc.gameDir.toPath().toAbsolutePath().normalize().equals(PROFILE)
                 && PROFILE.endsWith("station-check") && Files.isRegularFile(PROFILE.resolve(".station-test"))
                 && Files.isRegularFile(PROFILE.resolve(".isolated"));
@@ -70,11 +75,21 @@ public final class StationPlaytest {
     @SubscribeEvent public static void tick(TickEvent.ClientTickEvent event) {
         if (event.phase != TickEvent.Phase.END || wait-- > 0) return;
         Minecraft mc = Minecraft.getMinecraft();
-        if (!allowed(mc)) return;
+        if (!initialized) {
+            if (!profile(mc)) return;
+            // Before the integrated server starts. Waiting for a station packet here
+            // can deadlock the hidden game on the pause menu before assembly.
+            mc.gameSettings.pauseOnLostFocus = false;
+            initialized = true;
+        }
+        if (!StationPreview.running() || mc.world == null || mc.player == null
+                || !(mc.world.provider instanceof WorldProviderOverworldOrbit
+                     || mc.player.dimension == 0 && LiftLink.view != null)
+                || !mc.isIntegratedServerRunning() || mc.getIntegratedServer() == null
+                || !StationPreview.SAVE.equals(mc.getIntegratedServer().getFolderName())) return;
         try {
             if (!entered) {
                 entered = true;
-                mc.gameSettings.pauseOnLostFocus = false;
                 mc.gameSettings.hideGUI = true;
                 wait = 210;
                 return;
@@ -106,8 +121,10 @@ public final class StationPlaytest {
             if (step(mc, line.split(" "))) {
                 attempts = 0;
                 queue.removeFirst();
-            } else if (++attempts > 140) {
-                throw new IllegalStateException("Timeout at " + line + ", screen=" + mc.currentScreen);
+            } else if (++attempts > (line.startsWith("walk ") ? 420 : 140)) {
+                throw new IllegalStateException("Timeout at " + line + ", screen=" + mc.currentScreen
+                        + ", dim=" + mc.player.dimension + ", pos=" + mc.player.getPositionVector()
+                        + ", lift=" + (LiftLink.view == null ? "-" : LiftLink.view.step));
             }
         } catch (Exception | LinkageError e) {
             LOG.error("STATION FAIL at " + queue.peekFirst(), e);
@@ -135,7 +152,7 @@ public final class StationPlaytest {
             try {
                 EntityPlayerMP player = server.getPlayerList().getPlayerByUUID(id);
                 require(StationPreview.running() && server.isSinglePlayer() && player != null
-                        && player.world.provider instanceof WorldProviderOverworldOrbit
+                        && (player.world.provider instanceof WorldProviderOverworldOrbit || player.dimension == 0)
                         && StationPreview.SAVE.equals(server.getFolderName()), "Left isolated station");
                 test.accept(player);
             } catch (RuntimeException | LinkageError e) {
@@ -151,6 +168,133 @@ public final class StationPlaytest {
 
     private static boolean step(Minecraft mc, String[] a) throws Exception {
         switch (a[0]) {
+            case "station":
+                if (mc.world.provider instanceof WorldProviderOverworldOrbit) return true;
+                if (attempts == 0) {
+                    int dim = LiftLink.view.orbit;
+                    server(mc, player -> {
+                        WorldUtil.transferEntityToDimension(player, dim, player.getServerWorld(), false, null);
+                        player.capabilities.isFlying = true;
+                        player.sendPlayerAbilities();
+                        player.connection.setPlayerLocation(.5, 145.05, 9.5, 180, -4);
+                    });
+                    wait = 100;
+                }
+                return false;
+            case "ground":
+                require(mc.player.dimension == 0 && LiftLink.view.step == 0, "Start with car on Earth");
+                if (attempts == 0) {
+                    // A cold first save can still be writing station chunks after
+                    // the client receives the lift packet. Wait for a server tick.
+                    groundReady = false;
+                    server(mc, player -> groundReady = true);
+                    return false;
+                }
+                if (!groundReady || mc.currentScreen != null
+                        || !OrbitalLift.button(mc.world, new BlockPos(-2, OrbitalLift.G + 1, 6))) return false;
+                wait = 80;
+                break;
+            case "recovered":
+                require(mc.player.dimension == 0 && !mc.player.hasNoGravity()
+                        && mc.player.getDistanceSq(.5, OrbitalLift.G, 8.5) < 1
+                        && mc.player.inventory.mainInventory.stream().anyMatch(StationGuide::held)
+                        && !LiftLink.view.aboard && LiftLink.view.direction == 0 && LiftLink.view.step == 0,
+                        "Did not restore a grounded passenger after shutdown at " + mc.player.getPositionVector());
+                LOG.info("RECOVERED passenger in lobby with guide");
+                break;
+            case "aim":
+                Vec3d eye = mc.player.getPositionEyes(1);
+                double targetX = .5 + LiftPanel.X * LiftPanel.R - eye.x;
+                double targetZ = .5 - .5 * LiftPanel.R - eye.z;
+                double targetY = (mc.player.dimension == 0 ? OrbitalLift.G : OrbitalLift.O) + LiftPanel.Y - eye.y;
+                mc.player.rotationYaw = (float) -Math.toDegrees(Math.atan2(targetX, targetZ));
+                mc.player.rotationPitch = (float) -Math.toDegrees(Math.atan2(targetY, Math.hypot(targetX, targetZ)));
+                LOG.info("AIM at {}, panel range={}", mc.player.getPositionVector(), LiftPanel.ray(mc.player));
+                wait = 12;
+                break;
+            case "look":
+                mc.player.rotationYaw = Float.parseFloat(a[1]);
+                mc.player.rotationPitch = Float.parseFloat(a[2]);
+                wait = 12;
+                break;
+            case "walk":
+                double dz = Double.parseDouble(a[1]) - mc.player.posZ;
+                if (attempts == 0) {
+                    mc.player.rotationYaw = dz > 0 ? 0 : 180;
+                    mc.player.rotationPitch = 0;
+                }
+                boolean stop = Math.abs(dz) < .25 || dz * Math.cos(Math.toRadians(mc.player.rotationYaw)) < 0;
+                // GC reads movement keys directly in zero gravity, bypassing Forge's InputUpdateEvent.
+                KeyBinding.setKeyBindState(mc.gameSettings.keyBindForward.getKeyCode(), !stop);
+                if (stop) LOG.info("WALK {} at {}", a[1], mc.player.getPositionVector());
+                wait = stop ? 14 : 0;
+                return stop;
+            case "depart":
+                require(Math.abs(mc.player.posZ - .8) < .65, "Slid away from panel stop at " + mc.player.getPositionVector());
+                require(OrbitalLift.inside(mc.player) && LiftPanel.focused(), "Panel out of reach at "
+                        + mc.player.getPositionVector() + ", aim=" + LiftPanel.ray(mc.player));
+                luggage = mc.player.inventory.writeToNBT(new NBTTagList());
+                boardingDim = mc.player.dimension;
+                departed = System.nanoTime();
+                crossed = 0;
+                if (a.length > 1) {
+                    mc.player.inventory.currentItem = 0;
+                    require(StationGuide.held(mc.player.getHeldItemMainhand()), "Expected a guide in the first slot");
+                }
+                KeyBinding.onTick(mc.gameSettings.keyBindUseItem.getKeyCode());
+                wait = 35;
+                break;
+            case "ride":
+                LiftLink.State trip = LiftLink.view;
+                require(!(mc.currentScreen instanceof GuiScreenBook), "Guide opened over flight controls");
+                require(trip.aboard && trip.direction != 0, "Cabin did not move, step=" + trip.step);
+                // Vanilla can replace the client world a tick before the lift's snapshot.
+                // Do not inspect the temporary respawn coordinates as a completed crossing.
+                if (!trip.here(mc.player.dimension) || mc.world.provider.getDimension() != mc.player.dimension)
+                    return false;
+                if (mc.player.dimension != boardingDim && crossed == 0) {
+                    require(Math.hypot(mc.player.posX - .5, mc.player.posZ - .5) < 4.6
+                            && mc.player.posY > 30 && Math.abs(mc.player.posY
+                                - OrbitalLift.altitude(trip.step, mc.player.dimension != 0)) < 1.2,
+                            "Arrived outside the cabin at " + mc.player.getPositionVector());
+                    crossed = 1;
+                    LOG.info("CROSS dim={} at {} tick={}", mc.player.dimension, mc.player.getPositionVector(), trip.step);
+                }
+                int progress = boardingDim == 0 ? trip.step : OrbitalLift.TRIP - trip.step;
+                if (progress < Integer.parseInt(a[1])) {
+                    wait = 3;
+                    return false;
+                }
+                require(trip.here(mc.player.dimension) && mc.player.posY > 30
+                        && Math.abs(mc.player.posY - OrbitalLift.altitude(trip.step, mc.player.dimension != 0)) < 1.2,
+                        "Lost moving deck at " + mc.player.getPositionVector());
+                break;
+            case "land":
+                if (LiftLink.view.direction != 0) return false;
+                boolean above = a[1].equals("orbit");
+                require(crossed == 1 && above == (mc.world.provider instanceof WorldProviderOverworldOrbit)
+                        && OrbitalLift.inside(mc.player) && !LiftLink.view.aboard,
+                        "Bad landing at " + mc.player.getPositionVector() + " in " + mc.player.dimension);
+                require(!mc.player.hasNoGravity() && !LiftLink.view.noGravity, "Gravity not restored on arrival");
+                require(luggage.equals(mc.player.inventory.writeToNBT(new NBTTagList())), "Inventory changed en route");
+                LOG.info("LAND {} {} seconds at {}, inventory intact", a[1],
+                        (System.nanoTime() - departed) / 1.0e9, mc.player.getPositionVector());
+                wait = 30;
+                break;
+            case "docked":
+                require(mc.player.dimension == LiftLink.view.orbit && LiftLink.view.direction == 0
+                        && LiftLink.view.here(mc.player.dimension) && OrbitalLift.inside(mc.player),
+                        "Expected a saved passenger in the orbit cabin");
+                break;
+            case "pad":
+                if (mc.player.getDistanceSq(Double.parseDouble(a[2]), Double.parseDouble(a[3]),
+                        Double.parseDouble(a[4])) > .25) return false;
+                require(mc.world.provider instanceof WorldProviderOverworldOrbit
+                        && luggage.equals(mc.player.inventory.writeToNBT(new NBTTagList())),
+                        "Lost orbit or inventory during transfer to " + a[1]);
+                LOG.info("PAD {} arrived {} inventory intact", a[1], mc.player.getPositionVector());
+                wait = 35;
+                break;
             case "go":
                 mc.player.sendChatMessage("/tp @s " + String.join(" ", Arrays.copyOfRange(a, 2, 7)));
                 wait = Integer.parseInt(a[1]);

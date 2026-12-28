@@ -84,8 +84,10 @@ public final class StationPreview {
 
     @Mod.EventHandler
     public void screenPages(FMLPostInitializationEvent event) {
-        if (Boolean.getBoolean("newearth.station") && new File(Minecraft.getMinecraft().gameDir, ".isolated").isFile())
+        if (Boolean.getBoolean("newearth.station") && new File(Minecraft.getMinecraft().gameDir, ".isolated").isFile()) {
             StationDisplays.register();
+            LiftLink.install();
+        }
     }
 
     @SubscribeEvent(priority = EventPriority.HIGHEST)
@@ -111,8 +113,7 @@ public final class StationPreview {
                 LOG.warn("Existing preview directory is not an intact save; leaving it untouched");
                 return;
             }
-            WorldSettings settings = new WorldSettings(612961L, GameType.CREATIVE, false, false, WorldType.FLAT)
-                    .setGeneratorOptions("3;minecraft:bedrock,60*minecraft:stone,3*minecraft:stone:5;1;")
+            WorldSettings settings = new WorldSettings(719940303L, GameType.CREATIVE, false, false, WorldType.DEFAULT)
                     .enableCommands();
             mc.launchIntegratedServer(SAVE, "NewEarth · 双环空间站", settings);
         }
@@ -124,7 +125,7 @@ public final class StationPreview {
             StationDisplays.install(orbit);
             if (orbit) StationDisplays.settle(mc.world);
             StationMaterials.install(orbit);
-            if (orbit) loadSignPage(mc);
+            if (orbit || LiftLink.view != null) loadSignPage(mc);
             StationServices.clientLights.drain(mc.world);
             StationServices.maintainClimate(mc.world);
         } else {
@@ -226,13 +227,8 @@ public final class StationPreview {
             DimensionManager.initDimension(dim);
             WorldServer orbit = server.getWorld(dim);
             LOG.info("Assembled orbit {}: {}", dim, plan.install(orbit));
-            WorldUtil.transferEntityToDimension(player, dim, surface, false, null);
-            player.setGameType(GameType.CREATIVE);
-            player.capabilities.allowFlying = true;
-            player.capabilities.isFlying = true;
-            player.sendPlayerAbilities();
+            OrbitalLift.install(surface, dim, player);
             player.inventory.addItemStackToInventory(StationGuide.book());
-            player.connection.setPlayerLocation(.5, 145.05, 9.5, 180, -4);
             server.getPlayerList().saveAllPlayerData();
             server.saveAllWorlds(true);
         } catch (IOException failure) {
@@ -242,6 +238,13 @@ public final class StationPreview {
 
     private static String panelText(TileEntity panel) {
         String text = panel.getTileData().getString("NewEarthRoute");
+        LiftLink.State trip = LiftLink.view;
+        if (trip != null && !text.isEmpty() && OrbitalLift.button(panel.getWorld(), panel.getPos())) {
+            boolean earth = panel.getWorld().provider.getDimension() == 0;
+            String status = trip.direction != 0 ? (trip.direction > 0 ? "正在上行" : "正在下行")
+                    : trip.here(earth ? 0 : trip.orbit) ? "请进舱" : "右键呼叫";
+            return "太空电梯\n" + (earth ? "双环站" : "地球地面站") + "\n" + status;
+        }
         if (text.isEmpty() || !StationOrbit.panel(panel)) return text;
         String title = StationOrbit.PANEL.equals(panel.getPos()) ? "轨道调度" : "观景调度";
         return title + "\n" + (StationSky.travelling() ? "前往" + StationOrbit.view.title : StationOrbit.view.title)
@@ -279,8 +282,9 @@ public final class StationPreview {
     @SubscribeEvent
     public static void labels(RenderWorldLastEvent e) {
         Minecraft mc = Minecraft.getMinecraft();
-        if (!active || mc.world == null || !(mc.world.provider instanceof WorldProviderOverworldOrbit)) return;
-        StationSky.behindStation(mc, e.getPartialTicks());
+        if (!active || mc.world == null) return;
+        if (mc.world.provider instanceof WorldProviderOverworldOrbit) StationSky.behindStation(mc, e.getPartialTicks());
+        else if (LiftLink.view == null || mc.world.provider.getDimension() != 0) return;
         Entity camera = mc.getRenderViewEntity();
         if (camera == null) return;
         float t = e.getPartialTicks();
@@ -348,8 +352,8 @@ public final class StationPreview {
     public void register(FMLServerStartingEvent event) {
         if (!active) return;
         event.registerServerCommand(new StationOrbit.Select());
-        // The flat preview skips GC's world map generator. Its client request still
-        // checks this directory before falling back to the built-in Earth texture.
+        OrbitalLift.load(event.getServer().getWorld(0));
+        // GC checks this directory even before it can generate an overworld map.
         File root = DimensionManager.getCurrentSaveRootDirectory();
         if (root != null) {
             File maps = new File(root, "galacticraft/overworldMap");
@@ -437,6 +441,7 @@ public final class StationPreview {
     @Mod.EventHandler
     public void stopped(FMLServerStoppedEvent event) {
         if (active) ConfigManagerCore.enableSealerEdgeChecks = previousEdgeChecks;
+        OrbitalLift.reset();
         StationServices.serverLights.clear();
         StationOrbit.view = OrbitSurface.EARTH;
         StationOrbit.chartInstalled = false;

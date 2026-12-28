@@ -20,12 +20,85 @@ VERSION = next(line.split("=", 1)[1].strip() for line in PROPERTIES.splitlines()
 GUIDE = dict(re.findall(r'"([^"\n]+)\|(-?[\d .-]+)"', (STATION / "StationGuide.java").read_text("utf8")))
 
 # Moves specify settle ticks, x/y/z and yaw/pitch. Screenshots use the game framebuffer.
+BOARD = """
+ground
+walk 22.5
+look 180 -12
+shot island
+walk 10.5
+shot lobby
+walk 0.8
+aim
+shot up-panel
+depart
+walk -3.45
+look 166 34
+ride 290
+shot coast
+"""
+RETURN = """
+walk 0.8
+aim
+shot down-panel
+depart guide
+walk -3.45
+look 178 26
+ride 351
+shot descent
+look 165 33
+ride 624
+shot return-coast
+walk 0.8
+look 0 0
+land earth
+walk 11.5
+shot back
+walk 20.5
+look 180 -18
+shot outside
+"""
 ROUTES = {
+    "return": "docked\n" + RETURN,
+    "interrupt": BOARD,
+    "recover": """
+recovered
+shot recovered
+""",
+    "elevator": BOARD + """
+look 180 30
+ride 447
+shot clouds
+ride 542
+shot shutters
+ride 635
+shot approach
+walk 0.8
+look 0 -4
+ride 820
+shot berth
+land orbit
+shot doors
+walk 11.5
+shot causeway
+walk 22.4
+pad 103 -10.5 145 9.5
+walk 6.5
+look -116 -6
+shot transfer
+walk 11.5
+pad 102 0.5 44 20.5
+walk 14.5
+shot boarding
+""" + RETURN,
     "arrival": """
 go 80 @中央大厅
 shot arrival
 go 68 @下望电梯接驳
 shot elevator
+go 45 32.5 48.0 42.5 141 16
+shot coupling
+go 50 0.5 65.05 1.0 0 -9
+shot lift-board
 go 90 -38.5 146 23.5 -106 1
 shot junction
 go 160 -260.5 155 263.5 -42 4
@@ -203,7 +276,7 @@ def launch(options):
         save.rename(save.with_name("check-" + datetime.now().strftime("%Y%m%d-%H%M%S")))
     elif options.reopen and not (save / "level.dat").is_file():
         raise SystemExit("No previous station check save")
-    run_steps(options)
+    submitted = run_steps(options)
     info = subprocess.STARTUPINFO()
     info.dwFlags |= subprocess.STARTF_USESHOWWINDOW
     info.wShowWindow = subprocess.SW_HIDE
@@ -223,6 +296,10 @@ def launch(options):
             rc = client.wait()
     finally:
         (GAME / "ready").unlink(missing_ok=True)
+        # If the client exited before entering the world, discard only this
+        # launch's own unread request, never another caller's attached route.
+        if QUEUE.is_file() and QUEUE.read_bytes() == submitted:
+            QUEUE.unlink()
     data = log.read_text("utf8", errors="replace")
     if rc or "STATION PASS" not in data or any(s in data for s in (
             "STATION FAIL", "[File IO Thread/ERROR]", "Game crashed!", "Exception caught during firing event",
@@ -234,14 +311,20 @@ def launch(options):
 def run_steps(options):
     steps = []
     for case in options.cases:
+        if case not in ("elevator", "interrupt", "recover", "return"):
+            steps.append("station")
         for line in ROUTES[case].strip().splitlines():
+            if not line.strip():
+                continue
             move, _, destination = line.partition("@")
             steps.append(move + GUIDE[destination] if destination else move)
     steps.append("done stay" if options.stay else "done")
     tmp = QUEUE.with_suffix(".tmp")
     with tmp.open("x", encoding="utf8") as output:
         output.write("\n".join(steps) + "\n")
+    submitted = tmp.read_bytes()
     tmp.rename(QUEUE)
+    return submitted
 
 
 def main():
@@ -257,6 +340,12 @@ def main():
         options.cases = ["arrival", "screens"]
     if set(options.cases) - ROUTES.keys():
         parser.error("Available cases are " + ", ".join(ROUTES))
+    if "interrupt" in options.cases and (options.cases[-1] != "interrupt" or options.stay):
+        parser.error("interrupt must be the final case and exit the game")
+    if "recover" in options.cases and (not options.reopen or options.cases[0] != "recover"):
+        parser.error("After interrupt, use --reopen recover to check the saved passenger")
+    if "return" in options.cases and (not options.reopen or options.cases[0] != "return"):
+        parser.error("Use --reopen return with a passenger saved in the orbital cabin")
     if os.name != "nt":
         parser.error("The standalone launch profile requires Windows")
     import msvcrt

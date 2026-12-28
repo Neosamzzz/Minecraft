@@ -74,6 +74,8 @@ final class DisplayArt {
         if (page == GRID) state += storage;
         if (page == DATA) state += drives;
         if (page == CPU) state += processors;
+        if (page == LIFT && LiftLink.view != null)
+            state += LiftLink.view.direction + "/" + liftPercent();
         if (!state.equals(a.previous)) {
             a.paint(planet);
             a.previous = state;
@@ -207,7 +209,14 @@ final class DisplayArt {
                 break;
             case LIFT:
                 shaft();
-                info = new String[]{"主轴", "145   乘降大厅", "126   货舱接收"};
+                LiftLink.State cabin = LiftLink.view;
+                if (cabin == null) {
+                    info = new String[]{"主轴", "145   乘降大厅", "126   货舱接收"};
+                } else {
+                    String position = cabin.direction == 0 ? cabin.step == 0 ? "在地面" : "已到站"
+                            : (cabin.direction > 0 ? "上行 " : "下行 ") + liftPercent() + "%";
+                    info = new String[]{position, "大厅 103  ›  客梯 102", "Y44   地球往返"};
+                }
                 break;
             case DRIVE:
                 engine();
@@ -242,7 +251,8 @@ final class DisplayArt {
             if (info.length > 1) fit(TEXT, 19, info[1], x + 146, 312, width - x - 164);
         }
         fill(FAINT, 19, 333, width - 38, 2);
-        type(DIM, 18, (page == WEST || page == EAST || page == PORT || page == GRID || page == DATA || page == CPU)
+        type(DIM, 18, (page == WEST || page == EAST || page == PORT || page == GRID || page == DATA || page == CPU
+                || page == LIFT && LiftLink.view != null)
                 ? "设备读数" :
                 page == ORBIT || page == DECK ? "轨道预览" : "结构示意", 20, 365);
         fit(TEXT, 18, planet.title, width - 174, 365, 109);
@@ -332,14 +342,26 @@ final class DisplayArt {
         }
     }
 
+    private static int liftPercent() {
+        LiftLink.State s = LiftLink.view;
+        return 100 * (s.direction < 0 ? OrbitalLift.TRIP - s.step : s.step) / OrbitalLift.TRIP;
+    }
+
     private void shaft() {
         for (int x : new int[]{-42,42}) {
             fill(ICE, x-2, -118, 4, 236);
             fill(DIM, x-9, -118, 18, 5);
             for (int i = -90; i <= 90; i += 30) fill(DIM, x-8, i, 16, 3);
         }
+        int offset = 0;
+        if (LiftLink.view != null) {
+            int pct = LiftLink.view.direction < 0 ? 100 - liftPercent() : liftPercent();
+            offset = 92 - 139 * pct / 100;
+        }
+        g.translate(0, offset);
         fill(FAINT,-67,-68,134,84); fill(AQUA,-67,-68,134,7);
         for (int i = -1; i < 2; i++) fill(ICE, i*38-13, -50, 26, 42);
+        g.translate(0, -offset);
         line(TEXT, 3, -98, 80, -98,-57,-114,-41,-98,-57,-82,-41);
         line(GOLD, 3, 98,-70, 98,68, 82,52, 98,68, 114,52);
     }

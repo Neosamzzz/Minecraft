@@ -57,7 +57,7 @@ from blocks import (
 )
 from layout import ROOMS
 
-# The pressure audit treats these exact openings as closed GC door leaves.
+# Exact closed leaves of GC airlocks and the interlocked boarding doors.
 DOORS = set()
 LIVERY = (COBALT, COBALT, COBALT, COBALT, COBALT, COPPER, COBALT, COPPER)
 DECKS = (FLOOR, FLOOR, FLOOR, FLOOR, ALLOY, FLOOR, FLOOR, DARK)
@@ -286,16 +286,17 @@ def shaft(x, z, stops, face=S, accent=GOLD):
             "lift", WALL[face], x, z, *landings)
 
 
-def platform(x, y, z, address, target, label, side=1):
+def platform(x, y, z, address, target, label, side=1, face=S):
     border(ALLOY, x - 2, y - 1, z - 2, x + 2, y - 1, z + 2)
     box(AIR_IN, x - 1, y, z - 1, x + 1, y + 3, z + 1)
     fit(PAD, x, y, z, "pad", address, target)
     u = x + 2 * side
-    box(ALLOY, u, y, z - 1, u, y + 2, z)
+    back = z - VEC[face][1]
+    box(ALLOY, u, y, back, u, y + 2, z)
     put(PORCELAIN, u, y, z)
-    strip(u, y + 2, z, WALL[S], 0x8ADFED)
-    box(SLAB, u, y + 3, z - 1, u, y + 3, z)
-    sign(u, y + 1, z, S, "通勤  " + str(address), label, "→ " + str(target), "站定传送")
+    strip(u, y + 2, z, WALL[face], 0x8ADFED)
+    box(SLAB, u, y + 3, back, u, y + 3, z)
+    sign(u, y + 1, z, face, "通勤  " + str(address), label, "→ " + str(target), "站定传送")
 
 
 def console(x, y, z, face, machine="ne:power_panel", panels=1, accent=CYAN, page="GRID"):

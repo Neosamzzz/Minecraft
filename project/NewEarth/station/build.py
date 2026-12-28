@@ -66,7 +66,9 @@ def check_envelopes():
     clear("legacy landing", (-1, 65, -1, 1, 67, 1))
     if at(0, 64, 0) in AIR_STATES:
         raise ValueError("Missing landing surface under the legacy GC spawn")
-    clear("lower shaft", (-6, 44, -6, 6, 59, 6))
+    clear("moving cabin", (-5, 31, -5, 5, 50, 5))
+    clear("docking well", (-6, 49, -6, 6, 59, 5))
+    clear("boarding doors", (-1, 44, 6, 1, 47, 6))
     clear("west approach", (-155, 146, 306, -105, 157, 332))
     clear("east approach", (76, 146, -294, 123, 159, -276))
     for y in range(146, 164):
@@ -172,6 +174,9 @@ def walk(interior=False):
 
 
 def check_routes(seen, interior=False):
+    for pos in ((0, 44, 7), (0, 44, 20), (-8, 44, 10), (-11, 145, 9)):
+        if pos not in seen:
+            raise ValueError(f"Blocked space elevator connection at {pos}")
     for point in ((0, 195, -5), (-2, 195, 3), (2, 195, 3), (-45, 146, -178),
                   (32, 146, -176), (0, 146, -91), (0, 126, -5), (216, 155, -43)):
         if point not in seen:

@@ -289,14 +289,20 @@ public final class StationServices {
         TileEntity tile = world.getTileEntity(dest);
         if (!(tile instanceof TileEntityShortRangeTelepad) || !tile.getTileData().hasKey(MARKER)
                 || tile.getTileData().getLong(MARKER) != dest.toLong()) return;
-        for (EnumFacing side : EnumFacing.HORIZONTALS) {
+        // Both elevator pads face north. Exit into the hall / towards the cabin,
+        // exactly on the floor so GC can step back over the raised pad rim.
+        int address = ((TileEntityShortRangeTelepad) tile).address;
+        boolean lift = address == 102 || address == 103;
+        EnumFacing[] exits = lift ? new EnumFacing[]{EnumFacing.NORTH, EnumFacing.EAST,
+                EnumFacing.WEST, EnumFacing.SOUTH} : EnumFacing.HORIZONTALS;
+        for (EnumFacing side : exits) {
             BlockPos out = dest.offset(side, 2);
             if (!world.isBlockLoaded(out) || !world.getBlockState(out.down()).isSideSolid(world, out.down(), EnumFacing.UP))
                 continue;
             AxisAlignedBB space = new AxisAlignedBB(out).expand(0, 1, 0).shrink(.05);
             if (!world.getCollisionBoxes(passenger, space).isEmpty()
                     || !world.getEntitiesWithinAABBExcludingEntity(passenger, space).isEmpty()) continue;
-            passenger.connection.setPlayerLocation(out.getX() + .5, out.getY() + .01, out.getZ() + .5,
+            passenger.connection.setPlayerLocation(out.getX() + .5, out.getY() + (lift ? 0 : .01), out.getZ() + .5,
                     side.getHorizontalAngle(), 0);
             return;
         }
