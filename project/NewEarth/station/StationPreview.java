@@ -4,6 +4,7 @@ import java.io.File;
 import java.io.IOException;
 import java.lang.reflect.Field;
 import java.util.ArrayDeque;
+import java.util.BitSet;
 import micdoodle8.mods.galacticraft.core.dimension.SpaceStationWorldData;
 import micdoodle8.mods.galacticraft.core.dimension.WorldProviderOverworldOrbit;
 import micdoodle8.mods.galacticraft.core.entities.player.GCPlayerStats;
@@ -21,6 +22,7 @@ import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.EnumFacing;
 import net.minecraft.util.EnumActionResult;
 import net.minecraft.util.EnumHand;
+import net.minecraft.util.ResourceLocation;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.text.TextFormatting;
 import net.minecraft.world.GameType;
@@ -44,6 +46,7 @@ import net.minecraftforge.fml.common.gameevent.TickEvent;
 import net.minecraftforge.fml.relauncher.ReflectionHelper;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.lwjgl.opengl.GL11;
 
 /** Optional local design world. Neither this class nor the template goes in the survival jar. */
 @Mod(modid = StationPreview.ID, name = "NewEarth Orbital Preview", version = "1.0",
@@ -58,6 +61,8 @@ public final class StationPreview {
     private static int menuTicks, playerTicks;
     private static boolean previousEdgeChecks;
     private static final ArrayDeque<Chunk> incoming = new ArrayDeque<>();
+    private static final BitSet signPages = new BitSet(256);
+    private static final ArrayDeque<ResourceLocation> pendingPages = new ArrayDeque<>();
     private static final int LIGHT_SCAN_END = 16 * 16 * 16;
     private static Field lightCursor;
     private static boolean vanillaLighting;
@@ -69,7 +74,7 @@ public final class StationPreview {
         if (!Boolean.getBoolean("newearth.station")) return;
         Minecraft mc = Minecraft.getMinecraft();
         if (e.phase == TickEvent.Phase.START) {
-            if (!incoming.isEmpty()) prepareLighting(mc);
+            if (!incoming.isEmpty()) prepareChunks(mc);
             return;
         }
         if (!launched && mc.currentScreen instanceof GuiMainMenu && ++menuTicks == 10) {
@@ -96,18 +101,21 @@ public final class StationPreview {
             boolean orbit = mc.world.provider instanceof WorldProviderOverworldOrbit;
             StationStrips.install(orbit);
             StationMaterials.install(orbit);
+            if (orbit) loadSignPage(mc);
             StationServices.clientLights.drain(mc.world);
             StationServices.maintainClimate(mc.world);
         } else {
             StationMaterials.install(false);
             StationStrips.install(false);
             StationServices.clientLights.clear();
+            pendingPages.clear();
+            signPages.clear();
         }
     }
 
     // On the client Forge fires ChunkEvent.Load before the packet has populated
     // the sections. Consume it on the next client tick, before GC ticks its lamps.
-    private static void prepareLighting(Minecraft mc) {
+    private static void prepareChunks(Minecraft mc) {
         if (!active || mc.world == null || !(mc.world.provider instanceof WorldProviderOverworldOrbit)
                 || !mc.isIntegratedServerRunning() || mc.getIntegratedServer() == null
                 || !SAVE.equals(mc.getIntegratedServer().getFolderName())) {
@@ -118,6 +126,9 @@ public final class StationPreview {
             Chunk chunk = incoming.removeFirst();
             if (chunk.getWorld() != mc.world || !chunk.isLightPopulated()
                     || mc.world.getChunkProvider().getLoadedChunk(chunk.x, chunk.z) != chunk) continue;
+            for (TileEntity tile : chunk.getTileEntityMap().values()) {
+                if (tile instanceof TileEntityPanelLight && !tile.isInvalid()) queueSignPages(panelText(tile));
+            }
             StationServices.heat(chunk, false);
             if (vanillaLighting) continue;
             // The integrated server supplies the complete light arrays. Skip
@@ -204,6 +215,41 @@ public final class StationPreview {
         }
     }
 
+    private static String panelText(TileEntity panel) {
+        String text = panel.getTileData().getString("NewEarthRoute");
+        if (text.isEmpty() || !StationOrbit.panel(panel)) return text;
+        String title = StationOrbit.PANEL.equals(panel.getPos()) ? "轨道调度" : "观景调度";
+        return title + "\n" + (StationSky.travelling() ? "前往" + StationOrbit.view.title : StationOrbit.view.title)
+                + "\n空手右键";
+    }
+
+    // A group of Chinese labels can need many different Unicode texture pages
+    // on the same frame. Queue only pages used by actual panels in loaded chunks.
+    private static void queueSignPages(String text) {
+        for (int i = 0; i < text.length(); i++) {
+            int page = text.charAt(i) >>> 8;
+            if (page < 0x4e || page > 0x9f || signPages.get(page)) continue;
+            signPages.set(page);
+            String path = "textures/font/unicode_page_" + Integer.toHexString(page) + ".png";
+            pendingPages.addLast(new ResourceLocation(path));
+        }
+    }
+
+    // Keep ownership and resource pack reloads with the game's texture manager.
+    private static void loadSignPage(Minecraft mc) {
+        while (!pendingPages.isEmpty()) {
+            ResourceLocation page = pendingPages.removeFirst();
+            if (mc.getTextureManager().getTexture(page) != null) continue;
+            int previous = GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D);
+            try {
+                mc.getTextureManager().bindTexture(page);
+            } finally {
+                GlStateManager.bindTexture(previous);
+            }
+            return;
+        }
+    }
+
     /** Wayfinding is printed on the front of an installed GC panel, with ordinary depth testing. */
     @SubscribeEvent
     public static void labels(RenderWorldLastEvent e) {
@@ -220,13 +266,8 @@ public final class StationPreview {
             if (!(te instanceof TileEntityPanelLight) || te.isInvalid()) continue;
             BlockPos pos = te.getPos();
             if (pos.distanceSqToCenter(x, y, z) > 24 * 24) continue;
-            String route = te.getTileData().getString("NewEarthRoute");
+            String route = panelText(te);
             if (route.isEmpty()) continue;
-            if (StationOrbit.panel(te)) {
-                String title = StationOrbit.PANEL.equals(pos) ? "轨道调度" : "观景调度";
-                route = title + "\n" + (StationSky.travelling() ? "前往" + StationOrbit.view.title : StationOrbit.view.title)
-                        + "\n空手右键";
-            }
             EnumFacing face = EnumFacing.byIndex(te.getTileData().getInteger("RouteFace"));
             double dx = pos.getX() + .5 - x, dz = pos.getZ() + .5 - z;
             if (dx * face.getXOffset() + dz * face.getZOffset() > -.5) continue;

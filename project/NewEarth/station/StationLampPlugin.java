@@ -42,6 +42,7 @@ public final class StationLampPlugin implements IFMLLoadingPlugin, IClassTransfo
     public byte[] transform(String name, String mapped, byte[] bytes) {
         if (bytes == null) return null;
         if ("net.minecraft.world.chunk.Chunk".equals(mapped)) return columnStart(bytes);
+        if ("net.minecraft.server.management.PlayerChunkMapEntry".equals(mapped)) return initialSend(bytes);
         if (RENDERER.equals(mapped)) return renderMaterials(bytes);
         if (LOD_QUEUE.equals(mapped)) return deferredLod(bytes);
         if (!LAMP.equals(mapped)) return bytes;
@@ -49,6 +50,9 @@ public final class StationLampPlugin implements IFMLLoadingPlugin, IClassTransfo
         new ClassReader(bytes).accept(node, 0);
         int ticks = 0, warm = 0, bright = 0, differences = 0;
         for (MethodNode method : node.methods) {
+            if (method.name.equals("getRawLight") && method.desc.equals(
+                    "(Lnet/minecraft/util/math/BlockPos;Lnet/minecraft/world/EnumSkyBlock;)I"))
+                lightIterator(method, node.name);
             boolean tick = (method.name.equals("update") || method.name.equals("func_73660_a"))
                     && method.desc.equals("()V");
             boolean light = method.name.equals("lightArea") && method.desc.equals("()V");
@@ -96,6 +100,28 @@ public final class StationLampPlugin implements IFMLLoadingPlugin, IClassTransfo
         return writer.toByteArray();
     }
 
+    // GC iterates the list once in getRawLight. Other propagation passes may
+    // retain positions, so never replace their collection or the utility itself.
+    private static void lightIterator(MethodNode method, String lamp) {
+        String pos = "Lnet/minecraft/util/math/BlockPos;";
+        for (AbstractInsnNode n : method.instructions.toArray()) {
+            if (n.getOpcode() != Opcodes.INVOKESTATIC) continue;
+            MethodInsnNode call = (MethodInsnNode) n;
+            if (!call.owner.equals("micdoodle8/mods/galacticraft/core/util/GCCoreUtil")
+                    || !call.name.equals("getPositionsAdjoining")
+                    || !call.desc.equals("(" + pos + ")Ljava/util/List;")) continue;
+            if (!(call.getNext() instanceof MethodInsnNode)) return;
+            MethodInsnNode iter = (MethodInsnNode) call.getNext();
+            if (iter.getOpcode() != Opcodes.INVOKEINTERFACE || !iter.owner.equals("java/util/List")
+                    || !iter.name.equals("iterator") || !iter.desc.equals("()Ljava/util/Iterator;")) return;
+            method.instructions.set(call, new VarInsnNode(Opcodes.ALOAD, 0));
+            method.instructions.set(iter, new MethodInsnNode(Opcodes.INVOKESTATIC, HOOK, "lightSides",
+                    "(" + pos + "L" + lamp + ";)Ljava/util/Iterator;", false));
+            method.maxStack++;
+            return;
+        }
+    }
+
     // Only the neighbour loop has an explicit "null means skip this side"
     // branch. The other four lookups have different contracts.
     private static void skipMissingNeighbours(MethodNode method, String lamp) {
@@ -127,6 +153,35 @@ public final class StationLampPlugin implements IFMLLoadingPlugin, IClassTransfo
         AbstractInsnNode n = previous.getNext();
         while (n != null && n.getOpcode() < 0) n = n.getNext();
         return n;
+    }
+
+    // Only the initial send has this readiness check and a vanilla retry
+    // path. Never delay an edit, tile update or unload for a watched chunk.
+    private static byte[] initialSend(byte[] bytes) {
+        ClassNode node = new ClassNode();
+        new ClassReader(bytes).accept(node, 0);
+        for (MethodNode method : node.methods) {
+            if (!method.desc.equals("()Z") || !(method.name.equals("sendToPlayers")
+                    || method.name.equals("func_187272_b"))) continue;
+            for (AbstractInsnNode n : method.instructions.toArray()) {
+                if (n.getOpcode() != Opcodes.INVOKEVIRTUAL) continue;
+                MethodInsnNode call = (MethodInsnNode) n;
+                if (!call.owner.equals("net/minecraft/world/chunk/Chunk") || !call.desc.equals("()Z")
+                        || !(call.name.equals("isPopulated") || call.name.equals("func_150802_k"))) continue;
+                AbstractInsnNode branch = nextOpcode(call);
+                if (branch == null || branch.getOpcode() != Opcodes.IFNE) return bytes;
+                AbstractInsnNode zero = nextOpcode(branch);
+                if (zero == null || zero.getOpcode() != Opcodes.ICONST_0) return bytes;
+                AbstractInsnNode exit = nextOpcode(zero);
+                if (exit == null || exit.getOpcode() != Opcodes.IRETURN) return bytes;
+                method.instructions.set(call, new MethodInsnNode(Opcodes.INVOKESTATIC, HOOK,
+                        "readyToSend", "(Lnet/minecraft/world/chunk/Chunk;)Z", false));
+                ClassWriter writer = new ClassWriter(0);
+                node.accept(writer);
+                return writer.toByteArray();
+            }
+        }
+        return bytes;
     }
 
     // Only lower the initial Y of the client height scan. Keep vanilla's

@@ -5,6 +5,7 @@ import java.util.HashMap;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.NoSuchElementException;
 import java.util.Set;
 import java.util.concurrent.locks.LockSupport;
 import micdoodle8.mods.galacticraft.api.vector.BlockVec3;
@@ -13,6 +14,7 @@ import micdoodle8.mods.galacticraft.core.dimension.WorldProviderOverworldOrbit;
 import micdoodle8.mods.galacticraft.core.energy.tile.EnergyStorageTile;
 import micdoodle8.mods.galacticraft.core.tile.TileEntityArclamp;
 import micdoodle8.mods.galacticraft.core.tile.TileEntityOxygen;
+import micdoodle8.mods.galacticraft.core.util.GCCoreUtil;
 import micdoodle8.mods.galacticraft.core.util.RedstoneUtil;
 import micdoodle8.mods.galacticraft.planets.asteroids.dimension.ShortRangeTelepadHandler;
 import micdoodle8.mods.galacticraft.planets.asteroids.tile.TileEntityShortRangeTelepad;
@@ -42,11 +44,34 @@ import newearth.outpost.PowerPanel;
 public final class StationServices {
     private static final String MARKER = "NewEarthPreviewSocket";
     private static final int POWER = 1, OXYGEN = 2, PANEL = 4;
+    private static final int SEND_BUDGET = 72;
+    private static int remainingSend = SEND_BUDGET;
 
     private static final Map<EntityPlayerMP, BlockPos> arrivals = new HashMap<>();
     static final LampQueue clientLights = new LampQueue(), serverLights = new LampQueue();
 
     private StationServices() {}
+
+    // A teleport can find hundreds of chunks already loaded on the integrated
+    // server. Charge for the packet and the populated sections the client must
+    // decode. A deferred entry stays on PlayerChunkMap's own pending list.
+    public static boolean readyToSend(Chunk chunk) {
+        if (!chunk.isPopulated()) return false;
+        if (!StationPreview.running()) return true;
+        World world = chunk.getWorld();
+        if (!(world instanceof WorldServer) || !(world.provider instanceof WorldProviderOverworldOrbit)
+                || world.playerEntities.size() != 1 || !world.getMinecraftServer().isSinglePlayer()) return true;
+        if (remainingSend <= 0) {
+            EntityPlayer player = world.playerEntities.get(0);
+            int x = (int) Math.floor(player.posX) >> 4;
+            int z = (int) Math.floor(player.posZ) >> 4;
+            if (Math.abs(chunk.x - x) > 1 || Math.abs(chunk.z - z) > 1) return false;
+        }
+        --remainingSend;
+        for (ExtendedBlockStorage section : chunk.getBlockStorageArray())
+            if (section != null && !section.isEmpty()) --remainingSend;
+        return true;
+    }
 
     // Never block the client, server or an unrelated dimension. The queue has
     // already released its lock and retained the original update timestamp.
@@ -59,6 +84,25 @@ public final class StationServices {
     private static boolean stationLamp(TileEntityArclamp lamp) {
         return StationPreview.running() && lamp.getWorld().provider instanceof WorldProviderOverworldOrbit
                 && Math.abs(lamp.getPos().getX() >> 4) <= 29 && Math.abs(lamp.getPos().getZ() >> 4) <= 29;
+    }
+
+    // Keep the ordinary immutable BlockPos that World.getLightFor receives.
+    // No list or unused neighbours are needed when the light search exits early.
+    public static Iterator<BlockPos> lightSides(BlockPos center, TileEntityArclamp lamp) {
+        if (!stationLamp(lamp)) return GCCoreUtil.getPositionsAdjoining(center).iterator();
+        return new Iterator<BlockPos>() {
+            private int side = center.getY() > 0 ? 0 : 1;
+
+            public boolean hasNext() { return side < 6; }
+
+            public BlockPos next() {
+                if (!hasNext()) throw new NoSuchElementException();
+                // GC order is down, up, north, south, west, east, clipped at build height.
+                EnumFacing face = EnumFacing.byIndex(side++);
+                if (side == 1 && center.getY() >= 255) ++side;
+                return center.offset(face);
+            }
+        };
     }
 
     // GC uses a bedrock sentinel for an unloaded chunk. A lamp should neither
@@ -300,6 +344,7 @@ public final class StationServices {
             arrivals.clear();
             return;
         }
+        remainingSend = SEND_BUDGET;
         arrivals.clear();
         // A capability query may load a neighbouring chunk and register more tiles.
         // Snapshot this tick's list and never ask the world to load a missing chunk.
