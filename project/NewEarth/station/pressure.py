@@ -43,6 +43,8 @@ SOLID = {
     "galacticraftcore:basic_block_core",
     "galacticraftcore:basic_block_moon",
     "galacticraftcore:panel_lighting",
+    # BlockScreen.isSealed returns true on every face, including the recessed front.
+    "galacticraftcore:view_screen",
     "galacticraftcore:air_lock_frame",
     "galacticraftcore:enclosed",
     "newearth:sealed_storage_pipe",

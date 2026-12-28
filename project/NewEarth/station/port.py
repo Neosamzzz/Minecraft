@@ -180,7 +180,7 @@ def control():
         # The fuel service room is sealed. The tower provides its vertical access.
         box(STEEL, x + s * 7, 135, 323, x + s * 8, 144, 324)
         box(PIPE, x + s * 7, 134, 323, x + s * 7, 144, 323)
-    shaft(-2, 323, [123, 146, 167], N, GOLD)
+    shaft(-2, 323, {123: "加注检修", 146: "发射甲板", 167: "港口调度室"}, N, GOLD)
     for s in SIDES:
         box(AIR_IN, 0, 146, 317, s * 4, 150, 321)
         box(FLOOR, 0, 145, 317, s * 4, 145, 321)
@@ -194,7 +194,7 @@ def control():
     for s in SIDES:
         display(6 * s, 169, 311, S, "WEST" if s < 0 else "EAST", 3, 3)
         put(block("gc:telemetry"), s * 6, 168, 311)
-        sign(s * 6, 172, 311, S, "西井  01" if s < 0 else "东井  02", "发射遥测")
+        sign(s * 6, 172, 311, S, "西井 01" if s < 0 else "东井 02")
         box(GOLD if s > 0 else BLUE, s * 4, 166, 311, s * 4, 166, 320)
     box(ALLOY, -3, 167, 315, 3, 167, 315)
     for x, page in ((-2, "WEST"), (0, "DECK"), (2, "EAST")):

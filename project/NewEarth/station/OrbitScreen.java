@@ -19,10 +19,10 @@ final class OrbitScreen extends GuiScreen {
     }
 
     private static String lookout(OrbitSurface body) {
-        if (body.parent != null) return "北窗看" + body.parent.title;
-        if (body == OrbitSurface.SATURN) return "南窗看行星环";
-        if (body.belt()) return "舱外看岩群";
-        return "南窗看地平线";
+        if (body.parent != null) return "北窗 · " + body.parent.title;
+        if (body == OrbitSurface.SATURN) return "南窗 · 行星环";
+        if (body.belt()) return "舱外 · 岩群";
+        return "南窗 · 地平线";
     }
 
     private int cell(int x, int y) {
@@ -61,7 +61,7 @@ final class OrbitScreen extends GuiScreen {
             fontRenderer.drawString(body.title, left + 23, top + 3, here ? AQUA : WHITE);
         }
         OrbitSurface told = hover < 0 ? selected : options.get(hover);
-        String tag = told != selected ? "点击切换" : moving ? "航行中" : "已停靠";
+        String tag = told != selected ? "" : moving ? "转移中" : "已停靠";
         fontRenderer.drawString(told.title + "   " + told.feature + "   /   " + lookout(told), 11, H - 14, WHITE);
         fontRenderer.drawString(tag, W - 11 - fontRenderer.getStringWidth(tag), H - 14, AQUA);
         GlStateManager.popMatrix();

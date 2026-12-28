@@ -1,6 +1,8 @@
 package newearth.preview;
 
 import static newearth.preview.OrbitalLift.G;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import micdoodle8.mods.galacticraft.core.blocks.BlockPanelLighting.PanelType;
 import micdoodle8.mods.galacticraft.core.tile.TileEntityPanelLight;
 import net.minecraft.block.Block;
@@ -16,6 +18,12 @@ import net.minecraftforge.fml.common.registry.ForgeRegistries;
 
 /** Ground terminal from the block-lift prototype. Only the car, doors and long shaft are meshes. */
 final class LiftTerminal {
+    static final Map<BlockPos, String> NAMES = new LinkedHashMap<>();
+    static {
+        NAMES.put(new BlockPos(-2, G + 1, 6), "太空电梯");
+        NAMES.put(new BlockPos(2, G + 1, 6), "双环空间站");
+        NAMES.put(new BlockPos(5, G + 1, 7), "地球地面站");
+    }
     static final String GC = "galacticraftcore:", GS = "galaxyspace:", EP = "extraplanets:";
     static Block block(String id) {
         Block b = ForgeRegistries.BLOCKS.getValue(new ResourceLocation(id));
@@ -270,20 +278,11 @@ final class LiftTerminal {
             place(side * 3, 2, 6, aluminium);
         }
 
-        board(-2, 1, 6, "太空电梯\n双环站\n右键呼叫");
-        board(2, 1, 6, "登舱上行\n进门右前方\n右键舱内屏");
-        board(5, 2, 7, "地球地面站\n轨道客梯\n约 45 秒");
-        board(5, 1, 7, "出舱换乘\n沿玻璃廊桥\n前往大厅");
-    }
-
-    private void board(int x, int y, int z, String title) {
-        BlockPos pos = new BlockPos(x, G + y, z);
-        lamp(w, pos, EnumFacing.SOUTH, PanelType.SF, frame, 0x142432);
-        TileEntity tile = w.getTileEntity(pos);
-        tile.getTileData().setInteger("RouteFace", EnumFacing.SOUTH.getIndex());
-        tile.getTileData().setLong("RouteOrigin", pos.toLong());
-        tile.getTileData().setString("NewEarthRoute", title);
-        tile.markDirty();
-        w.notifyBlockUpdate(pos, w.getBlockState(pos), w.getBlockState(pos), 2);
+        IBlockState display = block(GC + "view_screen").getStateFromMeta(EnumFacing.SOUTH.getIndex());
+        NAMES.forEach((pos, title) -> {
+            w.setBlockState(pos, display, 2);
+            StationDisplays.identify(w.getTileEntity(pos), title);
+            w.notifyBlockUpdate(pos, display, display, 2);
+        });
     }
 }

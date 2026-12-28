@@ -2,13 +2,14 @@ package newearth.preview;
 
 import io.netty.buffer.ByteBuf;
 import micdoodle8.mods.galacticraft.api.event.ZeroGravityEvent;
+import micdoodle8.mods.galacticraft.core.dimension.WorldProviderOverworldOrbit;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiScreenBook;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.util.EnumActionResult;
 import net.minecraft.util.EnumHand;
 import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.text.TextComponentString;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.common.eventhandler.EventPriority;
@@ -187,13 +188,12 @@ public final class LiftLink {
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public static void held(PlayerInteractEvent.RightClickItem e) {
         if (!press(e)) {
-            if ((e.getWorld().isRemote ? view == null : !StationPreview.running())
-                    || !StationGuide.held(e.getItemStack())) return;
-            // The guide contains position links for orbit only. Never apply them to the island.
-            if (e.getEntityPlayer().dimension != 0 && !(e.getWorld().isRemote && view.aboard)) return;
-            if (e.getWorld().isRemote && view.direction == 0)
-                e.getEntityPlayer().sendStatusMessage(new TextComponentString(
-                        "导览书到站后启用  ·  进入客梯，右键舱内蓝色面板"), true);
+            if (!StationPreview.running() || !StationGuide.held(e.getItemStack())) return;
+            // Open this build's directory even for an old guide. The original book,
+            // inventory and saved NBT are untouched. Links only apply in the station.
+            if (e.getWorld().isRemote && (view == null || !view.aboard)
+                    && e.getWorld().provider instanceof WorldProviderOverworldOrbit)
+                Minecraft.getMinecraft().displayGuiScreen(new GuiScreenBook(e.getEntityPlayer(), StationGuide.book(), false));
         }
         e.setCancellationResult(EnumActionResult.SUCCESS);
         e.setCanceled(true);

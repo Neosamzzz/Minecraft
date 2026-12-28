@@ -193,9 +193,9 @@ def strip(x, y, z, face=0, tint=0xE6FAFF, rotate=False):
     fit(PANEL, x, y, z, "panel", face + (8 if rotate else 0), tint)
 
 
-def sign(x, y, z, face, *rows):
-    """Route labels share the dark backing of a GC light panel, no signpost."""
-    fit(block("gc:panel_lighting", 4), x, y, z, "route", WALL[face], *rows)
+def sign(x, y, z, face, name):
+    """A single native GC screen, showing only the location or destination."""
+    fit(block("gc:view_screen", WALL[face]), x, y, z, "route", name)
 
 
 def display(x, y, z, face, page, width=1, height=1):
@@ -241,7 +241,7 @@ def bus(x, y, z, face, part, *item):
 
 
 def export(path):
-    """Palette, y/z/x-ordered uint16 cells, then the few personalised fittings."""
+    """Fittings first, so saved previews can read updated names without loading any blocks."""
     chunks = {}
     counts = Counter()
     for (cx, cz, cy), values in sorted(sections.items()):
@@ -260,7 +260,11 @@ def export(path):
             raw = value.encode("utf-8")
             stream.write(struct.pack(">H", len(raw)) + raw)
 
-        stream.write(b"NEO1" + struct.pack(">H", len(palette)))
+        stream.write(b"NEO2" + struct.pack(">I", len(fittings)))
+        for (x, y, z), (_, payload) in sorted(fittings.items()):
+            stream.write(struct.pack(">hBh", x, y, z))
+            string(payload)
+        stream.write(struct.pack(">H", len(palette)))
         for name, meta in palette:
             string(name)
             stream.write(bytes([meta]))
@@ -273,10 +277,6 @@ def export(path):
                     values = values[:]
                     values.byteswap()
                 stream.write(values.tobytes())
-        stream.write(struct.pack(">I", len(fittings)))
-        for (x, y, z), (_, payload) in sorted(fittings.items()):
-            stream.write(struct.pack(">hBh", x, y, z))
-            string(payload)
     solids = sum(v for m, v in counts.items() if m not in (AIR, AIR_IN, LUX))
     print(f"{len(chunks)} chunks, {solids:,} blocks, {len(palette)} states, {len(fittings)} fittings")
     return counts

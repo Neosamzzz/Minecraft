@@ -398,7 +398,7 @@ def cabins():
                 light(x, 156, z + t)
             put(block("gc:parachest", WALL[wall]), x + s * 2, 155, z + 3)
             put(block("ne:environment_monitor", wall), x + s * 2, 155, z + 1)
-            sign(x + 2 * s, 155, z + 5, S, ("领航员", "机修员", "采样员")[category], "0" + str(m), "单人舱")
+            sign(x + 2 * s, 155, z + 5, S, ("领航舱", "机修舱", "采样舱")[category] + f" {m:02}")
             desk = x - s * 2
             box(SHELF, desk, 154, z - 3, desk, 154, z)
             box(AIR_IN, desk, 155, z - 3, desk, 156, z)
@@ -523,7 +523,7 @@ def observation(cx, y, side):
             sign(cx + hand * 6, y + 1, side * 444, inside, "观景调度")
         else:
             put(block("ne:environment_monitor", inside), cx + hand * 6, y + 1, side * 444)
-        sign(cx + hand * 6, y + 2, side * 436, inside, "环廊", "南侧观景窗" if side > 0 else "北侧观景窗")
+        sign(cx + hand * 6, y + 2, side * 436, inside, "南观景廊" if side > 0 else "北观景廊")
         for depth in (439, 441, 443):
             light(cx + hand * 9, y + 3, side * depth)
     for u in (-5, 0, 5):
@@ -552,7 +552,7 @@ def promenade():
     shell("lobby", "ew", True, False)
     for sign_z in (-385, -371):
         portal("z", sign_z, 154, 0, 3, COPPER)
-    platform(5, 154, -378, 113, 112, "北厅 · 基地")
+    platform(5, 154, -378, 113, 112, "北厅")
     locker(-6, 154, -374, E)
     put(PIPE, -7, 155, -377)
     display(-7, 155, -376, E, "CREW")
@@ -562,7 +562,7 @@ def promenade():
         box(AIR_IN, 4 * s, 154, -389, 10 * s, 158, -385)
         box(FLOOR, 4 * s, 153, -389, 10 * s, 153, -385)
     bare_bay("reserve", "new", [("n", 0), ("s", 0)], [("s", -17), ("s", 17), ("w", -406), ("e", -406), ("n", -16), ("n", 16)], GREEN)
-    sign(4, 156, -390, N, "外环空舱", "自由共建", "51 × 31")
+    sign(4, 156, -390, N, "外环扩建舱")
     tube("z", -430, -422, 154, 0, 3, CYAN, 5)
     box(AIR_IN, -2, 154, -434, 2, 158, -422)
     box(FLOOR, -2, 153, -434, 2, 153, -422)

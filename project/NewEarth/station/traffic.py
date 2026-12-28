@@ -89,7 +89,7 @@ def aprons():
             line(STRUT, x - 8, y - 9, z + s * 5, x + 8, y - 3, z + s * 5, 1)
         berth(x, y, z)
         box(STEEL, x - 8, y, z - 5, x - 8, y + 3, z - 3)
-        sign(x - 8, y + 1, z - 4, E, "通勤  0" + str(n), "飞行器泊位", "停靠  ·  补电")
+        sign(x - 8, y + 1, z - 4, E, f"泊位 {n:02}")
         box(LAMP, x - 8, y + 3, z - 5, x - 8, y + 3, z - 3)
         box(GOLD, x - 9, y - 1, z, x - 5, y - 1, z)
         put(block("ne:safety_winch", E), x - 8, y, z + 3)
@@ -184,7 +184,7 @@ def interchanges():
                 put(LAMP, i * 3, 145, z + 3 * j)
         if s < 0:
             platform(-5, 146, z + 4, 111, 110, "中央大厅")
-            platform(5, 146, z - 4, 112, 113, "花园 · 住宅", -1)
+            platform(5, 146, z - 4, 112, 113, "生活区", -1)
             locker(-7, 146, z - 6, E)
             locker(7, 146, z + 6, W)
         else:

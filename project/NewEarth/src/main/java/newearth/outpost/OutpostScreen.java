@@ -122,7 +122,7 @@ public final class OutpostScreen extends GuiContainer {
         boolean ready=d.getBoolean("Ready"), empty=d.getBoolean("Empty");
         int missing=0;
         for (int i=0;i<9;i++) missing+=Math.max(0,targets[i]-counts[i]);
-        String state=ready?(empty?"本批已取完":"已配齐，可取货"):empty?"设置清单，左加右减":"正在收货，还缺 "+missing+" 件";
+        String state=ready?(empty?"本批已出库":"待取货"):missing==0?"清单为空":"缺货  "+missing+" 件";
         text(state,12,26,ready?OK:LABEL);
         if (ready&&empty) key(60,158,23,63,14,"下一批",true);
         if (!ready) key(61,158,23,63,14,"背包补货",false);
@@ -134,7 +134,7 @@ public final class OutpostScreen extends GuiContainer {
             if(empty&&!ready) keys.add(k);
             if (icon.isEmpty()) {
                 text("+",x+8,46,LABEL);
-                if(k.contains(mx,my)) hint="手持物品左键点击，设为所需货物。不消耗手中物品。";
+                if(k.contains(mx,my) && empty && !ready) hint="添加货物";
             } else {
                 GlStateManager.enableDepth();
                 net.minecraft.client.renderer.RenderHelper.enableGUIStandardItemLighting();
@@ -149,9 +149,8 @@ public final class OutpostScreen extends GuiContainer {
                 GlStateManager.popMatrix();
                 drawRect(x+2,68,x+20,71,INK);
                 drawRect(x+2,68,x+2+18*counts[i]/targets[i],71,counts[i]>=targets[i]?OK:AMBER);
-                if(k.contains(mx,my)) hint=icon.getDisplayName()+"  已装 "+counts[i]+" / "+targets[i]
-                        +(!ready?"  还缺 "+(targets[i]-counts[i]):"")
-                        +(empty&&!ready?"  空手左键增加，右键减少，按住 Shift 每次一组，中键清除。":"");
+                if(k.contains(mx,my)) hint=icon.getDisplayName()+"  "+counts[i]+" / "+targets[i]
+                        +(counts[i]<targets[i]?"  缺 "+(targets[i]-counts[i])+" 件":"");
             }
         }
     }
@@ -184,7 +183,7 @@ public final class OutpostScreen extends GuiContainer {
         key(1,83,76,65,19,"关闭此门",false);
         key(2,151,76,70,19,d.getBoolean("Require")?"需有氧":"自动判断",d.getBoolean("Require"));
         key(3,12,101,93,20,"配置两道门",false);
-        text("仅门主可以配置",112,107,LABEL);
+        text("管理权限 · 门主",112,107,LABEL);
     }
     private void projector(NBTTagCompound d) {
         int planet=d.getInteger("Planet");
@@ -193,8 +192,6 @@ public final class OutpostScreen extends GuiContainer {
         key(1,12,66,67,20,"上一颗",false);
         key(0,83,66,67,20,d.getBoolean("Dark")?"开启投影":"关闭投影",!d.getBoolean("Dark"));
         key(2,154,66,67,20,"下一颗",false);
-        text("到访过的天体可以投影",13,100,LABEL);
-        text("所有玩家看到相同的画面",13,115,LABEL);
     }
     private void loader(NBTTagCompound d) {
         int mode=d.getInteger("Mode");

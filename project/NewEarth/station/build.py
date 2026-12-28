@@ -22,6 +22,7 @@ from blocks import (
     palette, sections,
 )
 from layout import EXPANSIONS, ROOMS, audit
+from kit import SHAFTS
 
 ROOT = Path(__file__).resolve().parents[3]
 OUTPUT = ROOT / "build/checks/newearth/station/station.orb"
@@ -252,6 +253,14 @@ def check_services():
     targets = {}
     sources = []
     panels = {}
+    for (a, b), floors in SHAFTS.items():
+        for low, high in zip(floors, floors[1:]):
+            if not 3 <= high - low <= 15:
+                raise ValueError(f"GC platform out of range: {(a, b, low, high)}")
+            clear("GC platform travel", (a, low, b, a + 1, high - 2, b + 1))
+        for h in floors:
+            if any(at(a + dx, h - 1, b + dz) != HYDRAULIC for dx in range(2) for dz in range(2)):
+                raise ValueError(f"Incomplete GC platform {(a, h, b)}")
     fronts = ((0, -1, 0), (0, 1, 0), (0, 0, -1), (0, 0, 1), (-1, 0, 0), (1, 0, 0))
     for pos, (state, spec) in fittings.items():
         x, y, z = pos
@@ -266,15 +275,9 @@ def check_services():
                 targets[pos] = dest
             else:
                 raise ValueError(f"Misaligned transfer port {pos} -> {dest}")
-        elif args[0] == "lift":
-            a, b, *stops = map(int, args[2:])
-            if y - 1 not in stops or stops != sorted(set(stops)):
-                raise ValueError(f"Invalid lift stops at {pos}")
-            for h in stops:
-                if fittings.get((x, h + 1, z)) != (state, spec) or any(
-                    at(a + dx, h - 1, b + dz) != HYDRAULIC for dx in range(2) for dz in range(2)
-                ):
-                    raise ValueError(f"Missing lift landing {(a, h, b)}")
+        elif args[0] == "route":
+            if len(args) != 2 or not args[1] or palette[state][0] != "galacticraftcore:view_screen":
+                raise ValueError(f"Invalid area display at {pos}")
         elif args[0] == "screen":
             col, row, w, h = map(int, args[2:])
             dx, dz = VEC[(WALL.index(palette[state][1]) + 1) % 4]

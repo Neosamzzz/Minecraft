@@ -15,6 +15,7 @@ import micdoodle8.mods.galacticraft.core.client.render.tile.TileEntityScreenRend
 import micdoodle8.mods.galacticraft.core.client.screen.DrawGameScreen;
 import micdoodle8.mods.galacticraft.core.dimension.WorldProviderOverworldOrbit;
 import micdoodle8.mods.galacticraft.core.tile.TileEntityScreen;
+import micdoodle8.mods.galacticraft.core.tile.TileEntityPanelLight;
 import micdoodle8.mods.galacticraft.core.tick.TickHandlerClient;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiScreen;
@@ -40,7 +41,7 @@ import org.lwjgl.opengl.GL11;
 enum StationDisplays implements IGameScreen {
     DECK("双环总览", "STATION"),
     ORBIT("停靠天体", "ORBIT"),
-    LIFT("电梯驳接", "TRANSIT"),
+    LIFT("电梯接驳", "TRANSIT"),
     PORT("发射调度", "CONTROL"),
     WEST("西井遥测", "BAY  01"),
     EAST("东井遥测", "BAY  02"),
@@ -52,7 +53,9 @@ enum StationDisplays implements IGameScreen {
     DATA("存储阵列", "STORAGE"),
     CPU("制造工序", "FABRICATION"),
     BOTANY("水培花园", "BOTANY"),
-    CREW("生活甲板", "QUARTERS");
+    CREW("生活甲板", "QUARTERS"),
+    // Appended after the selectable pages. Existing GC channel numbers stay stable.
+    AREA("区域名称", "");
 
     private static final String PRESET = "NewEarthScreen";
     private static final String RECT = "NewEarthDisplayRect";
@@ -69,6 +72,34 @@ enum StationDisplays implements IGameScreen {
 
     static void register() {
         for (StationDisplays page : values()) page.channel = GalacticraftRegistry.registerScreen(page);
+    }
+
+    static void identify(TileEntity tile, String name) {
+        if (!(tile instanceof TileEntityScreen)) throw new IllegalArgumentException("Missing GC display " + tile);
+        ((TileEntityScreen)tile).imageType = AREA.channel;
+        tile.getTileData().setLong("RouteOrigin", tile.getPos().toLong());
+        tile.getTileData().setString("NewEarthRoute", name);
+        tile.markDirty();
+    }
+
+    static boolean named(TileEntity tile) {
+        return (tile instanceof TileEntityScreen || tile instanceof TileEntityPanelLight) && !tile.isInvalid()
+                && tile.getTileData().hasKey("NewEarthRoute")
+                && tile.getTileData().getLong("RouteOrigin") == tile.getPos().toLong();
+    }
+
+    private static final class Directory {
+        static final Map<BlockPos, String> names = StationPlan.names();
+    }
+
+    static String nameOf(TileEntity tile) {
+        if (!named(tile)) return "";
+        BlockPos pos = tile.getPos();
+        int dim = tile.getWorld().provider.getDimension();
+        if (LiftLink.view != null && OrbitalLift.button(tile.getWorld(), pos) && !LiftLink.view.here(dim))
+            return LiftLink.view.direction == 0 ? "呼梯" : "运行中";
+        if (dim == 0) return LiftTerminal.NAMES.getOrDefault(pos, "");
+        return Directory.names.getOrDefault(pos, "");
     }
 
     static void configure(TileEntity tile, String[] args) throws IOException {
@@ -192,7 +223,7 @@ enum StationDisplays implements IGameScreen {
     private static TileEntitySpecialRenderer<TileEntityScreen> original;
     private static final TileEntityScreenRenderer ONCE = new TileEntityScreenRenderer() {
         @Override public void render(TileEntityScreen tile, double x, double y, double z, float t, int damage, float alpha) {
-            if (damage < 0 && tile.imageType >= DECK.channel && tile.imageType <= CREW.channel
+            if (damage < 0 && tile.imageType >= DECK.channel && tile.imageType <= AREA.channel
                     && (drawn.containsKey(tile.screen) || StationSky.shadowPass())) return;
             super.render(tile, x, y, z, t, damage, alpha);
         }
@@ -221,7 +252,14 @@ enum StationDisplays implements IGameScreen {
         // GC can ask each visible corner to draw the same full panel. Keep the first,
         // even if the driver tile is outside the frustum. The block frame is still rendered.
         if (StationSky.shadowPass() || drawn.put(manager, Boolean.TRUE) != null) return;
-        DisplayArt.bind(this, w, h);
+        if (this == AREA) {
+            if (!(manager instanceof DrawGameScreen)) return;
+            DisplayArt.bindName(nameOf(((DrawGameScreen) manager).driver));
+        } else DisplayArt.bind(this, w, h);
+        draw(w, h, border);
+    }
+
+    static void draw(float w, float h, float border) {
         GlStateManager.color(1, 1, 1, 1);
         BufferBuilder b = Tessellator.getInstance().getBuffer();
         b.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_TEX);
@@ -287,12 +325,12 @@ enum StationDisplays implements IGameScreen {
             target = tile.getPos();
             current = tile.imageType;
             original = valueOf(tile.getTileData().getString(PRESET)).channel;
-            for (StationDisplays page : values()) add(page.channel, page.title);
-            add(1, "GC 地球");
-            add(2, "GC 星图");
-            add(5, "GC 遥测");
-            add(0, "关闭画面");
-            add(original, "恢复本站预设");
+            for (StationDisplays page : values()) if (page != AREA) add(page.channel, page.title);
+            add(1, "地球影像");
+            add(2, "星图");
+            add(5, "遥测");
+            add(0, "息屏");
+            add(original, "默认画面");
         }
 
         private void add(int id, String text) {
@@ -312,8 +350,7 @@ enum StationDisplays implements IGameScreen {
             int u = (width - WIDTH) / 2, v = (height - HEIGHT) / 2;
             drawRect(u, v, u + WIDTH, v + HEIGHT, 0xfc071625);
             drawRect(u, v, u + WIDTH, v + 2, 0xff72e2db);
-            fontRenderer.drawString("显示内容", u + 10, v + 13, 0xf3fafc);
-            fontRenderer.drawString("仅切换本组屏幕", u + 190, v + 13, 0x8ccee2);
+            fontRenderer.drawString("显示频道", u + 10, v + 13, 0xf3fafc);
             int hover = hit(x, y);
             for (int i = 0; i < labels.size(); i++) {
                 int a = u + 9 + i % 3 * 90, b = v + 32 + i / 3 * 23;
@@ -322,7 +359,6 @@ enum StationDisplays implements IGameScreen {
                 if (active) drawRect(a, b, a + 2, b + 20, 0xff6cf9cc);
                 fontRenderer.drawString(labels.get(i), a + 8, b + 6, active ? 0x7fffd7 : 0xdfecf7);
             }
-            fontRenderer.drawString("ESC  返回", u + 213, v + 198, 0x9ab3c9);
         }
 
         @Override protected void mouseClicked(int x, int y, int button) {

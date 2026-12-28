@@ -94,8 +94,8 @@ def boarding():
     for x in range(-1, 2):
         for y in range(44, 48):
             DOORS.add((x, y, 6))
-    sign(-2, 45, 6, S, "太空电梯", "地球地面站", "右键呼叫")
-    sign(2, 45, 6, S, "返回地面", "进入轿厢", "右键舱内屏")
+    sign(-2, 45, 6, S, "太空电梯")
+    sign(2, 45, 6, S, "地球地面站")
     # This branch also keeps the berth reachable on foot with both pads offline.
     box(ALLOY, -9, 43, 3, -6, 48, 12)
     box(AIR_IN, -8, 44, 2, -7, 47, 11)
@@ -103,8 +103,8 @@ def boarding():
     box(AIR_IN, -7, 44, 9, -4, 47, 11)
     box(LAMP, -8, 48, 5, -7, 48, 5)
     box(LAMP, -6, 48, 9, -6, 48, 11)
-    sign(-5, 45, 12, N, "检修通道", "稳定环 65")
-    sign(4, 45, 10, W, "中央大厅", "前方传送台", "站定换乘")
+    sign(-5, 45, 12, N, "检修通道")
+    sign(4, 45, 10, W, "中央大厅")
     platform(0, 44, 22, 102, 103, "中央大厅", face=N)
 
 
@@ -190,8 +190,8 @@ def lower_spine():
     box(CLEAR, -1, 64, -1, 1, 64, 1)
     put(block("gc:space_station_base"), 4, 64, -3)
     box(AIR_IN, 4, 65, -3, 4, 67, -3)
-    platform(-6, 65, -4, 100, 101, "到达大厅")
-    shaft(-10, 1, [44, 55, 65], E, COBALT)
+    platform(-6, 65, -4, 100, 101, "中央大厅")
+    shaft(-10, 1, {44: "电梯接驳廊", 55: "井壁检修", 65: "稳定环"}, E, COBALT)
     # An enclosed inspection slit on the side of the coupling well.
     box(STEEL, -8, 43, 0, -7, 60, 4)
     box(FROST, -7, 45, 1, -7, 59, 3)
@@ -203,11 +203,11 @@ def lower_spine():
     for i in (1, 4, 7):
         locker(i, 65, -7)
     console(7, 65, 0, W, "ne:environment_monitor", page="LIFT")
-    sign(0, 67, -8, S, "§1稳定环", "双环空间站", "乘北侧传送台", "上行至 Y145")
+    sign(0, 67, -8, S, "稳定环")
     box(GRAPHITE, -5, 65, 7, 5, 70, 7)
     display(0, 66, 7, N, "LIFT", 7, 4)
     for s in SIDES:
-        sign(s * 4, 66, 7, N, "电梯驳接区", "西侧升降机", "下行至 Y44")
+        sign(s * 4, 66, 7, N, "电梯接驳区")
     shell("maint", "ew")
     box(GLASS, -13, 93, -7, -11, 101, 7)
     box(CLEAR, -20, 92, -7, -15, 92, 7)
@@ -224,8 +224,8 @@ def lower_spine():
     # The centre unloader has its own line to the north. Mixing it with the
     # side buffers would stop both local deliveries when the bridge unloads.
     put(block("gc:cargo", 4 + S), 0, 127, -8)
-    sign(-2, 127, -8, S, "北厅转运", "中间投货", "直达分拣厅")
-    sign(2, 127, -8, S, "沿北桥走", "沿线加载", "开始送货")
+    sign(-2, 127, -8, S, "北厅转运")
+    sign(2, 127, -8, S, "分拣线")
     for s in SIDES:
         for i in range(5, 10):
             fit(block("sd:compdrawers"), i * s, 128, -8, "drawer", WALL[S])
@@ -235,7 +235,7 @@ def lower_spine():
         fit(LOGISTICS, 7 * s, 126, -8, "pipe", 1, 3)
         put(block("gc:cargo", 4 + S), 5 * s, 127, -8)
         fit(LOGISTICS, 5 * s, 126, -8, "pipe", 1, 1)
-        sign(5 * s, 130, -8, S, "本地缓冲", "下方投货", "本侧取货")
+        sign(5 * s, 130, -8, S, "西侧暂存" if s < 0 else "东侧暂存")
         bus(7 * s, 127, -9, S, "storage")
         network(8 * s, 127, -9)
         network(9 * s, 127, -9)
@@ -461,16 +461,7 @@ def concourse():
         box(GRAPHITE, 12 * s, 145, 2, 12 * s, 148, 5)
         display(12 * s, 146, 3, face, "CARGO" if s < 0 else "PORT", 3, 2)
         put(block("ne:environment_monitor" if s < 0 else "ne:dock_beacon", face), 12 * s, 145, 3)
-        sign(
-            12 * s,
-            146,
-            5,
-            S,
-            "北向通勤" if s < 0 else "南向通勤",
-            "共建基地" if s < 0 else "航天港",
-            "水培花园" if s < 0 else "主推进器",
-            "站上传送台",
-        )
+        sign(12 * s, 146, 5, S, "北厅" if s < 0 else "航天港")
         for z in range(-14, 16):
             if z % 8 in (2, 3, 4, 5, 6):
                 strip(s * 4, 144, z, 1, 0xAAE0EB, True)
@@ -482,9 +473,9 @@ def concourse():
         for z in (-12, -6, 0, 6, 12):
             for y in (147, 152, 157):
                 light(x, y, z)
-    platform(-11, 145, -3, 110, 111, "北厅 · 基地", -1)
-    platform(11, 145, -3, 120, 121, "南厅 · 港口")
-    platform(11, 145, 11, 101, 100, "稳定环 Y65")
+    platform(-11, 145, -3, 110, 111, "北厅", -1)
+    platform(11, 145, -3, 120, 121, "航天港")
+    platform(11, 145, 11, 101, 100, "稳定环")
     platform(-11, 145, 11, 103, 102, "太空电梯", -1, N)
     for x in (-8, 8):
         box(ALLOY, x, 145, 15, x, 149, 15)
@@ -504,14 +495,14 @@ def concourse():
         box(ALLOY, 5 * s, 144, -16, 18 * s, 144, -16)
         box(TIN, 5 * s, 143, -16, 18 * s, 143, -16)
     # Portico to the transit pads. Rear interfaces are kept out of the main sightline.
-    shaft(-9, 5, [65, 93, 126, 145], N)
+    shaft(-9, 5, {65: "稳定环", 93: "主轴检修舱", 126: "货舱接收间", 145: "中央大厅"}, N)
     box(AIR_IN, -9, 65, 2, -8, 68, 4)
     box(ALLOY, -9, 64, 3, -8, 64, 4)
     box(AIR_IN, -9, 126, 1, -8, 129, 4)
     box(AIR_IN, -9, 145, 1, -8, 148, 4)
     box(FLOOR, -9, 144, 1, -8, 144, 3)
     box(ALLOY, -10, 145, 3, -10, 147, 3)
-    sign(-10, 146, 3, N, "货运", "接收间 126", "检修层 93", "稳定环 65")
+    sign(-10, 146, 3, N, "主轴升降井")
 
 
 def server_room():
@@ -540,7 +531,7 @@ def server_room():
     box(GRAPHITE, -3, 195, 8, 3, 200, 8)
     display(0, 197, 8, N, "DATA", 7, 3)
     fit(block("ne:dock_beacon", N), 0, 196, 8, "beacon", "通信塔 Y195")
-    sign(0, 196, -9, S, "数据中心", "存储阵列", "航标 195")
+    sign(0, 196, -9, S, "数据中心")
 
 
 def upper_spine():
@@ -586,12 +577,7 @@ def upper_spine():
         box(ALLOY, x - 2, 164, -15, x + 2, 164, -15)
         box(SHELF, x - 2, 164, -14, x + 2, 164, -14)
         put(block("ne:dock_beacon" if x == 0 else "ne:power_panel", S), x, 164, -14)
-        title, a, b = {
-            -8: ("生命维持", "西翼 · 制氧", "充装  146"),
-            0: ("轨道调度", "停靠预览", "空手右键"),
-            8: ("公共供电", "东翼 · 储能", "冷却  126"),
-        }[x]
-        sign(x - 1, 165, -15, S, title, a, b)
+        sign(x - 1, 165, -15, S, {-8: "生命维持", 0: "轨道调度", 8: "电力调度"}[x])
         if x == 0:
             put(block("ne:planet_projector", S), x + 1, 165, -15)
         else:
@@ -604,7 +590,7 @@ def upper_spine():
             strip(x + offset, 171, -14, 0, 0xD6F3FF)
     for x in (-12, 12):
         box(ALLOY, x, 164, -14, x, 165, -13)
-        sign(x, 165, -13, S, "轨道调度", "北向观测", "中轴上层", "星图 · 通信")
+        sign(x, 165, -13, S, "指挥廊")
     shell("chart", "nsew", True)
     # Recessed cartography table with an unobstructed 11×11 volume above the floor.
     disk(STEEL, 0, 176, 0, 7)
@@ -645,7 +631,7 @@ def upper_spine():
         put(block("ne:environment_monitor" if x < 0 else "ne:dock_beacon", S), x - 1, 178, -8)
     server_room()
     tube("x", 7, 11, 195, -8, 1, CYAN)
-    shaft(12, -9, [164, 177, 195], W, BLUE)
+    shaft(12, -9, {164: "指挥廊", 177: "星图与通信", 195: "数据中心"}, W, BLUE)
     box(AIR_IN, 7, 195, -9, 11, 197, -8)
     box(FLOOR, 7, 194, -9, 11, 194, -8)
     for y, r, m, h in (

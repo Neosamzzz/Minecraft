@@ -34,6 +34,7 @@ final class DisplayArt {
     private static final Font FONT = new Font("Microsoft YaHei", Font.BOLD, 16).canDisplay('轨')
             ? new Font("Microsoft YaHei", Font.BOLD, 16) : new Font("Dialog", Font.BOLD, 16);
     private static final Map<Integer, DisplayArt> cache = new HashMap<>();
+    private static final Map<String, ResourceLocation> names = new HashMap<>();
     private static final String OFF = "未连接", EMPTY = "空泊位";
     private static final ResourceLocation DRIVE_BLOCK = new ResourceLocation("appliedenergistics2:drive");
     private static final ResourceLocation CPU_BLOCK = new ResourceLocation("appliedenergistics2:crafting_monitor");
@@ -57,6 +58,28 @@ final class DisplayArt {
         pixels = new BufferedImage(width, H, BufferedImage.TYPE_INT_RGB);
         texture = new DynamicTexture(width, H);
         key = Minecraft.getMinecraft().getTextureManager().getDynamicTextureLocation("station-gc", texture);
+    }
+
+    // A single black name card, cached once per distinct destination. No
+    // dashboard chrome, control hints or per-tile texture allocations.
+    static void bindName(String name) {
+        Minecraft mc = Minecraft.getMinecraft();
+        ResourceLocation key = names.get(name);
+        if (key == null) {
+            BufferedImage image = new BufferedImage(256, 256, BufferedImage.TYPE_INT_RGB);
+            Graphics2D g = image.createGraphics();
+            g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+            g.setColor(TEXT);
+            g.setFont(FONT.deriveFont(60F));
+            int length = g.getFontMetrics().stringWidth(name);
+            if (length > 230) g.setFont(FONT.deriveFont(60F * 230 / length));
+            java.awt.FontMetrics fm = g.getFontMetrics();
+            g.drawString(name, (256 - fm.stringWidth(name)) / 2, (256 + fm.getAscent() - fm.getDescent()) / 2);
+            g.dispose();
+            key = mc.getTextureManager().getDynamicTextureLocation("station-area", new DynamicTexture(image));
+            names.put(name, key);
+        }
+        mc.getTextureManager().bindTexture(key);
     }
 
     static void bind(StationDisplays page, float w, float h) {
@@ -190,7 +213,7 @@ final class DisplayArt {
         switch (page) {
             case ORBIT:
                 globe(planet);
-                info = new String[]{planet.title, planet.feature, StationSky.travelling() ? "转移预览" : "停靠预览"};
+                info = new String[]{planet.title, planet.feature, StationSky.travelling() ? "转移中" : "已停靠"};
                 break;
             case DECK:
                 plan();
@@ -213,9 +236,9 @@ final class DisplayArt {
                 if (cabin == null) {
                     info = new String[]{"主轴", "145   乘降大厅", "126   货舱接收"};
                 } else {
-                    String position = cabin.direction == 0 ? cabin.step == 0 ? "在地面" : "已到站"
+                    String position = cabin.direction == 0 ? cabin.step == 0 ? "地面站" : "轨道站"
                             : (cabin.direction > 0 ? "上行 " : "下行 ") + liftPercent() + "%";
-                    info = new String[]{position, "大厅 103  ›  客梯 102", "Y44   地球往返"};
+                    info = new String[]{position, "103 中央大厅", "102 电梯接驳廊"};
                 }
                 break;
             case DRIVE:
@@ -229,12 +252,12 @@ final class DisplayArt {
                 break;
             case DATA: case CPU:
                 cells(page == CPU);
-                info = page == DATA ? new String[]{drives, "Y195  已装盘 / 总槽位", "双列本地存储"}
-                        : new String[]{processors, "通电成组 / 监视器", "北厅  ·  合成机组"};
+                info = page == DATA ? new String[]{drives, "磁盘占用", "数据中心"}
+                        : new String[]{processors, "在线机组", "北厅制造区"};
                 break;
             default:
                 route();
-                info = page == CARGO ? new String[]{"货舱接收", "中间   ›   北厅分拣", "两侧   ›   就地存取"}
+                info = page == CARGO ? new String[]{"货舱接收", "主线   ›   北厅分拣", "支线   ›   侧舱暂存"}
                         : page == FLEET ? new String[]{"通勤平台", "靠泊   ›   充电", "装卸   ›   离站"}
                         : new String[]{"居住区", "餐厅  /  水培", "舷窗  /  休眠"};
         }

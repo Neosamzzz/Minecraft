@@ -7,7 +7,6 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -76,11 +75,40 @@ public final class StationPlan {
         return new String(raw, StandardCharsets.UTF_8);
     }
 
-    public StationPlan(InputStream source) throws IOException {
+    private static DataInputStream open(InputStream source) throws IOException {
         if (source == null) throw new IOException("Missing station.orb");
-        try (DataInputStream in = new DataInputStream(new BufferedInputStream(
-                new GZIPInputStream(source)))) {
-            if (in.readInt() != 0x4e454f31) throw new IOException("Expected NEO1");
+        return new DataInputStream(new BufferedInputStream(new GZIPInputStream(source)));
+    }
+
+    private static Map<BlockPos, String[]> readFittings(DataInputStream in) throws IOException {
+        if (in.readInt() != 0x4e454f32) throw new IOException("Expected NEO2");
+        int entries = in.readInt();
+        if (entries < 0 || entries > 65536) throw new IOException("Bad fitting count");
+        Map<BlockPos, String[]> index = new LinkedHashMap<>();
+        for (int i = 0; i < entries; i++) {
+            BlockPos pos = new BlockPos(in.readShort(), in.readUnsignedByte(), in.readShort());
+            index.put(pos, text(in).split("\t", -1));
+        }
+        return index;
+    }
+
+    // Old previews keep their original panel blocks. Look up current names by
+    // position without generating the station or modifying a player's save.
+    static Map<BlockPos, String> names() {
+        Map<BlockPos, String> names = new LinkedHashMap<>();
+        try (DataInputStream in = open(StationPlan.class.getResourceAsStream("/station.orb"))) {
+            readFittings(in).forEach((pos, spec) -> {
+                if ("route".equals(spec[0])) names.put(pos, spec[1]);
+            });
+        } catch (IOException ex) {
+            throw new IllegalStateException("Cannot read station names", ex);
+        }
+        return names;
+    }
+
+    public StationPlan(InputStream source) throws IOException {
+        try (DataInputStream in = open(source)) {
+            fittings.putAll(readFittings(in));
             palette = new IBlockState[in.readUnsignedShort()];
             tile = new boolean[palette.length];
             int[] lum = new int[palette.length], opacity = new int[palette.length];
@@ -129,11 +157,6 @@ public final class StationPlan {
                         if (tile[m]) machines.add(new BlockPos(16*x+u, 16*y+v, 16*z+w));
                     }
                 }
-            }
-            int entries = in.readInt();
-            for (int i = 0; i < entries; i++) {
-                BlockPos pos = new BlockPos(in.readShort(), in.readUnsignedByte(), in.readShort());
-                fittings.put(pos, text(in).split("\t", -1));
             }
             if (in.read() != -1) throw new IOException("Unexpected trailing data");
         }
@@ -268,26 +291,12 @@ public final class StationPlan {
                     Item item = Item.REGISTRY.getObject(new ResourceLocation(args[1]));
                     if (item == null) throw new IOException("Missing exhibit " + args[1]);
                     data.setTag("Sample", new ItemStack(item, 1, Integer.parseInt(args[2])).writeToNBT(new NBTTagCompound()));
-                    data.setString("DisplayBy", "地球 · 馆藏示例");
+                    data.setString("DisplayBy", "地球馆藏");
                     te.readFromNBT(data);
                     break;
                 }
-                case "lift":
                 case "route":
-                    TileEntityPanelLight board = (TileEntityPanelLight) te;
-                    int face = Integer.parseInt(args[1]);
-                    board.meta = face ^ 1;
-                    board.color = 0x142432;
-                    board.getTileData().setInteger("RouteFace", face);
-                    board.getTileData().setLong("RouteOrigin", pos.toLong());
-                    if (args[0].equals("lift")) {
-                        board.getTileData().setString("NewEarthRoute", "升降机\nY " + (pos.getY() - 1) + "\n右键选层");
-                        board.getTileData().setIntArray("LiftStops", Arrays.stream(args, 2, args.length)
-                                .mapToInt(Integer::parseInt).toArray());
-                    } else {
-                        board.getTileData().setString("NewEarthRoute",
-                                String.join("\n", Arrays.copyOfRange(args, 2, args.length)));
-                    }
+                    StationDisplays.identify(te, args[1]);
                     break;
                 case "pad":
                     TileEntityShortRangeTelepad pad = (TileEntityShortRangeTelepad) te;

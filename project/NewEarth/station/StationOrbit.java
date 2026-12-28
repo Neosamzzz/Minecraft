@@ -7,7 +7,6 @@ import micdoodle8.mods.galacticraft.api.galaxies.CelestialBody;
 import micdoodle8.mods.galacticraft.api.galaxies.GalaxyRegistry;
 import micdoodle8.mods.galacticraft.core.GalacticraftCore;
 import micdoodle8.mods.galacticraft.core.dimension.WorldProviderOverworldOrbit;
-import micdoodle8.mods.galacticraft.core.tile.TileEntityPanelLight;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.command.CommandBase;
 import net.minecraft.command.CommandException;
@@ -18,7 +17,6 @@ import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.text.TextComponentString;
 import net.minecraft.world.WorldServer;
 import net.minecraft.world.storage.WorldSavedData;
 import newearth.outpost.PlanetProjector;
@@ -94,11 +92,10 @@ public final class StationOrbit extends WorldSavedData {
     }
 
     static boolean panel(TileEntity tile) {
-        if (!(tile instanceof TileEntityPanelLight) || tile.isInvalid()) return false;
+        if (!StationDisplays.named(tile)) return false;
         String route = tile.getTileData().getString("NewEarthRoute");
         // The bridge label also exists in older preview saves. Other GC lights remain editable.
-        return (PANEL.equals(tile.getPos()) && !route.isEmpty())
-                || ("观景调度".equals(route) && tile.getTileData().getLong("RouteOrigin") == tile.getPos().toLong());
+        return PANEL.equals(tile.getPos()) || "观景调度".equals(route);
     }
 
     static void update(WorldServer world) {
@@ -170,7 +167,6 @@ public final class StationOrbit extends WorldSavedData {
             station.chartPending = true;
             station.markDirty();
             update(world);
-            sender.sendMessage(new TextComponentString("停靠预览 · " + target.title + "   " + target.feature));
         }
     }
 }

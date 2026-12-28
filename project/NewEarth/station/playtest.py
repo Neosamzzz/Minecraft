@@ -19,6 +19,28 @@ PROPERTIES = (STATION.parent / "gradle.properties").read_text("utf8")
 VERSION = next(line.split("=", 1)[1].strip() for line in PROPERTIES.splitlines() if line.startswith("mod_version="))
 GUIDE = dict(re.findall(r'"([^"\n]+)\|(-?[\d .-]+)"', (STATION / "StationGuide.java").read_text("utf8")))
 
+
+def hydraulic_route():
+    # Each fixture starts in the middle of a 2x2 GC pad. Only player input moves
+    # between landings. Decimal positions prevent /tp adding half a block.
+    steps = []
+    for settle, x, z, yaw, floors in (
+        (120, -8, 6, 18, (145, 126, 93, 65)),
+        (60, -9, 2, 90, (65, 55, 44)),
+        (80, 13, -8, -90, (195, 177, 164)),
+        (155, -1, 324, 0, (167, 146, 123)),
+        (120, -7, 243, 90, (146, 126, 116, 95, 87)),
+        (90, 14, 253, 180, (87, 74, 61, 57)),
+        (90, -13, 253, 180, (87, 74, 61, 57)),
+        (155, 184, -33, 90, (146, 126)),
+        (155, -191, 31, 90, (146, 126)),
+    ):
+        steps.append(f"go {settle} {x}.0 {floors[0] - 1}.90 {z}.0 {yaw} 0")
+        steps.append("stand")
+        steps.extend(f"platform {y}" for y in floors[1:] + floors[-2::-1])
+    return "\n".join(steps)
+
+
 # Moves specify settle ticks, x/y/z and yaw/pitch. Screenshots use the game framebuffer.
 BOARD = """
 ground
@@ -93,7 +115,7 @@ shot boarding
     "arrival": """
 go 80 @中央大厅
 shot arrival
-go 68 @下望电梯接驳
+go 68 @接驳井观察窗
 shot elevator
 go 45 32.5 48.0 42.5 141 16
 shot coupling
@@ -108,14 +130,14 @@ shot diagonal
 go 165 3.5 177.05 5.5 159 -5
 bench command
 shot command
-go 45 @选择指挥主屏
+go 45 @指挥主屏
 open 0 180 -11 SOUTH
 shot pages
 page 3
 go 45 0.5 177.05 -2.9 180 -12
 wall PORT
 shot selected
-go 60 @硬盘柜与航标
+go 60 @数据中心
 shot drives
 go 40 0.5 195 1 0 -9
 shot capacity
@@ -123,18 +145,42 @@ go 155 @港口调度室
 go 155 0.5 177.05 -2.9 180 -12
 wall PORT
 shot returned
-go 35 @选择指挥主屏
+go 35 @指挥主屏
 open 0 180 -11 SOUTH
 page 19
 go 47 0.5 177.05 -2.9 180 -12
 wall DECK
 shot restored
 """,
-    "freight": """
-go 155 -8 145.05 6 0 0
+    "platforms": """
+go 95 -8.0 144.90 6.0 18 0
+stand
 open -9 146 7 NORTH
+area -9 146 7 中央大厅
 shot lift
-lift
+platform 126
+area -9 127 7 货舱接收间
+shot lift-cargo
+platform 145
+area -9 146 7 中央大厅
+go 50 0.5 44 9.5 -148 1
+area 2 45 6 地球地面站
+shot landing-label
+go 45 0.5 145 8.5 180 0
+book
+directory
+shot directory
+link
+landing
+""",
+    "shafts": hydraulic_route(),
+    "freight": """
+go 155 -8.0 144.90 6.0 18 0
+stand
+open -9 146 7 NORTH
+area -9 146 7 中央大厅
+shot lift
+platform 126
 input
 go 50 0.5 126 3 180 -7
 shot cargo
@@ -193,7 +239,7 @@ go 45 0.5 87.05 257.5 180 -9
 shot section
 """,
     "rooms": """
-go 159 @领航员小舱
+go 159 @领航员舱
 shot cabin
 go 64 @观星套房
 shot suite
@@ -217,7 +263,7 @@ go 162 @星图与通信厅
 shot projector
 sky mars
 arrived mars
-go 160 @站外远眺行星
+go 160 @西侧外景
 shot mars
 sky earth
 arrived earth

@@ -160,7 +160,7 @@ public final class AirlockInterlock extends ConsoleTile implements ITickable {
             if (timer == 0 && !here.occupied()) close("已自动关门");
             return;
         }
-        if (waiting > MAX_WAIT) { close("超时，请检查供氧和门框"); return; }
+        if (waiting > MAX_WAIT) { close("气闸超时 · 供氧或门框异常"); return; }
         if (here.blocked || there.blocked) { close("门口有障碍物"); return; }
         if (!here.closed || !there.closed) {
             status = "等待两道门密封"; stable = 0; return;
@@ -210,7 +210,7 @@ public final class AirlockInterlock extends ConsoleTile implements ITickable {
             Door b = Door.inspect(world, other.pos, side.getOpposite());
             if (a == null || b == null) { status = "两侧均需完整门框"; return; }
             if (!canSet(menu.player, a.control) || !canSet(menu.player, b.control)) {
-                status = "仅门主可以配置"; return;
+                status = "无配置权限"; return;
             }
             close("已配置"); other.close("已配置");
             for (TileEntityAirLockController c : new TileEntityAirLockController[] {a.control, b.control}) {

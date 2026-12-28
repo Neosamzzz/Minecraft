@@ -222,9 +222,9 @@ def inbound():
         fit(LOGISTICS, x, 146, -164, "pipe", 1, 1)
     box(GRAPHITE, -39, 147, -163, -33, 151, -163)
     display(-36, 148, -163, N, "CARGO", 7, 4)
-    sign(-36, 147, -164, N, "到货缓冲", "两侧收件", "对面取货")
+    sign(-36, 147, -164, N, "收货分拣厅")
     for x in (-44, -28):
-        sign(x, 148, -163, N, "物品入库", "下方卸货机", "放入货格")
+        sign(x, 148, -163, N, "入库口")
 
 
 def computers():
@@ -258,8 +258,7 @@ def computers():
         network(28, 149, z - dz, face, "drive", 5, 10)
         network(28, 148, z - dz, face, "interface", "rail" if z == -179 else "spare")
         put(block("ae:molecular_assembler"), 28, 147, z - dz)
-        sign(33, 148, z - dz, face, "合成终端", "左上" if z == -179 else "右上",
-             "铁栏杆" if z == -179 else "可加样板")
+        sign(33, 148, z - dz, face, "合成终端")
     box(GRAPHITE, 47, 146, -179, 47, 152, -171)
     display(47, 148, -175, W, "CPU", 7, 4)
     for z in (-180, -170):

@@ -143,7 +143,7 @@ def power():
         put(PIPE, x, 126, -26)
     box(FLUID, 180, 134, -27, 194, 134, -27)
     box(WIRE, 180, 134, -39, 194, 134, -39)
-    shaft(183, -34, [126, 146], E, BLUE)
+    shaft(183, -34, {126: "备用电源", 146: "光伏储能"}, E, BLUE)
     # Put the eye line over the inner ring. Ascend from the south end.
     box(GLAZE, 200, 155, -46, 200, 158, -21)
     box(AIR_IN, 198, 155, -45, 199, 158, -21)
@@ -155,7 +155,7 @@ def power():
         if i:
             box(ALLOY, 196, 146, -21 - i, 197, 145 + i, -21 - i)
     box(LINING, 196, 155, -46, 199, 158, -46)
-    sign(198, 156, -46, S, "光伏翼", "东侧观测廊")
+    sign(198, 156, -46, S, "光伏观测廊")
     box(ALLOY, 199, 154, -44, 199, 154, -28)
     # Cross the inner-ring roof at Y155, then look along the actual array.
     box(ALLOY, 200, 154, -46, 217, 159, -37)
@@ -242,7 +242,7 @@ def life():
     box(block("gc:fluid_pipe", 9), -181, 134, 25, -181, 134, 37)
     for x in (-190, -185):
         locker(x, 126, 39, N)
-    shaft(-192, 30, [126, 146], E, GREEN)
+    shaft(-192, 30, {126: "水处理", 146: "制氧充装"}, E, GREEN)
     display(-187, 128, 40, N, "BOTANY", 5, 3)
 
 

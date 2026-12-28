@@ -21,18 +21,18 @@ public final class SafetyWinch extends ConsoleTile implements ITickable {
             else tell(player, "绞盘正在使用中");
             return;
         }
-        if (player.isRiding() || player.isElytraFlying()) { tell(player, "请先下车或落地"); return; }
+        if (player.isRiding() || player.isElytraFlying()) { tell(player, "乘坐或滑翔期间无法系绳"); return; }
         WeakReference<SafetyWinch> ref = LINES.get(player.getUniqueID());
         SafetyWinch old = ref == null ? null : ref.get();
         if (old != null && old != this && !old.isInvalid() && player.getUniqueID().equals(old.attached)) {
-            tell(player, "请先解开已有的安全绳"); return;
+            tell(player, "已有安全绳连接"); return;
         }
         attached = player.getUniqueID();
         LINES.put(attached, new WeakReference<>(this));
         stalled = 0;
         previous = 0;
         visualChanged();
-        tell(player, "安全绳已系好，长 24 格。按住潜行收绳，再次右键解开");
+        tell(player, "安全绳已连接");
     }
 
     private void clearLine() {
@@ -74,7 +74,7 @@ public final class SafetyWinch extends ConsoleTile implements ITickable {
         }
         if (pull.y > 0 && p.motionY > -.25) p.fallDistance = 0;
         if (world.getTotalWorldTime() % 20 == 0)
-            tell(p, p.isSneaking() ? "正在收绳，松开潜行停止" : "安全绳已拉紧，按住潜行收绳");
+            tell(p, p.isSneaking() ? "收绳中" : "安全绳已拉紧");
     }
 
     @Override void writeVisual(NBTTagCompound data) {

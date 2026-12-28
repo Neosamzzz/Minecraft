@@ -4,7 +4,6 @@ import java.io.File;
 import java.io.IOException;
 import java.lang.reflect.Field;
 import java.util.ArrayDeque;
-import java.util.BitSet;
 import micdoodle8.mods.galacticraft.core.dimension.SpaceStationWorldData;
 import micdoodle8.mods.galacticraft.core.dimension.WorldProviderOverworldOrbit;
 import micdoodle8.mods.galacticraft.core.entities.player.GCPlayerStats;
@@ -12,7 +11,6 @@ import micdoodle8.mods.galacticraft.core.tile.TileEntityPanelLight;
 import micdoodle8.mods.galacticraft.core.util.ConfigManagerCore;
 import micdoodle8.mods.galacticraft.core.util.WorldUtil;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.Gui;
 import net.minecraft.client.gui.GuiMainMenu;
 import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.entity.Entity;
@@ -22,11 +20,9 @@ import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.EnumFacing;
 import net.minecraft.util.EnumActionResult;
 import net.minecraft.util.EnumHand;
-import net.minecraft.util.ResourceLocation;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.ChunkPos;
 import net.minecraft.nbt.NBTTagCompound;
-import net.minecraft.util.text.TextFormatting;
 import net.minecraft.world.GameType;
 import net.minecraft.world.WorldServer;
 import net.minecraft.world.WorldSettings;
@@ -54,7 +50,6 @@ import net.minecraftforge.fml.common.gameevent.TickEvent;
 import net.minecraftforge.fml.relauncher.ReflectionHelper;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
-import org.lwjgl.opengl.GL11;
 
 /** Optional local design world. Neither this class nor the template goes in the survival jar. */
 @Mod(modid = StationPreview.ID, name = "NewEarth Orbital Preview", version = "1.0",
@@ -69,8 +64,6 @@ public final class StationPreview {
     private static int menuTicks, playerTicks;
     private static boolean previousEdgeChecks;
     private static final ArrayDeque<Chunk> incoming = new ArrayDeque<>();
-    private static final BitSet signPages = new BitSet(256);
-    private static final ArrayDeque<ResourceLocation> pendingPages = new ArrayDeque<>();
     private static final int LIGHT_SCAN_END = 16 * 16 * 16;
     private static Field lightCursor;
     private static boolean vanillaLighting;
@@ -125,7 +118,6 @@ public final class StationPreview {
             StationDisplays.install(orbit);
             if (orbit) StationDisplays.settle(mc.world);
             StationMaterials.install(orbit);
-            if (orbit || LiftLink.view != null) loadSignPage(mc);
             StationServices.clientLights.drain(mc.world);
             StationServices.maintainClimate(mc.world);
         } else {
@@ -133,8 +125,6 @@ public final class StationPreview {
             StationStrips.install(false);
             StationDisplays.install(false);
             StationServices.clientLights.clear();
-            pendingPages.clear();
-            signPages.clear();
         }
     }
 
@@ -153,7 +143,6 @@ public final class StationPreview {
                     || mc.world.getChunkProvider().getLoadedChunk(chunk.x, chunk.z) != chunk) continue;
             for (TileEntity tile : chunk.getTileEntityMap().values()) {
                 StationDisplays.arrived(tile);
-                if (tile instanceof TileEntityPanelLight && !tile.isInvalid()) queueSignPages(panelText(tile));
             }
             StationServices.heat(chunk, false);
             if (vanillaLighting) continue;
@@ -236,49 +225,8 @@ public final class StationPreview {
         }
     }
 
-    private static String panelText(TileEntity panel) {
-        String text = panel.getTileData().getString("NewEarthRoute");
-        LiftLink.State trip = LiftLink.view;
-        if (trip != null && !text.isEmpty() && OrbitalLift.button(panel.getWorld(), panel.getPos())) {
-            boolean earth = panel.getWorld().provider.getDimension() == 0;
-            String status = trip.direction != 0 ? (trip.direction > 0 ? "正在上行" : "正在下行")
-                    : trip.here(earth ? 0 : trip.orbit) ? "请进舱" : "右键呼叫";
-            return "太空电梯\n" + (earth ? "双环站" : "地球地面站") + "\n" + status;
-        }
-        if (text.isEmpty() || !StationOrbit.panel(panel)) return text;
-        String title = StationOrbit.PANEL.equals(panel.getPos()) ? "轨道调度" : "观景调度";
-        return title + "\n" + (StationSky.travelling() ? "前往" + StationOrbit.view.title : StationOrbit.view.title)
-                + "\n空手右键";
-    }
-
-    // A group of Chinese labels can need many different Unicode texture pages
-    // on the same frame. Queue only pages used by actual panels in loaded chunks.
-    private static void queueSignPages(String text) {
-        for (int i = 0; i < text.length(); i++) {
-            int page = text.charAt(i) >>> 8;
-            if (page < 0x4e || page > 0x9f || signPages.get(page)) continue;
-            signPages.set(page);
-            String path = "textures/font/unicode_page_" + Integer.toHexString(page) + ".png";
-            pendingPages.addLast(new ResourceLocation(path));
-        }
-    }
-
-    // Keep ownership and resource pack reloads with the game's texture manager.
-    private static void loadSignPage(Minecraft mc) {
-        while (!pendingPages.isEmpty()) {
-            ResourceLocation page = pendingPages.removeFirst();
-            if (mc.getTextureManager().getTexture(page) != null) continue;
-            int previous = GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D);
-            try {
-                mc.getTextureManager().bindTexture(page);
-            } finally {
-                GlStateManager.bindTexture(previous);
-            }
-            return;
-        }
-    }
-
-    /** Wayfinding is printed on the front of an installed GC panel, with ordinary depth testing. */
+    /** Already built stations retain their panel lights. Draw the new black
+     * name card on those marked faces, without changing their blocks or NBT. */
     @SubscribeEvent
     public static void labels(RenderWorldLastEvent e) {
         Minecraft mc = Minecraft.getMinecraft();
@@ -295,7 +243,7 @@ public final class StationPreview {
             if (!(te instanceof TileEntityPanelLight) || te.isInvalid()) continue;
             BlockPos pos = te.getPos();
             if (pos.distanceSqToCenter(x, y, z) > 24 * 24) continue;
-            String route = panelText(te);
+            String route = StationDisplays.nameOf(te);
             if (route.isEmpty()) continue;
             EnumFacing face = EnumFacing.byIndex(te.getTileData().getInteger("RouteFace"));
             double dx = pos.getX() + .5 - x, dz = pos.getZ() + .5 - z;
@@ -304,17 +252,12 @@ public final class StationPreview {
             GlStateManager.translate(dx, pos.getY() + .5 - y, dz);
             GlStateManager.rotate(-face.getHorizontalAngle(), 0, 1, 0);
             GlStateManager.translate(0, 0, .504);
-            GlStateManager.scale(.013F, -.013F, .013F);
-            Gui.drawRect(-35, -33, 35, 33, 0xff112230);
-            GlStateManager.translate(0, 0, .09);
-            Gui.drawRect(-30, -28, -12, -26, 0xff77e6ee);
-            String[] rows = route.split("\n");
-            for (int i = 0; i < rows.length; i++) {
-                String label = TextFormatting.getTextWithoutFormattingCodes(rows[i]);
-                mc.fontRenderer.drawString(label, -mc.fontRenderer.getStringWidth(label) / 2,
-                        -20 + i * 12, i == 0 ? 0xffffff : 0xb0ecf8);
-            }
-            GlStateManager.color(1, 1, 1, 1);
+            GlStateManager.translate(-.5, .5, 0);
+            GlStateManager.scale(1, -1, 1);
+            GlStateManager.disableCull();
+            DisplayArt.bindName(route);
+            StationDisplays.draw(1, 1, .05F);
+            GlStateManager.enableCull();
             GlStateManager.popMatrix();
         }
     }
@@ -390,25 +333,20 @@ public final class StationPreview {
 
     @SubscribeEvent
     public static void destinations(PlayerInteractEvent.RightClickBlock e) {
-        if (!active || e.getHand() != EnumHand.MAIN_HAND
-                || (!e.getItemStack().isEmpty() && !StationGuide.held(e.getItemStack()))
-                || e.getEntityPlayer().isSneaking()
-                || !(e.getWorld().provider instanceof WorldProviderOverworldOrbit)) return;
+        if (!active || e.getHand() != EnumHand.MAIN_HAND) return;
         TileEntity tile = e.getWorld().getTileEntity(e.getPos());
-        if (tile instanceof TileEntityPanelLight && tile.getTileData().hasKey("LiftStops")) {
+        boolean control = (e.getItemStack().isEmpty() || StationGuide.held(e.getItemStack()))
+                && !e.getEntityPlayer().isSneaking();
+        if (StationDisplays.named(tile)) {
+            // The GC area channel is a nameplate, never a floor selector.
             e.setCancellationResult(EnumActionResult.SUCCESS);
             e.setCanceled(true);
-            if (e.getWorld().isRemote) Minecraft.getMinecraft().displayGuiScreen(new LiftScreen(tile));
+            if (control && e.getWorld().isRemote && StationOrbit.panel(tile))
+                Minecraft.getMinecraft().displayGuiScreen(new OrbitScreen());
             return;
         }
-        if (StationDisplays.open(e, tile)) return;
-        if (!StationOrbit.panel(tile)) return;
-        e.setCancellationResult(EnumActionResult.SUCCESS);
-        e.setCanceled(true);
-        if (e.getWorld().isRemote) {
-            Minecraft mc = Minecraft.getMinecraft();
-            mc.displayGuiScreen(new OrbitScreen());
-        }
+        if (control && e.getWorld().provider instanceof WorldProviderOverworldOrbit)
+            StationDisplays.open(e, tile);
     }
 
     // Unloaded lamp blocks may also change air in neighbouring chunks. Restore

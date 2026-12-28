@@ -13,6 +13,7 @@ import java.util.function.Consumer;
 import javax.imageio.ImageIO;
 import micdoodle8.mods.galacticraft.api.GalacticraftRegistry;
 import micdoodle8.mods.galacticraft.core.dimension.WorldProviderOverworldOrbit;
+import micdoodle8.mods.galacticraft.core.entities.player.GCPlayerStatsClient;
 import micdoodle8.mods.galacticraft.core.tile.TileEntityScreen;
 import micdoodle8.mods.galacticraft.core.util.WorldUtil;
 import net.minecraft.client.Minecraft;
@@ -38,6 +39,7 @@ import net.minecraft.util.ResourceLocation;
 import net.minecraft.util.ScreenShotHelper;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Vec3d;
+import net.minecraft.util.text.ITextComponent;
 import net.minecraft.world.WorldServer;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
@@ -64,6 +66,9 @@ public final class StationPlaytest {
     private static NBTTagList luggage;
     private static int boardingDim, crossed;
     private static long departed;
+    private static boolean ascending;
+    private static double previousY;
+    private static int platformTicks;
 
     private static boolean profile(Minecraft mc) {
         return Boolean.getBoolean("newearth.station.test")
@@ -336,15 +341,51 @@ public final class StationPlaytest {
                 break;
             case "wall":
                 return wall(mc, StationDisplays.valueOf(a[1]));
-            case "lift":
-                if (!(mc.currentScreen instanceof LiftScreen)) return false;
-                GuiScreen lift = mc.currentScreen;
-                click(lift, lift.width / 2, lift.height / 2 - 6);
-                wait = 25;
+            case "area":
+                TileEntity plate = mc.world.getTileEntity(pos(a));
+                if (plate == null) return false;
+                require(StationDisplays.nameOf(plate).equals(a[4]), "Unexpected name at " + plate.getPos());
+                if (plate instanceof TileEntityScreen)
+                    require(GalacticraftRegistry.getGameScreen(((TileEntityScreen)plate).imageType) == StationDisplays.AREA,
+                            "Area channel missing at " + plate.getPos());
+                require(mc.currentScreen == null, "Right click unexpectedly opened " + mc.currentScreen);
+                LOG.info("AREA {} at {} via {}", a[4], plate.getPos(), plate.getClass().getSimpleName());
+                break;
+            case "stand":
+                mc.player.capabilities.isFlying = false;
+                mc.player.sendPlayerAbilities();
+                wait = 35;
+                break;
+            case "platform":
+                return platform(mc, Integer.parseInt(a[1]));
+            case "book":
+                mc.player.inventory.currentItem = 0;
+                require(StationGuide.held(mc.player.getHeldItemMainhand()), "No station guide");
+                KeyBinding.onTick(mc.gameSettings.keyBindUseItem.getKeyCode());
+                wait = 12;
+                break;
+            case "directory":
+                require(mc.currentScreen instanceof GuiScreenBook, "Guide failed to open");
+                break;
+            case "link":
+                GuiScreenBook book = (GuiScreenBook) mc.currentScreen;
+                for (int yy = 20; yy < 165; yy += 2) {
+                    ITextComponent line = book.getClickedComponentAt(mc.currentScreen.width / 2 - 40, yy);
+                    if (line == null || !line.getUnformattedText().contains("电梯接驳廊")) continue;
+                    click(book, mc.currentScreen.width / 2 - 40, yy);
+                    wait = 30;
+                    return true;
+                }
+                throw new IllegalStateException("Guide link not found");
+            case "landing":
+                require(mc.currentScreen == null && mc.player.getDistanceSq(.5, 44, 11.5) < .25,
+                        "Guide link did not reach the landing");
+                LOG.info("GUIDE boarding link reached {}", mc.player.getPositionVector());
+                mc.player.inventory.currentItem = 8;
                 break;
             case "input":
                 server(mc, player -> {
-                    require(player.getPosition().getY() == 126, "Lift did not stop at Y126");
+                    require(Math.abs(player.posY - 126) < .25, "Lift did not stop at Y126");
                     WorldServer world = player.getServerWorld();
                     BlockPos input = new BlockPos(0, 127, -8);
                     require(world.isBlockLoaded(input), "Freight intake unavailable");
@@ -399,6 +440,29 @@ public final class StationPlaytest {
 
     // UEL's search, ordering and GUI height may change. Resolve real slots and named
     // buttons after the monitor has synced, instead of replaying desktop coordinates.
+    private static boolean platform(Minecraft mc, int destination) {
+        double y = mc.player.posY;
+        boolean controlled = GCPlayerStatsClient.get(mc.player).getPlatformControlled();
+        if (attempts == 0) {
+            ascending = destination > y;
+            previousY = y;
+            platformTicks = 0;
+        }
+        require(mc.currentScreen == null && Math.abs(y - previousY) < 1.25,
+                "Non-continuous lift at " + y + " from " + previousY + " screen " + mc.currentScreen);
+        if (controlled && Math.abs(y - previousY) > .01) ++platformTicks;
+        previousY = y;
+        boolean arrived = !controlled && Math.abs(y - destination) < .25;
+        KeyBinding key = ascending ? mc.gameSettings.keyBindJump : mc.gameSettings.keyBindSneak;
+        KeyBinding.setKeyBindState(key.getKeyCode(), !controlled && !arrived);
+        wait = arrived ? 12 : 0;
+        if (arrived) {
+            require(platformTicks > 3, "GC platform motion missing");
+            LOG.info("GC PLATFORM y={} moving={} ticks", y, platformTicks);
+        }
+        return arrived;
+    }
+
     private static boolean isRailing(ItemStack stack) {
         return !stack.isEmpty() && stack.getItem() == Item.getItemFromBlock(Blocks.IRON_BARS);
     }

@@ -4,7 +4,6 @@ import java.util.HashSet;
 import java.util.Set;
 import java.util.UUID;
 import micdoodle8.mods.galacticraft.core.dimension.WorldProviderOverworldOrbit;
-import micdoodle8.mods.galacticraft.core.tile.TileEntityPanelLight;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.nbt.NBTTagCompound;
@@ -63,7 +62,6 @@ public final class OrbitalLift extends WorldSavedData {
         current.markDirty();
         player.connection.setPlayerLocation(.5, G - 1, 22.5, 180, -12);
         current.sync(player);
-        tell(player, "太空电梯  ·  沿灯带进舱，右键右前方的蓝色面板出发");
     }
 
     static void reset() {
@@ -105,7 +103,7 @@ public final class OrbitalLift extends WorldSavedData {
         if (pos.getX() != -2 || pos.getZ() != 6 || pos.getY() != (w.provider.getDimension() == 0 ? G : O) + 1)
             return false;
         TileEntity tile = w.getTileEntity(pos);
-        return tile instanceof TileEntityPanelLight && tile.getTileData().getLong("RouteOrigin") == pos.toLong();
+        return StationDisplays.named(tile);
     }
 
     private static BlockPos callAt(int dim) {
@@ -152,9 +150,9 @@ public final class OrbitalLift extends WorldSavedData {
             if (player.getDistanceSqToCenter(pos) > 26 || !button(player.world, pos)) return;
         } else return;
         if (lift.direction != 0) {
-            tell(player, "客梯运行中  ·  请等候到站");
+            tell(player, "客梯运行中");
         } else if (action == LiftLink.CALL && lift.dimension() == from) {
-            tell(player, "已到站  ·  进舱后右键右前方的面板");
+            tell(player, "客梯已停靠");
         } else {
             lift.depart(player, action == LiftLink.CALL);
         }
@@ -170,20 +168,20 @@ public final class OrbitalLift extends WorldSavedData {
             if (p.dimension != from || p.isSpectator() || !p.isEntityAlive()) continue;
             if (inside(p)) {
                 if (recall || p.isRiding() || p.isBeingRidden()) {
-                    tell(operator, "客梯有人或有载具  ·  请稍候");
+                    tell(operator, recall ? "客梯占用中" : "舱内有载具");
                     return;
                 }
                 group.add(p.getUniqueID());
             } else if (Math.abs(p.posX - .5) < 2.2 && Math.abs(p.posY - (from == 0 ? G : O)) < 3.5
                     && p.posZ > 4 && p.posZ < 7.4) {
-                tell(operator, "请先让出舱门");
+                tell(operator, "舱门受阻");
                 return;
             }
         }
         boolean groundReady = clearLanding(server, 0), orbitReady = clearLanding(server, orbit);
         if (!groundReady || !orbitReady) {
             LOG.warn("Lift departure blocked: ground={}, orbit={}", groundReady, orbitReady);
-            tell(operator, "乘梯口未就绪  ·  请检查两端廊桥、呼叫面板和舱内净空");
+            tell(operator, groundReady ? "轨道站无法接驳" : "地面站无法接驳");
             return;
         }
         passengers.addAll(group);
@@ -201,7 +199,7 @@ public final class OrbitalLift extends WorldSavedData {
             }
             sync(p);
         }
-        if (recall) tell(operator, "空舱已出发  ·  请稍候");
+        if (recall) tell(operator, "客梯已调度");
     }
 
     static void constrain(EntityPlayer p, int step) {
@@ -227,8 +225,7 @@ public final class OrbitalLift extends WorldSavedData {
         p.onGround = true;
         p.connection.setPlayerLocation(recovery ? .5 : p.posX, p.dimension == 0 ? G : O,
                 recovery ? 8.5 : p.posZ, p.rotationYaw, p.rotationPitch);
-        tell(p, recovery ? "行程已中断  ·  已返回候乘厅" : p.dimension == 0
-                ? "地球地面站  ·  请从舱门离开" : "双环站  ·  出舱直行，站上 102 号传送台前往大厅");
+        if (recovery) tell(p, "行程中断  ·  已返回候乘厅");
     }
 
     private void cross(EntityPlayerMP p) {

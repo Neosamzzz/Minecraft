@@ -59,6 +59,7 @@ from layout import ROOMS
 
 # Exact closed leaves of GC airlocks and the interlocked boarding doors.
 DOORS = set()
+SHAFTS = {}
 LIVERY = (COBALT, COBALT, COBALT, COBALT, COBALT, COPPER, COBALT, COPPER)
 DECKS = (FLOOR, FLOOR, FLOOR, FLOOR, ALLOY, FLOOR, FLOOR, DARK)
 
@@ -261,12 +262,18 @@ def shaft(x, z, stops, face=S, accent=GOLD):
     dx, dz = VEC[face]
     low, high = min(stops), max(stops)
     landings = sorted(stops)
-    floors = landings + [y for a, b in pairwise(landings) for y in range(a + 12, b - 2, 12)]
+    floors = set(landings)
+    for a, b in pairwise(landings):
+        # GC searches strictly less than 16 blocks, so use the fewest intermediate
+        # platforms possible and avoid inaccessible 2- or 3-block headrooms.
+        spans = (b - a + 14) // 15
+        floors.update(a + (b - a) * i // spans for i in range(1, spans))
+    SHAFTS[x, z] = sorted(floors)
     box(STEEL, x - 1, low - 2, z - 1, x + 2, high + 4, z + 2)
     border(GLAZE, x - 1, low, z - 1, x + 2, high + 3, z + 2)
     box(AIR_IN, x, low, z, x + 1, high + 3, z + 1)
     box(GRAPHITE, x - 1, high + 4, z - 1, x + 2, high + 4, z + 2)
-    for y in floors:
+    for y in SHAFTS[x, z]:
         box(HYDRAULIC, x, y - 1, z, x + 1, y - 1, z + 1)
         for a, b in ((x - 1, z - 1), (x + 2, z + 2), (x - 1, z + 2), (x + 2, z - 1)):
             put(ALLOY, a, y - 1, b)
@@ -279,11 +286,9 @@ def shaft(x, z, stops, face=S, accent=GOLD):
         box(ALLOY, a, y - 1, b, a + abs(dz), y - 1, b + abs(dx))
         box(LAMP, a, y + 3, b, a + abs(dz), y + 3, b + abs(dx))
         put(COBALT, a - abs(dz), y + 1, b - abs(dx))
-        # Facing the door from inside the shaft. The GC lift keeps its short mechanical hops.
-        # The panel lists only landings with an actual exit.
+        # The rear display identifies this door. GC alone moves the platform.
         rear = x + (2 if dx < 0 else -dx), z + (2 if dz < 0 else -dz)
-        fit(block("gc:panel_lighting", 4), rear[0], y + 1, rear[1],
-            "lift", WALL[face], x, z, *landings)
+        sign(rear[0], y + 1, rear[1], face, stops[y])
 
 
 def platform(x, y, z, address, target, label, side=1, face=S):
@@ -296,7 +301,7 @@ def platform(x, y, z, address, target, label, side=1, face=S):
     put(PORCELAIN, u, y, z)
     strip(u, y + 2, z, WALL[face], 0x8ADFED)
     box(SLAB, u, y + 3, back, u, y + 3, z)
-    sign(u, y + 1, z, face, "通勤  " + str(address), label, "→ " + str(target), "站定传送")
+    sign(u, y + 1, z, face, f"{address}  {label}")
 
 
 def console(x, y, z, face, machine="ne:power_panel", panels=1, accent=CYAN, page="GRID"):
@@ -351,4 +356,4 @@ def service_wall(axis, u, y, k, facing, liquid=True):
         draw(mat, u, y + 1, v, u, y + 1, v)
         draw(LAMP if i in (1, 4) else ALLOY, u, y + 2, v, u, y + 2, v)
     x, z = (u, k) if axis == "x" else (k, u)
-    sign(x, y + 3, z, facing, "公共接入", "电力  ·  物品", "侧接  ·  预留")
+    sign(x, y + 3, z, facing, "电力与物流")
