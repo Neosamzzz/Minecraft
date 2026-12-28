@@ -10,9 +10,11 @@ import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.tree.AbstractInsnNode;
 import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.FieldInsnNode;
+import org.objectweb.asm.tree.FrameNode;
 import org.objectweb.asm.tree.InsnList;
 import org.objectweb.asm.tree.IntInsnNode;
 import org.objectweb.asm.tree.JumpInsnNode;
+import org.objectweb.asm.tree.LabelNode;
 import org.objectweb.asm.tree.MethodInsnNode;
 import org.objectweb.asm.tree.MethodNode;
 import org.objectweb.asm.tree.VarInsnNode;
@@ -50,6 +52,8 @@ public final class StationLampPlugin implements IFMLLoadingPlugin, IClassTransfo
         new ClassReader(bytes).accept(node, 0);
         int ticks = 0, warm = 0, bright = 0, differences = 0;
         for (MethodNode method : node.methods) {
+            if (method.name.equals("updateClient") && method.desc.equals("(Ljava/util/List;)V"))
+                syncFacing(method, node.name);
             if (method.name.equals("getRawLight") && method.desc.equals(
                     "(Lnet/minecraft/util/math/BlockPos;Lnet/minecraft/world/EnumSkyBlock;)I"))
                 lightIterator(method, node.name);
@@ -57,12 +61,17 @@ public final class StationLampPlugin implements IFMLLoadingPlugin, IClassTransfo
                     && method.desc.equals("()V");
             boolean light = method.name.equals("lightArea") && method.desc.equals("()V");
             boolean dark = method.name.equals("setDarkerAir");
-            if (!tick && !light && !dark) continue;
+            boolean revert = method.name.equals("revertAir") && method.desc.equals("()V");
+            if (!tick && !light && !dark && !revert) continue;
             if (light) skipMissingNeighbours(method, node.name);
             for (AbstractInsnNode insn : method.instructions.toArray()) {
                 if (insn.getOpcode() != Opcodes.INVOKEVIRTUAL) continue;
                 MethodInsnNode call = (MethodInsnNode) insn;
-                if (tick && call.owner.equals(node.name) && call.name.equals("lightArea") && call.desc.equals("()V")) {
+                if (revert && call.owner.equals(node.name) && call.name.equals("checkLightPartA")
+                        && call.desc.equals("(Lnet/minecraft/world/EnumSkyBlock;Lnet/minecraft/util/math/BlockPos;I)I")) {
+                    method.instructions.set(call, new MethodInsnNode(Opcodes.INVOKESTATIC, HOOK,
+                            "restoreLight", "(L" + node.name + ";" + call.desc.substring(1), false));
+                } else if (tick && call.owner.equals(node.name) && call.name.equals("lightArea") && call.desc.equals("()V")) {
                     method.instructions.set(call, new MethodInsnNode(Opcodes.INVOKESTATIC, HOOK,
                             "requestLight", "(L" + node.name + ";)V", false));
                     ticks++;
@@ -98,6 +107,32 @@ public final class StationLampPlugin implements IFMLLoadingPlugin, IClassTransfo
         ClassWriter writer = new ClassWriter(0);
         node.accept(writer);
         return writer.toByteArray();
+    }
+
+    // GC assigns the head, reverts the old cone, then invalidates its bounds
+    // and schedules a scan. Skip only the revert for a redundant direction.
+    private static void syncFacing(MethodNode method, String lamp) {
+        if (method.maxLocals != 2 || !method.tryCatchBlocks.isEmpty()) return;
+        for (AbstractInsnNode n : method.instructions.toArray()) {
+            if (n instanceof FrameNode || n instanceof JumpInsnNode) return;
+        }
+        for (AbstractInsnNode n : method.instructions.toArray()) {
+            if (n.getOpcode() != Opcodes.PUTFIELD) continue;
+            FieldInsnNode field = (FieldInsnNode) n;
+            if (!field.owner.equals(lamp) || !field.name.equals("facing") || !field.desc.equals("I")) continue;
+            AbstractInsnNode self = nextOpcode(n);
+            if (!variable(self, Opcodes.ALOAD, 0) || !(nextOpcode(self) instanceof MethodInsnNode)) return;
+            MethodInsnNode reset = (MethodInsnNode) nextOpcode(self);
+            if (reset.getOpcode() != Opcodes.INVOKESPECIAL || !reset.owner.equals(lamp)
+                    || !reset.name.equals("revertAir") || !reset.desc.equals("()V")) return;
+            LabelNode done = new LabelNode();
+            method.instructions.insert(n, new JumpInsnNode(Opcodes.IFEQ, done));
+            method.instructions.set(n, new MethodInsnNode(Opcodes.INVOKESTATIC, HOOK, "syncFacing",
+                    "(L" + lamp + ";I)Z", false));
+            method.instructions.insert(reset, done);
+            method.instructions.insert(done, new FrameNode(Opcodes.F_SAME, 0, null, 0, null));
+            return;
+        }
     }
 
     // GC iterates the list once in getRawLight. Other propagation passes may

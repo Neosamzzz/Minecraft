@@ -28,6 +28,7 @@ import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.EnumFacing;
 import net.minecraft.util.math.AxisAlignedBB;
 import net.minecraft.util.math.BlockPos;
+import net.minecraft.world.EnumSkyBlock;
 import net.minecraft.world.World;
 import net.minecraft.world.WorldServer;
 import net.minecraft.world.chunk.Chunk;
@@ -127,7 +128,30 @@ public final class StationServices {
         if (!stationLamp(lamp)) return previous.removeAll(lit);
         boolean changed = false;
         for (Object pos : lit) changed |= previous.remove(pos);
+        // GC subtracts from a working copy. Keep ownership of cells in missing
+        // chunks until the next complete trace can tell whether they went dark.
+        World world = lamp.getWorld();
+        if (world.isRemote && !previous.isEmpty())
+            changed |= previous.removeIf(p -> p instanceof BlockVec3
+                    && !world.isBlockLoaded(((BlockVec3) p).toBlockPos(), false));
         return changed;
+    }
+
+    // A chunk may already contain the correct facing and light. A matching
+    // reply must not darken every cell just to light it again on the next tick.
+    public static boolean syncFacing(TileEntityArclamp lamp, int facing) {
+        boolean turn = lamp.facing != facing;
+        lamp.facing = facing;
+        return turn || lamp.getWorld() == null || !lamp.getWorld().isRemote || !stationLamp(lamp);
+    }
+
+    // Rotation, power-off and removal bypass the normal cone comparison.
+    // Light written to a missing client chunk cannot stick. Seeding propagation
+    // there can revisit the same boundary until GC fills its entire work list.
+    public static int restoreLight(TileEntityArclamp lamp, EnumSkyBlock type, BlockPos pos, int count) {
+        World world = lamp.getWorld();
+        if (world.isRemote && stationLamp(lamp) && !world.isBlockLoaded(pos, false)) return count;
+        return lamp.checkLightPartA(type, pos, count);
     }
 
     // The server sends chunk lighting before GC replies with the lamp head
