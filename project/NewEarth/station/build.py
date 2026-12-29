@@ -175,9 +175,20 @@ def walk(interior=False):
 
 
 def check_routes(seen, interior=False):
-    for pos in ((0, 44, 7), (0, 44, 20), (-8, 44, 10), (-11, 145, 9)):
+    for pos in ((0, 44, 7), (-8, 44, 10)):
         if pos not in seen:
             raise ValueError(f"Blocked space elevator connection at {pos}")
+    # Three exits abreast, each with a walkable next step into the intended aisle.
+    for (x, y, z), (_, spec) in fittings.items():
+        if not spec.startswith("pad\t"):
+            continue
+        _, address, _, yaw = spec.split("\t")
+        dx, dz = VEC[floor(int(yaw) / 90 + .5) % 4]
+        for lane in (-1, 0, 1):
+            for step in (2, 3):
+                p = (x + step * dx - lane * dz, y, z + step * dz + lane * dx)
+                if p not in seen:
+                    raise ValueError(f"Blocked arrival aisle at pad {address}: {p}")
     for point in ((0, 195, -5), (-2, 195, 3), (2, 195, 3), (-45, 146, -178),
                   (32, 146, -176), (0, 146, -91), (0, 126, -5), (216, 155, -43)):
         if point not in seen:
@@ -276,8 +287,10 @@ def check_services():
             else:
                 raise ValueError(f"Misaligned transfer port {pos} -> {dest}")
         elif args[0] == "route":
-            if len(args) != 2 or not args[1] or palette[state][0] != "galacticraftcore:view_screen":
+            if len(args) not in (3, 4) or not args[1] or palette[state] != ("galacticraftcore:view_screen", int(args[2])):
                 raise ValueError(f"Invalid area display at {pos}")
+            if len(args) == 4 and (abs(z - int(args[3])) != 1 or (x, y, int(args[3])) in fittings):
+                raise ValueError(f"Invalid legacy sign location at {pos}")
         elif args[0] == "screen":
             col, row, w, h = map(int, args[2:])
             dx, dz = VEC[(WALL.index(palette[state][1]) + 1) % 4]

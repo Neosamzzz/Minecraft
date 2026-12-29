@@ -40,7 +40,8 @@ import newearth.outpost.PowerPanel;
 /**
  * Local public supply for the disposable world. The marker belongs to an original
  * fixture at its installed position. No inventory slot contains a creative item.
- * Removed equipment, player-built machines and unloaded chunks are left alone.
+ * Only loaded, original equipment receives service. A successful pad transfer
+ * can additionally load the single chunk containing its exit aisle.
  */
 public final class StationServices {
     private static final String MARKER = "NewEarthPreviewSocket";
@@ -52,6 +53,11 @@ public final class StationServices {
     static final LampQueue clientLights = new LampQueue(), serverLights = new LampQueue();
 
     private StationServices() {}
+
+    static void stop() {
+        arrivals.clear();
+        serverLights.clear();
+    }
 
     // A teleport can find hundreds of chunks already loaded on the integrated
     // server. Charge for the packet and the populated sections the client must
@@ -269,6 +275,11 @@ public final class StationServices {
         tile.markDirty();
     }
 
+    static boolean original(TileEntity tile) {
+        NBTTagCompound data = tile.getTileData();
+        return data.hasKey(MARKER) && tile.getPos().toLong() == data.getLong(MARKER);
+    }
+
     // GC handles charge, addresses and the entire transfer. Its arrival packet can
     // leave a player overlapping the upper fake block of a pad in zero gravity.
     private static void boarding(WorldServer world, TileEntityShortRangeTelepad pad) {
@@ -277,7 +288,7 @@ public final class StationServices {
                 ShortRangeTelepadHandler.getLocationFromAddress(pad.targetAddress);
         if (target == null || target.dimensionID != world.provider.getDimension()) return;
         BlockPos dest = new BlockPos(target.position.x, target.position.y, target.position.z);
-        if (dest.equals(pad.getPos())) return;
+        if (dest.equals(pad.getPos()) || !StationPlan.Directory.arrivals.containsKey(dest)) return;
         AxisAlignedBB area = new AxisAlignedBB(pad.getPos()).expand(0, 1, 0);
         for (EntityPlayerMP passenger : world.getEntitiesWithinAABB(EntityPlayerMP.class, area))
             arrivals.put(passenger, dest);
@@ -285,27 +296,52 @@ public final class StationServices {
 
     private static void disembark(EntityPlayerMP passenger, BlockPos dest) {
         WorldServer world = passenger.getServerWorld();
-        if (passenger.getDistanceSq(dest) > 10 || !world.isBlockLoaded(dest)) return;
+        if (!passenger.isEntityAlive() || passenger.getDistanceSq(dest) > 10 || !world.isBlockLoaded(dest)) return;
         TileEntity tile = world.getTileEntity(dest);
-        if (!(tile instanceof TileEntityShortRangeTelepad) || !tile.getTileData().hasKey(MARKER)
-                || tile.getTileData().getLong(MARKER) != dest.toLong()) return;
-        // Both elevator pads face north. Exit into the hall / towards the cabin,
-        // exactly on the floor so GC can step back over the raised pad rim.
-        int address = ((TileEntityShortRangeTelepad) tile).address;
-        boolean lift = address == 102 || address == 103;
-        EnumFacing[] exits = lift ? new EnumFacing[]{EnumFacing.NORTH, EnumFacing.EAST,
-                EnumFacing.WEST, EnumFacing.SOUTH} : EnumFacing.HORIZONTALS;
-        for (EnumFacing side : exits) {
-            BlockPos out = dest.offset(side, 2);
-            if (!world.isBlockLoaded(out) || !world.getBlockState(out.down()).isSideSolid(world, out.down(), EnumFacing.UP))
-                continue;
-            AxisAlignedBB space = new AxisAlignedBB(out).expand(0, 1, 0).shrink(.05);
-            if (!world.getCollisionBoxes(passenger, space).isEmpty()
-                    || !world.getEntitiesWithinAABBExcludingEntity(passenger, space).isEmpty()) continue;
-            passenger.connection.setPlayerLocation(out.getX() + .5, out.getY() + (lift ? 0 : .01), out.getZ() + .5,
-                    side.getHorizontalAngle(), 0);
-            return;
+        if (!(tile instanceof TileEntityShortRangeTelepad) || !original(tile)) return;
+        // GC loads the pad, but the first step may cross into the next chunk.
+        // Read that existing aisle only on a confirmed arrival. A delay here
+        // lets zero-g collisions lift the passenger on top of the pad.
+        float yaw = StationPlan.Directory.arrivals.get(dest);
+        BlockPos aisle = dest.offset(EnumFacing.fromAngle(yaw), 3);
+        if (!world.isBlockLoaded(aisle))
+            world.getChunkProvider().loadChunk(aisle.getX() >> 4, aisle.getZ() >> 4);
+        BlockPos out = landing(world, passenger, dest);
+        if (out == null) return;
+        int dx = out.getX() - dest.getX(), dz = out.getZ() - dest.getZ();
+        EnumFacing side = EnumFacing.getFacingFromVector(dx, 0, dz);
+        if (side != EnumFacing.fromAngle(yaw)) yaw = side.getHorizontalAngle();
+        passenger.connection.setPlayerLocation(out.getX() + .5, out.getY(), out.getZ() + .5, yaw, yaw % 90 == 0 ? 0 : -5);
+    }
+
+    static BlockPos landing(WorldServer world, EntityPlayer passenger, BlockPos pad) {
+        Integer yaw = StationPlan.Directory.arrivals.get(pad);
+        if (yaw == null) return null;
+        EnumFacing front = EnumFacing.fromAngle(yaw);
+        BlockPos spare = null;
+        for (EnumFacing side : new EnumFacing[]{front, front.rotateY(), front.rotateYCCW(), front.getOpposite()}) {
+            BlockPos center = pad.offset(side, 2);
+            for (int offset : new int[]{0, 1, -1}) {
+                BlockPos out = center.offset(side.rotateY(), offset);
+                if (!clear(world, passenger, out)) continue;
+                if (clear(world, passenger, out.offset(side))) return out;
+                if (spare == null) spare = out;
+            }
         }
+        return spare;
+    }
+
+    private static boolean clear(WorldServer world, EntityPlayer passenger, BlockPos pos) {
+        if (!world.isBlockLoaded(pos)) return false;
+        // GS glass is a walkable full block but cannot support an attachment.
+        // Test the player's actual footprint, not Forge's solid-side flag.
+        BlockPos below = pos.down();
+        AxisAlignedBB floor = world.getBlockState(below).getCollisionBoundingBox(world, below);
+        if (floor == null || floor.maxY != 1 || floor.minX > .2 || floor.maxX < .8
+                || floor.minZ > .2 || floor.maxZ < .8) return false;
+        AxisAlignedBB space = new AxisAlignedBB(pos).expand(0, 1, 0).shrink(.05);
+        return world.getCollisionBoxes(passenger, space).isEmpty()
+                && world.getEntitiesWithinAABBExcludingEntity(passenger, space).isEmpty();
     }
 
     /**
@@ -377,17 +413,14 @@ public final class StationServices {
             return;
         }
         remainingSend = SEND_BUDGET;
-        arrivals.clear();
         // A capability query may load a neighbouring chunk and register more tiles.
         // Snapshot this tick's list and never ask the world to load a missing chunk.
         for (TileEntity tile : world.loadedTileEntityList.toArray(new TileEntity[0])) {
             if (!(tile instanceof EnergyStorageTile || tile instanceof PowerPanel)
                     || tile.isInvalid() || !world.isBlockLoaded(tile.getPos())) continue;
-            NBTTagCompound data = tile.getTileData();
-            if (!data.hasKey(MARKER) || tile.getPos().toLong() != data.getLong(MARKER)
-                    || world.getTileEntity(tile.getPos()) != tile) continue;
+            if (!original(tile) || world.getTileEntity(tile.getPos()) != tile) continue;
             if (tile instanceof TileEntityShortRangeTelepad) boarding(world, (TileEntityShortRangeTelepad) tile);
-            int mode = data.getInteger(MARKER + "Mode");
+            int mode = tile.getTileData().getInteger(MARKER + "Mode");
             if ((mode & POWER) != 0 && tile instanceof EnergyStorageTile) {
                 EnergyStorageTile unit = (EnergyStorageTile) tile;
                 unit.storage.receiveEnergyGC(400, false);

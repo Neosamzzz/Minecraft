@@ -31,6 +31,7 @@ import net.minecraft.nbt.NBTTagList;
 import net.minecraft.network.play.server.SPacketChunkData;
 import net.minecraft.server.management.PlayerChunkMapEntry;
 import net.minecraft.tileentity.TileEntity;
+import net.minecraft.util.EnumFacing;
 import net.minecraft.util.ResourceLocation;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.world.WorldServer;
@@ -92,18 +93,34 @@ public final class StationPlan {
         return index;
     }
 
-    // Old previews keep their original panel blocks. Look up current names by
-    // position without generating the station or modifying a player's save.
-    static Map<BlockPos, String> names() {
-        Map<BlockPos, String> names = new LinkedHashMap<>();
-        try (DataInputStream in = open(StationPlan.class.getResourceAsStream("/station.orb"))) {
-            readFittings(in).forEach((pos, spec) -> {
-                if ("route".equals(spec[0])) names.put(pos, spec[1]);
-            });
-        } catch (IOException ex) {
-            throw new IllegalStateException("Cannot read station names", ex);
+    // Read only the equipment header. Existing previews get current directions
+    // without replacing installed blocks or changing a player's save.
+    static final class Directory {
+        static final Map<BlockPos, String> names = new LinkedHashMap<>();
+        static final Map<BlockPos, EnumFacing> faces = new LinkedHashMap<>();
+        static final Map<BlockPos, BlockPos> moved = new LinkedHashMap<>();
+        static final Map<BlockPos, Integer> arrivals = new LinkedHashMap<>();
+
+        static {
+            try (DataInputStream in = open(StationPlan.class.getResourceAsStream("/station.orb"))) {
+                readFittings(in).forEach((pos, spec) -> {
+                    if ("route".equals(spec[0])) {
+                        names.put(pos, spec[1]);
+                        faces.put(pos, EnumFacing.byIndex(Integer.parseInt(spec[2])));
+                        if (spec.length == 4) {
+                            BlockPos old = new BlockPos(pos.getX(), pos.getY(), Integer.parseInt(spec[3]));
+                            moved.put(old, pos);
+                            names.put(old, spec[1]);
+                            faces.put(old, faces.get(pos));
+                        }
+                    } else if ("pad".equals(spec[0])) {
+                        arrivals.put(pos, Integer.parseInt(spec[3]));
+                    }
+                });
+            } catch (IOException ex) {
+                throw new IllegalStateException("Cannot read station directory", ex);
+            }
         }
-        return names;
     }
 
     public StationPlan(InputStream source) throws IOException {

@@ -69,17 +69,29 @@ final class DisplayArt {
             BufferedImage image = new BufferedImage(256, 256, BufferedImage.TYPE_INT_RGB);
             Graphics2D g = image.createGraphics();
             g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
-            g.setColor(TEXT);
-            g.setFont(FONT.deriveFont(60F));
-            int length = g.getFontMetrics().stringWidth(name);
-            if (length > 230) g.setFont(FONT.deriveFont(60F * 230 / length));
-            java.awt.FontMetrics fm = g.getFontMetrics();
-            g.drawString(name, (256 - fm.stringWidth(name)) / 2, (256 + fm.getAscent() - fm.getDescent()) / 2);
+            // The pad's local number is secondary to its destination. Keep
+            // the original key so installed signs use the same layout.
+            int split = name.indexOf("  ");
+            if (split == 3 && name.substring(0, split).matches("[0-9]{3}")) {
+                line(g, name.substring(0, split), 76, 49, ICE);
+                line(g, name.substring(split + 2), 162, 68, TEXT);
+            } else {
+                line(g, name, 128, 64, TEXT);
+            }
             g.dispose();
             key = mc.getTextureManager().getDynamicTextureLocation("station-area", new DynamicTexture(image));
             names.put(name, key);
         }
         mc.getTextureManager().bindTexture(key);
+    }
+
+    private static void line(Graphics2D g, String text, int center, int size, Color ink) {
+        g.setColor(ink);
+        g.setFont(FONT.deriveFont((float)size));
+        int width = g.getFontMetrics().stringWidth(text);
+        if (width > 226) g.setFont(FONT.deriveFont(size * 226F / width));
+        java.awt.FontMetrics fm = g.getFontMetrics();
+        g.drawString(text, (256 - fm.stringWidth(text)) / 2, center + (fm.getAscent() - fm.getDescent()) / 2);
     }
 
     static void bind(StationDisplays page, float w, float h) {

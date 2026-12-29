@@ -22,6 +22,7 @@ import net.minecraft.client.gui.GuiButton;
 import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.gui.GuiScreenBook;
 import net.minecraft.client.gui.inventory.GuiContainer;
+import net.minecraft.entity.item.EntityArmorStand;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.init.Blocks;
 import net.minecraft.init.Items;
@@ -126,7 +127,7 @@ public final class StationPlaytest {
             if (step(mc, line.split(" "))) {
                 attempts = 0;
                 queue.removeFirst();
-            } else if (++attempts > (line.startsWith("walk ") ? 420 : 140)) {
+            } else if (++attempts > (line.startsWith("walk") ? 420 : 140)) {
                 throw new IllegalStateException("Timeout at " + line + ", screen=" + mc.currentScreen
                         + ", dim=" + mc.player.dimension + ", pos=" + mc.player.getPositionVector()
                         + ", lift=" + (LiftLink.view == null ? "-" : LiftLink.view.step));
@@ -169,6 +170,29 @@ public final class StationPlaytest {
 
     private static BlockPos pos(String[] args) {
         return new BlockPos(Integer.parseInt(args[1]), Integer.parseInt(args[2]), Integer.parseInt(args[3]));
+    }
+
+    // The actual passenger occupies the center exit. Fill the adjacent spaces
+    // one at a time within one server tick, without touching any saved blocks.
+    private static void exits(EntityPlayerMP player, BlockPos pad) {
+        WorldServer world = player.getServerWorld();
+        BlockPos first = StationServices.landing(world, player, pad);
+        require(first != null && player.getDistanceSq(first) < 1.1, "Missed the main exit at " + pad);
+        EntityArmorStand[] occupied = new EntityArmorStand[2];
+        try {
+            for (int i = 0; i < occupied.length; i++) {
+                BlockPos next = StationServices.landing(world, null, pad);
+                require(next != null && next.distanceSq(first) == 1 && next.distanceSq(pad) == 5,
+                        "No adjacent exit for passenger " + (i + 2) + " at " + pad);
+                occupied[i] = new EntityArmorStand(world, next.getX() + .5, next.getY(), next.getZ() + .5);
+                require(world.spawnEntity(occupied[i]), "Could not occupy " + next);
+            }
+            BlockPos alternate = StationServices.landing(world, null, pad);
+            require(alternate != null && alternate.distanceSq(first) > 1, "No alternative side at " + pad);
+            LOG.info("EXITS {} first={} adjacent=2 alternate={}", pad, first, alternate);
+        } finally {
+            for (EntityArmorStand stand : occupied) if (stand != null) world.removeEntity(stand);
+        }
     }
 
     private static boolean step(Minecraft mc, String[] a) throws Exception {
@@ -223,12 +247,15 @@ public final class StationPlaytest {
                 wait = 12;
                 break;
             case "walk":
-                double dz = Double.parseDouble(a[1]) - mc.player.posZ;
+            case "walkx":
+                boolean across = a[0].equals("walkx");
+                double remaining = Double.parseDouble(a[1]) - (across ? mc.player.posX : mc.player.posZ);
                 if (attempts == 0) {
-                    mc.player.rotationYaw = dz > 0 ? 0 : 180;
+                    mc.player.rotationYaw = across ? (remaining > 0 ? -90 : 90) : (remaining > 0 ? 0 : 180);
                     mc.player.rotationPitch = 0;
                 }
-                boolean stop = Math.abs(dz) < .25 || dz * Math.cos(Math.toRadians(mc.player.rotationYaw)) < 0;
+                double yaw = Math.toRadians(mc.player.rotationYaw);
+                boolean stop = Math.abs(remaining) < .25 || remaining * (across ? -Math.sin(yaw) : Math.cos(yaw)) < 0;
                 // GC reads movement keys directly in zero gravity, bypassing Forge's InputUpdateEvent.
                 KeyBinding.setKeyBindState(mc.gameSettings.keyBindForward.getKeyCode(), !stop);
                 if (stop) LOG.info("WALK {} at {}", a[1], mc.player.getPositionVector());
@@ -291,13 +318,21 @@ public final class StationPlaytest {
                         && LiftLink.view.here(mc.player.dimension) && OrbitalLift.inside(mc.player),
                         "Expected a saved passenger in the orbit cabin");
                 break;
+            case "luggage":
+                luggage = mc.player.inventory.writeToNBT(new NBTTagList());
+                break;
+            case "exits":
+                server(mc, player -> exits(player, pos(a)));
+                break;
             case "pad":
                 if (mc.player.getDistanceSq(Double.parseDouble(a[2]), Double.parseDouble(a[3]),
                         Double.parseDouble(a[4])) > .25) return false;
                 require(mc.world.provider instanceof WorldProviderOverworldOrbit
                         && luggage.equals(mc.player.inventory.writeToNBT(new NBTTagList())),
                         "Lost orbit or inventory during transfer to " + a[1]);
-                LOG.info("PAD {} arrived {} inventory intact", a[1], mc.player.getPositionVector());
+                require(Math.abs(Math.IEEEremainder(mc.player.rotationYaw - Double.parseDouble(a[5]), 360)) < 1,
+                        "Unexpected exit heading " + mc.player.rotationYaw);
+                LOG.info("PAD {} arrived {} yaw={} inventory intact", a[1], mc.player.getPositionVector(), mc.player.rotationYaw);
                 wait = 35;
                 break;
             case "go":
@@ -342,14 +377,22 @@ public final class StationPlaytest {
             case "wall":
                 return wall(mc, StationDisplays.valueOf(a[1]));
             case "area":
-                TileEntity plate = mc.world.getTileEntity(pos(a));
+                BlockPos marker = pos(a);
+                TileEntity plate = mc.world.getTileEntity(marker);
+                if (mc.world.provider instanceof WorldProviderOverworldOrbit && StationPlan.Directory.moved.containsKey(marker)) {
+                    BlockPos facePos = StationPlan.Directory.moved.get(marker);
+                    if (plate == null) plate = mc.world.getTileEntity(facePos);
+                    if (plate != null) require(StationDisplays.panelSurface(plate).equals(facePos),
+                            "Pad sign still behind particles at " + marker);
+                }
                 if (plate == null) return false;
-                require(StationDisplays.nameOf(plate).equals(a[4]), "Unexpected name at " + plate.getPos());
+                String title = String.join(" ", Arrays.copyOfRange(a, 4, a.length));
+                require(StationDisplays.nameOf(plate).equals(title), "Unexpected name at " + plate.getPos());
                 if (plate instanceof TileEntityScreen)
                     require(GalacticraftRegistry.getGameScreen(((TileEntityScreen)plate).imageType) == StationDisplays.AREA,
                             "Area channel missing at " + plate.getPos());
                 require(mc.currentScreen == null, "Right click unexpectedly opened " + mc.currentScreen);
-                LOG.info("AREA {} at {} via {}", a[4], plate.getPos(), plate.getClass().getSimpleName());
+                LOG.info("AREA {} at {} via {}", title, plate.getPos(), plate.getClass().getSimpleName());
                 break;
             case "stand":
                 mc.player.capabilities.isFlying = false;

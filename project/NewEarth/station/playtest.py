@@ -79,7 +79,124 @@ walk 20.5
 look 180 -18
 shot outside
 """
+TRANSFER = """
+walk 11.5
+shot causeway
+walk 17.5
+area 2 45 22 102  中央大厅
+shot bridge-pad
+bench bridge-pad
+walk 22.4
+pad 103 -8.5 145 11.5 -116
+shot transfer
+bench transfer
+exits -11 145 11
+walkx -2.5
+look 180 -6
+shot hall-axis
+look 90 0
+area -13 146 11 103  太空电梯
+shot hall-pad
+walkx -10.5
+pad 102 0.5 44 20.5 180
+exits 0 44 22
+walk 14.5
+shot boarding
+"""
+SHAFT_VIEW = """
+go 115 32.5 48.0 42.5 141 16
+shot coupling
+look 141 48
+shot shaft-earth
+look 141 83
+shot shaft-side
+go 85 0.5 65.05 1.0 0 -9
+shot lift-board
+"""
 ROUTES = {
+    "transit": """
+go 100 0.5 44.0 9.5 0 0
+stand
+luggage
+""" + TRANSFER,
+    "hall": """
+go 200 -8.5 145.0 11.5 -116 -5
+stand
+bench transfer-stable
+bench transfer-stable
+shot hall-west
+go 50 -2.5 145.0 11.5 90 0
+shot hall-pad
+bench hall-pad
+look 180 -6
+shot hall-axis
+bench hall-axis
+""",
+    "shaft-view": SHAFT_VIEW,
+    "walkway": """
+go 100 0.5 44.0 10.5 90 0
+stand
+walkx -7.5
+walk 2.0
+walkx -9.0
+platform 55
+platform 65
+walkx -8.0
+walk 6.0
+platform 93
+platform 126
+platform 145
+walk 1.0
+walkx 0.5
+look 180 -6
+shot hall-on-foot
+walkx -8.0
+walk 6.0
+platform 126
+platform 93
+platform 65
+walk 2.0
+walkx -9.0
+platform 55
+platform 44
+walkx -7.5
+walk 10.5
+walkx 0.5
+look 180 0
+shot berth-on-foot
+""",
+    "pads": """
+go 120 9.5 145.0 11.5 -90 0
+stand
+luggage
+walkx 11.5
+pad 100 -5.5 65 -1.5 0
+shot pad-100
+walk -3.5
+pad 101 9.5 145 11.5 116
+shot pad-101
+go 60 -8.5 145.0 -2.5 90 0
+walkx -10.5
+pad 111 -4.5 146 -207.5 180
+shot pad-111
+walk -205.5
+pad 110 -8.5 145 -2.5 -60
+shot pad-110
+go 145 5.5 146.0 -211.5 180 0
+walk -213.5
+pad 113 3.5 154 -377.5 90
+shot pad-113
+walkx 5.5
+pad 112 5.5 146 -211.5 0
+shot pad-112
+go 160 9.5 145.0 -2.5 -90 0
+walkx 11.5
+pad 121 5.5 146 208.5 0
+shot pad-121
+walk 206.5
+pad 120 9.5 145 -2.5 60
+shot pad-120
+""",
     "return": "docked\n" + RETURN,
     "interrupt": BOARD,
     "recover": """
@@ -100,27 +217,13 @@ ride 820
 shot berth
 land orbit
 shot doors
-walk 11.5
-shot causeway
-walk 22.4
-pad 103 -10.5 145 9.5
-walk 6.5
-look -116 -6
-shot transfer
-walk 11.5
-pad 102 0.5 44 20.5
-walk 14.5
-shot boarding
-""" + RETURN,
+""" + TRANSFER + RETURN,
     "arrival": """
 go 80 @中央大厅
 shot arrival
 go 68 @接驳井观察窗
 shot elevator
-go 45 32.5 48.0 42.5 141 16
-shot coupling
-go 50 0.5 65.05 1.0 0 -9
-shot lift-board
+""" + SHAFT_VIEW + """
 go 90 -38.5 146 23.5 -106 1
 shot junction
 go 160 -260.5 155 263.5 -42 4

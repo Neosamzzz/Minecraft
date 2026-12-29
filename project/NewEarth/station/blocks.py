@@ -193,9 +193,10 @@ def strip(x, y, z, face=0, tint=0xE6FAFF, rotate=False):
     fit(PANEL, x, y, z, "panel", face + (8 if rotate else 0), tint)
 
 
-def sign(x, y, z, face, name):
+def sign(x, y, z, face, name, *, old_z=None):
     """A single native GC screen, showing only the location or destination."""
-    fit(block("gc:view_screen", WALL[face]), x, y, z, "route", name)
+    source = () if old_z is None else (old_z,)
+    fit(block("gc:view_screen", WALL[face]), x, y, z, "route", name, WALL[face], *source)
 
 
 def display(x, y, z, face, page, width=1, height=1):

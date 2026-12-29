@@ -552,7 +552,7 @@ def promenade():
     shell("lobby", "ew", True, False)
     for sign_z in (-385, -371):
         portal("z", sign_z, 154, 0, 3, COPPER)
-    platform(5, 154, -378, 113, 112, "北厅")
+    platform(5, 154, -378, 113, 112, "北厅", arrival=90)
     locker(-6, 154, -374, E)
     put(PIPE, -7, 155, -377)
     display(-7, 155, -376, E, "CREW")

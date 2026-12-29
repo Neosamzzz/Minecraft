@@ -88,8 +88,31 @@ enum StationDisplays implements IGameScreen {
                 && tile.getTileData().getLong("RouteOrigin") == tile.getPos().toLong();
     }
 
-    private static final class Directory {
-        static final Map<BlockPos, String> names = StationPlan.names();
+    static Map<BlockPos, String> routes(int dimension) {
+        return dimension == 0 ? LiftTerminal.NAMES : StationPlan.Directory.names;
+    }
+
+    // Legacy panels have no screen channel. The first generation of native
+    // displays also has four side-facing pylons hidden from the main aisle.
+    static EnumFacing overlay(TileEntity tile, int dimension) {
+        if (!named(tile)) return null;
+        EnumFacing planned = dimension == 0 ? null : StationPlan.Directory.faces.get(tile.getPos());
+        if (tile instanceof TileEntityPanelLight)
+            return planned != null ? planned : EnumFacing.byIndex(tile.getTileData().getInteger("RouteFace"));
+        if (planned == null || !StationPlan.Directory.moved.containsKey(tile.getPos())
+                || (tile.getBlockMetadata() & 7) == planned.getIndex()) return null;
+        return planned;
+    }
+
+    static BlockPos panelSurface(TileEntity tile) {
+        BlockPos pos = tile.getPos();
+        if (tile.getWorld().provider.getDimension() == 0) return pos;
+        BlockPos next = StationPlan.Directory.moved.get(pos);
+        if (next == null || !tile.getWorld().isBlockLoaded(next)) return pos;
+        // Only draw the legacy side display on the pylon's original casing.
+        net.minecraft.block.state.IBlockState state = tile.getWorld().getBlockState(next);
+        return "galaxyspace:decoblocks".equals(String.valueOf(state.getBlock().getRegistryName()))
+                && state.getBlock().getMetaFromState(state) == 9 ? next : pos;
     }
 
     static String nameOf(TileEntity tile) {
@@ -98,8 +121,7 @@ enum StationDisplays implements IGameScreen {
         int dim = tile.getWorld().provider.getDimension();
         if (LiftLink.view != null && OrbitalLift.button(tile.getWorld(), pos) && !LiftLink.view.here(dim))
             return LiftLink.view.direction == 0 ? "呼梯" : "运行中";
-        if (dim == 0) return LiftTerminal.NAMES.getOrDefault(pos, "");
-        return Directory.names.getOrDefault(pos, "");
+        return routes(dim).getOrDefault(pos, "");
     }
 
     static void configure(TileEntity tile, String[] args) throws IOException {
@@ -223,8 +245,15 @@ enum StationDisplays implements IGameScreen {
     private static TileEntitySpecialRenderer<TileEntityScreen> original;
     private static final TileEntityScreenRenderer ONCE = new TileEntityScreenRenderer() {
         @Override public void render(TileEntityScreen tile, double x, double y, double z, float t, int damage, float alpha) {
-            if (damage < 0 && tile.imageType >= DECK.channel && tile.imageType <= AREA.channel
-                    && (drawn.containsKey(tile.screen) || StationSky.shadowPass())) return;
+            if (damage < 0 && tile.imageType >= DECK.channel && tile.imageType <= AREA.channel) {
+                if (drawn.containsKey(tile.screen) || StationSky.shadowPass()) return;
+                // A rear view shows the GC casing. Never cull a whole joined
+                // screen just because one of its cells is behind a wall.
+                EnumFacing face = EnumFacing.byIndex(tile.getBlockMetadata() & 7);
+                if (face.getAxis().isHorizontal() && Minecraft.getMinecraft().gameSettings.thirdPersonView == 0
+                        && (x + .5) * face.getXOffset() + (z + .5) * face.getZOffset() > 1) return;
+                if (!tile.isMultiscreen && StationStrips.hidden(tile, t)) return;
+            }
             super.render(tile, x, y, z, t, damage, alpha);
         }
     };

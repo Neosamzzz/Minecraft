@@ -291,17 +291,23 @@ def shaft(x, z, stops, face=S, accent=GOLD):
         sign(rear[0], y + 1, rear[1], face, stops[y])
 
 
-def platform(x, y, z, address, target, label, side=1, face=S):
+def platform(x, y, z, address, target, label, side=1, face=S, *, arrival=0, offset=0):
+    """The sign faces the approach. Arrival yaw points down the outbound aisle."""
     border(ALLOY, x - 2, y - 1, z - 2, x + 2, y - 1, z + 2)
+    for dx in SIDES:
+        for dz in SIDES:
+            put(LAMP, x + 2 * dx, y - 1, z + 2 * dz)
     box(AIR_IN, x - 1, y, z - 1, x + 1, y + 3, z + 1)
-    fit(PAD, x, y, z, "pad", address, target)
+    fit(PAD, x, y, z, "pad", address, target, arrival)
     u = x + 2 * side
-    back = z - VEC[face][1]
+    # Viewed down the long axis, the GC particles obscure a centered sign.
+    # Use the outer half of the original two-block pylon facing the hall.
+    back = z + offset - VEC[face][1]
     box(ALLOY, u, y, back, u, y + 2, z)
-    put(PORCELAIN, u, y, z)
-    strip(u, y + 2, z, WALL[face], 0x8ADFED)
+    put(PORCELAIN, u, y, z + offset)
+    strip(u, y + 2, z + offset, WALL[face], 0x8ADFED)
     box(SLAB, u, y + 3, back, u, y + 3, z)
-    sign(u, y + 1, z, face, f"{address}  {label}")
+    sign(u, y + 1, z + offset, face, f"{address}  {label}", old_z=z if offset else None)
 
 
 def console(x, y, z, face, machine="ne:power_panel", panels=1, accent=CYAN, page="GRID"):

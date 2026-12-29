@@ -136,13 +136,41 @@ public final class LiftRenderer {
         at(name + "2", dx, 0, 0);
     }
     static final FloatBuffer lens = BufferUtils.createFloatBuffer(16);
+    private static final FloatBuffer view = BufferUtils.createFloatBuffer(16);
+    private static final double[] clip = new double[16];
+
+    // The extension uses an infinite far plane. Only reject a whole assembly
+    // beyond one of the four side planes of the actual camera (including FOV,
+    // view bobbing and third person). A normal chunk frustum clips the cable.
+    private static boolean outsideView(double x, double y, double z, boolean orbit) {
+        lens.clear();
+        view.clear();
+        GlStateManager.getFloat(GL_PROJECTION_MATRIX, lens);
+        GlStateManager.getFloat(GL_MODELVIEW_MATRIX, view);
+        for (int col = 0; col < 16; col += 4) {
+            for (int row = 0; row < 4; row++) {
+                clip[col + row] = lens.get(row) * view.get(col) + lens.get(row + 4) * view.get(col + 1)
+                        + lens.get(row + 8) * view.get(col + 2) + lens.get(row + 12) * view.get(col + 3);
+            }
+        }
+        double low = (orbit ? 31 - 131072 : G - 2) - y;
+        double high = (orbit ? O + 9 : G + 131072) - y;
+        for (int row = 0; row < 2; row++) {
+            for (int sign = -1; sign <= 1; sign += 2) {
+                double a = clip[3] + sign * clip[row], b = clip[7] + sign * clip[4 + row];
+                double c = clip[11] + sign * clip[8 + row], d = clip[15] + sign * clip[12 + row];
+                if (d - a * x - c * z + b * (b > 0 ? high : low) + 12 * (Math.abs(a) + Math.abs(c)) < -1)
+                    return true;
+            }
+        }
+        return false;
+    }
     static int extensionNear, extensionFar;
     static void tone(int rgb, double k) {
         glColor3d(((rgb >> 16) & 255) * k / 255., ((rgb >> 8) & 255) * k / 255., (rgb & 255) * k / 255.);
     }
     // Sixteen sides, with four graphite service channels and pearl armor cheeks.
     static void skin(double y0, double y1, double r, double R, int rgb, boolean core) {
-        glBegin(GL_QUADS);
         for (int j = 0; j < 16; j++) {
             double mid = Math.PI * j / 8, a = mid - Math.PI / 16, b = mid + Math.PI / 16;
             double sa = Math.sin(a), ca = Math.cos(a), sb = Math.sin(b), cb = Math.cos(b);
@@ -158,17 +186,17 @@ public final class LiftRenderer {
             glVertex3d(sb * R, y1, cb * R);
             glVertex3d(sa * R, y1, ca * R);
         }
-        glEnd();
     }
     static void fin(double a, double y0, double y1, double r0, double r1, double w0, double w1, int rgb) {
         double s = Math.sin(a), c = Math.cos(a);
         tone(rgb, 1);
-        glBegin(GL_QUADS);
         glVertex3d(s * r0 - c * w0, y0, c * r0 + s * w0);
         glVertex3d(s * r0 + c * w0, y0, c * r0 - s * w0);
         glVertex3d(s * r1 + c * w1, y1, c * r1 - s * w1);
         glVertex3d(s * r1 - c * w1, y1, c * r1 + s * w1);
-        glEnd();
+    }
+    private static void cheek(double s, double c, double x, double y, double z) {
+        glVertex3d(c * x + s * z, y, c * z - s * x);
     }
     static void major(double y) {
         // One pair of locking rings every four shaft sections. Fins flare in from both sides.
@@ -191,19 +219,18 @@ public final class LiftRenderer {
             fin(a, y + 3.8, y + 13.8, 10.82, 6.45, 2.49, 1.12, bright);
             fin(a, y - 1.4, y + 1.7, 10.91, 10.91, 1.64, 1.64, 0x223c4f);
             fin(a, y - .58, y + .59, 11.03, 11.03, 1.28, 1.28, 0xff9a42);
-            for (int s : new int[] {-1, 1}) {
-                glPushMatrix();
-                glRotated(a * 180 / Math.PI, 0, 1, 0);
-                tone(s > 0 ? 0x536b82 : 0xb7c8d8, 1);
-                glBegin(GL_TRIANGLE_STRIP);
-                glVertex3d(s * 1.12, y - 14, 6.42);
-                glVertex3d(s * 2.49, y - 2.8, 10.82);
-                glVertex3d(s * 2.49, y - 2.8, 7);
-                glVertex3d(s * 2.49, y + 3.8, 10.82);
-                glVertex3d(s * 2.49, y + 3.8, 7);
-                glVertex3d(s * 1.12, y + 13.8, 6.45);
-                glEnd();
-                glPopMatrix();
+            double s = Math.sin(a), c = Math.cos(a);
+            for (int side : new int[] {-1, 1}) {
+                tone(side > 0 ? 0x536b82 : 0xb7c8d8, 1);
+                double edge = side * 2.49;
+                cheek(s, c, edge, y - 2.8, 10.82);
+                cheek(s, c, edge, y + 3.8, 10.82);
+                cheek(s, c, edge, y - 2.8, 7);
+                cheek(s, c, side * 1.12, y - 14, 6.42);
+                cheek(s, c, edge, y + 3.8, 10.82);
+                cheek(s, c, side * 1.12, y + 13.8, 6.45);
+                cheek(s, c, edge, y + 3.8, 7);
+                cheek(s, c, edge, y - 2.8, 7);
             }
         }
     }
@@ -219,6 +246,9 @@ public final class LiftRenderer {
     static int towerList(boolean distant) {
         int display = glGenLists(1);
         glNewList(display, GL_COMPILE);
+        // Actinium replays every begin/end pair as a separate draw. Bake
+        // the fin rotations into the vertices and submit the whole shaft once.
+        glBegin(GL_QUADS);
         if (distant) {
             skin(0, 6, 8.7, 8.7, 0x464f62, false);
             skin(6, 12, 8.32, 6.35, 0xd1dbe5, false);
@@ -238,6 +268,7 @@ public final class LiftRenderer {
             }
         }
         for (int j = 2; j < 96; j += 4) major(23.83 + 18 * j);
+        glEnd();
         glEndList();
         return display;
     }
@@ -288,6 +319,7 @@ public final class LiftRenderer {
         double distance = Math.hypot(x, z);
         if (orbit && (distance > 512 || !mc.world.isBlockLoaded(new BlockPos(0, O, 0)))) return;
         boolean ride = trip.aboard && camera == mc.player;
+        if (!ride && outsideView(x, y, z, orbit)) return;
         boolean here = trip.here(dim);
         double floor = orbit ? O : G;
         double carY = ride ? y : altitude(trip.step, orbit);

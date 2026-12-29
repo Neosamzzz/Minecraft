@@ -7,7 +7,6 @@ import java.util.ArrayDeque;
 import micdoodle8.mods.galacticraft.core.dimension.SpaceStationWorldData;
 import micdoodle8.mods.galacticraft.core.dimension.WorldProviderOverworldOrbit;
 import micdoodle8.mods.galacticraft.core.entities.player.GCPlayerStats;
-import micdoodle8.mods.galacticraft.core.tile.TileEntityPanelLight;
 import micdoodle8.mods.galacticraft.core.util.ConfigManagerCore;
 import micdoodle8.mods.galacticraft.core.util.WorldUtil;
 import net.minecraft.client.Minecraft;
@@ -239,17 +238,21 @@ public final class StationPreview {
         double x = camera.lastTickPosX + (camera.posX - camera.lastTickPosX) * t;
         double y = camera.lastTickPosY + (camera.posY - camera.lastTickPosY) * t;
         double z = camera.lastTickPosZ + (camera.posZ - camera.lastTickPosZ) * t;
-        for (TileEntity te : mc.world.loadedTileEntityList) {
-            if (!(te instanceof TileEntityPanelLight) || te.isInvalid()) continue;
-            BlockPos pos = te.getPos();
-            if (pos.distanceSqToCenter(x, y, z) > 24 * 24) continue;
+        // Legacy overlays can only occur at original sign locations. Avoid
+        // traversing every loaded machine and lamp on every rendered frame.
+        int dimension = mc.world.provider.getDimension();
+        for (BlockPos pos : StationDisplays.routes(dimension).keySet()) {
+            if (pos.distanceSqToCenter(x, y, z) > 24 * 24 || !mc.world.isBlockLoaded(pos)) continue;
+            TileEntity te = mc.world.getTileEntity(pos);
+            EnumFacing face = StationDisplays.overlay(te, dimension);
+            if (face == null) continue;
             String route = StationDisplays.nameOf(te);
             if (route.isEmpty()) continue;
-            EnumFacing face = EnumFacing.byIndex(te.getTileData().getInteger("RouteFace"));
-            double dx = pos.getX() + .5 - x, dz = pos.getZ() + .5 - z;
+            BlockPos surface = StationDisplays.panelSurface(te);
+            double dx = surface.getX() + .5 - x, dz = surface.getZ() + .5 - z;
             if (dx * face.getXOffset() + dz * face.getZOffset() > -.5) continue;
             GlStateManager.pushMatrix();
-            GlStateManager.translate(dx, pos.getY() + .5 - y, dz);
+            GlStateManager.translate(dx, surface.getY() + .5 - y, dz);
             GlStateManager.rotate(-face.getHorizontalAngle(), 0, 1, 0);
             GlStateManager.translate(0, 0, .504);
             GlStateManager.translate(-.5, .5, 0);
@@ -380,7 +383,7 @@ public final class StationPreview {
     public void stopped(FMLServerStoppedEvent event) {
         if (active) ConfigManagerCore.enableSealerEdgeChecks = previousEdgeChecks;
         OrbitalLift.reset();
-        StationServices.serverLights.clear();
+        StationServices.stop();
         StationOrbit.view = OrbitSurface.EARTH;
         StationOrbit.chartInstalled = false;
         DisplayArt.reset();

@@ -105,7 +105,7 @@ def boarding():
     box(LAMP, -6, 48, 9, -6, 48, 11)
     sign(-5, 45, 12, N, "检修通道")
     sign(4, 45, 10, W, "中央大厅")
-    platform(0, 44, 22, 102, 103, "中央大厅", face=N)
+    platform(0, 44, 22, 102, 103, "中央大厅", face=N, arrival=180)
 
 
 def lower_spine():
@@ -473,10 +473,10 @@ def concourse():
         for z in (-12, -6, 0, 6, 12):
             for y in (147, 152, 157):
                 light(x, y, z)
-    platform(-11, 145, -3, 110, 111, "北厅", -1)
-    platform(11, 145, -3, 120, 121, "航天港")
-    platform(11, 145, 11, 101, 100, "稳定环")
-    platform(-11, 145, 11, 103, 102, "太空电梯", -1, N)
+    platform(-11, 145, -3, 110, 111, "北厅", -1, E, arrival=-60, offset=-1)
+    platform(11, 145, -3, 120, 121, "航天港", face=W, arrival=60, offset=-1)
+    platform(11, 145, 11, 101, 100, "稳定环", face=W, arrival=116, offset=-1)
+    platform(-11, 145, 11, 103, 102, "太空电梯", -1, E, arrival=-116, offset=1)
     for x in (-8, 8):
         box(ALLOY, x, 145, 15, x, 149, 15)
         display(x, 146, 15, N, "LIFT" if x < 0 else "FLEET", 3, 2)

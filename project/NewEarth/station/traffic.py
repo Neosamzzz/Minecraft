@@ -183,7 +183,7 @@ def interchanges():
             for j in SIDES:
                 put(LAMP, i * 3, 145, z + 3 * j)
         if s < 0:
-            platform(-5, 146, z + 4, 111, 110, "中央大厅")
+            platform(-5, 146, z + 4, 111, 110, "中央大厅", arrival=180)
             platform(5, 146, z - 4, 112, 113, "生活区", -1)
             locker(-7, 146, z - 6, E)
             locker(7, 146, z + 6, W)

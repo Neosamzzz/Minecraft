@@ -9,10 +9,13 @@ import micdoodle8.mods.galacticraft.core.client.render.tile.TileEntityPanelLight
 import micdoodle8.mods.galacticraft.core.dimension.WorldProviderOverworldOrbit;
 import micdoodle8.mods.galacticraft.core.tile.TileEntityArclamp;
 import micdoodle8.mods.galacticraft.core.tile.TileEntityPanelLight;
+import micdoodle8.mods.galacticraft.planets.asteroids.client.render.tile.TileEntityShortRangeTelepadRenderer;
+import micdoodle8.mods.galacticraft.planets.asteroids.tile.TileEntityShortRangeTelepad;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.BufferBuilder;
 import net.minecraft.client.renderer.GlStateManager;
+import net.minecraft.client.renderer.OpenGlHelper;
 import net.minecraft.client.renderer.Tessellator;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.client.renderer.tileentity.TileEntityRendererDispatcher;
@@ -38,7 +41,26 @@ final class StationStrips extends TileEntityPanelLightRenderer {
             if (damage >= 0 || !hidden(tile, partial)) super.render(tile, x, y, z, partial, damage, alpha);
         }
     };
+    // GC lights the entire two-storey model from one point under its floor.
+    // Lift only the block-light component for the installed pads, including
+    // existing saves. No invisible light blocks or per-tick chunk updates.
+    private static TileEntitySpecialRenderer<TileEntityShortRangeTelepad> originalPad;
+    private static final TileEntityShortRangeTelepadRenderer PAD = new TileEntityShortRangeTelepadRenderer() {
+        @Override public void render(TileEntityShortRangeTelepad tile, double x, double y, double z,
+                                     float partial, int damage, float alpha) {
+            float u = OpenGlHelper.lastBrightnessX, v = OpenGlHelper.lastBrightnessY;
+            boolean fill = damage < 0 && u < 208 && StationServices.original(tile) && !StationSky.shadowPass();
+            if (fill) OpenGlHelper.setLightmapTextureCoords(OpenGlHelper.lightmapTexUnit, 208, v);
+            try {
+                super.render(tile, x, y, z, partial, damage, alpha);
+            } finally {
+                if (fill) OpenGlHelper.setLightmapTextureCoords(OpenGlHelper.lightmapTexUnit, u, v);
+            }
+        }
+    };
     private final Map<TileEntityPanelLight, Boolean> enabled = new IdentityHashMap<>();
+    private static final Map<TileEntity, Boolean> occlusion = new IdentityHashMap<>();
+    private static double eyeX, eyeY, eyeZ;
     private DynamicTexture white;
     private static TileEntitySpecialRenderer<PlanetProjector> projector;
     private static final TileEntitySpecialRenderer<PlanetProjector> TABLE =
@@ -68,11 +90,14 @@ final class StationStrips extends TileEntityPanelLightRenderer {
         // Called at the end of the client tick. Redstone advances per tick,
         // whereas each shadow and colour pass used to probe up to 30 neighbours.
         STRIPS.enabled.clear();
+        occlusion.clear();
         if (orbit == (original != null)) return;
         TileEntitySpecialRenderer<TileEntityPanelLight> current =
                 TileEntityRendererDispatcher.instance.getRenderer(TileEntityPanelLight.class);
         TileEntitySpecialRenderer<TileEntityArclamp> arc =
                 TileEntityRendererDispatcher.instance.getRenderer(TileEntityArclamp.class);
+        TileEntitySpecialRenderer<TileEntityShortRangeTelepad> pad =
+                TileEntityRendererDispatcher.instance.getRenderer(TileEntityShortRangeTelepad.class);
         if (orbit) {
             if (current == null || current.getClass() != TileEntityPanelLightRenderer.class) return;
             original = current;
@@ -83,6 +108,10 @@ final class StationStrips extends TileEntityPanelLightRenderer {
                 originalArc = arc;
                 ClientRegistry.bindTileEntitySpecialRenderer(TileEntityArclamp.class, ARC);
             }
+            if (pad != null && pad.getClass() == TileEntityShortRangeTelepadRenderer.class) {
+                originalPad = pad;
+                ClientRegistry.bindTileEntitySpecialRenderer(TileEntityShortRangeTelepad.class, PAD);
+            }
         } else {
             if (projector != null && TileEntityRendererDispatcher.instance.<PlanetProjector>getRenderer(PlanetProjector.class) == TABLE)
                 ClientRegistry.bindTileEntitySpecialRenderer(PlanetProjector.class, projector);
@@ -90,6 +119,9 @@ final class StationStrips extends TileEntityPanelLightRenderer {
             if (arc == ARC && originalArc != null)
                 ClientRegistry.bindTileEntitySpecialRenderer(TileEntityArclamp.class, originalArc);
             originalArc = null;
+            if (pad == PAD && originalPad != null)
+                ClientRegistry.bindTileEntitySpecialRenderer(TileEntityShortRangeTelepad.class, originalPad);
+            originalPad = null;
             if (current == STRIPS) ClientRegistry.bindTileEntitySpecialRenderer(TileEntityPanelLight.class, original);
             if (STRIPS.white != null) {
                 STRIPS.white.deleteGlTexture();
@@ -101,7 +133,7 @@ final class StationStrips extends TileEntityPanelLightRenderer {
 
     // Require a solid floor or wall across the entire projected fixture.
     // A view through a cutout, a window or a gap remains visible.
-    private static boolean hidden(TileEntity tile, float partial) {
+    static boolean hidden(TileEntity tile, float partial) {
         return hidden(tile, partial, .5, .55);
     }
 
@@ -116,12 +148,24 @@ final class StationStrips extends TileEntityPanelLightRenderer {
         double x = mc.player.lastTickPosX + (mc.player.posX - mc.player.lastTickPosX) * partial;
         double y = mc.player.lastTickPosY + (mc.player.posY - mc.player.lastTickPosY) * partial + mc.player.getEyeHeight();
         double z = mc.player.lastTickPosZ + (mc.player.posZ - mc.player.lastTickPosZ) * partial;
+        // A wall test covers the entire fixture, independent of camera yaw.
+        // Reuse it within this tick only while the eye stays in the same place.
+        if (x != eyeX || y != eyeY || z != eyeZ) {
+            occlusion.clear();
+            eyeX = x;
+            eyeY = y;
+            eyeZ = z;
+        }
+        Boolean previous = occlusion.get(tile);
+        if (previous != null) return previous;
         double dx = pos.getX() + .5 - x, dy = pos.getY() + height - y, dz = pos.getZ() + .5 - z;
         double d = Math.max(Math.abs(dx), Math.max(Math.abs(dy), Math.abs(dz)));
         if (!(d >= 5 && d <= 512)) return false;
-        if (d == Math.abs(dx)) return covered(world, 0, x, y, z, dx, dy, dz, radius);
-        if (d == Math.abs(dy)) return covered(world, 1, y, z, x, dy, dz, dx, radius);
-        return covered(world, 2, z, x, y, dz, dx, dy, radius);
+        boolean blocked = d == Math.abs(dx) ? covered(world, 0, x, y, z, dx, dy, dz, radius)
+                : d == Math.abs(dy) ? covered(world, 1, y, z, x, dy, dz, dx, radius)
+                : covered(world, 2, z, x, y, dz, dx, dy, radius);
+        occlusion.put(tile, blocked);
+        return blocked;
     }
 
     // Intersect the sight cone with block-centre planes along its longest
@@ -165,18 +209,31 @@ final class StationStrips extends TileEntityPanelLightRenderer {
     @Override
     public void render(TileEntityPanelLight tile, double x, double y, double z, float partial, int damage, float alpha) {
         if (!StationPreview.running() || damage >= 0 || tile.getClass() != TileEntityPanelLight.class
-                || !tile.hasWorld() || !(tile.getWorld().provider instanceof WorldProviderOverworldOrbit)
-                || tile.getType() != BlockPanelLighting.PanelType.LINEAR || (tile.meta & 7) >= 6) {
+                || !tile.hasWorld() || !(tile.getWorld().provider instanceof WorldProviderOverworldOrbit)) {
             super.render(tile, x, y, z, partial, damage, alpha);
             return;
         }
+        BlockPanelLighting.PanelType type = tile.getType();
+        // Old pylons used the unlit back of a diagonal light as their screen.
+        // The name card is drawn in StationPreview. Keep GC's solid casing and
+        // light level, but do not draw four decorative quads inside the wall.
+        if (type == BlockPanelLighting.PanelType.SFDIAG && StationDisplays.named(tile)) return;
+        if (type != BlockPanelLighting.PanelType.LINEAR || (tile.meta & 7) >= 6) {
+            super.render(tile, x, y, z, partial, damage, alpha);
+            return;
+        }
+        EnumFacing face = EnumFacing.byIndex(tile.meta & 7);
+        Minecraft mc = Minecraft.getMinecraft();
+        if (mc.player != null && mc.getRenderViewEntity() == mc.player && mc.gameSettings.thirdPersonView == 0
+                && !mc.player.isRiding() && !mc.player.isPlayerSleeping() && !StationSky.shadowPass()
+                && (x + .5) * face.getXOffset() + (y + .5 - mc.player.getEyeHeight()) * face.getYOffset()
+                + (z + .5) * face.getZOffset() > 1) return;
         if (hidden(tile, partial)) return;
         if (white == null) {
             white = new DynamicTexture(1, 1);
             white.getTextureData()[0] = 0xffffffff;
             white.updateDynamicTexture();
         }
-        EnumFacing face = EnumFacing.byIndex(tile.meta & 7);
         Vec3i n = face.getDirectionVec();
         Vec3i u = (face.getAxis() == EnumFacing.Axis.X ? EnumFacing.SOUTH : EnumFacing.EAST).getDirectionVec();
         Vec3i v = n.crossProduct(u);
