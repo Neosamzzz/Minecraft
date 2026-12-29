@@ -1,5 +1,7 @@
 先查看完所有的文档和GitHub相关issue和project
 
+文档从[分级索引](docs/README.md)进入。接续 NewEarth 工作时先读[开发入口](project/NewEarth/README.md#开发入口)，再按任务查对应模块的现行规则与设计边界。
+
 先看是否有最小颗粒度issue,有的话做完该issue相关的记得更新issue.确认过不需要迭代或者修补的,验证通过立刻设置为done,做完就提交到远程main,未经允许禁止开启新分支
 
 只更新与本次工作直接对应的最小颗粒度 issue；没有匹配项时不向总览 issue 追加记录。Issue 维护目标、验收条件和当前状态。

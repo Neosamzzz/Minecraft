@@ -6,10 +6,10 @@
 | --- | --- |
 | [GSLC](project/GSLC/README.md) | 发射控制兼容、遥感、地图与时钟 |
 | [FTB](project/FTB/README.md) | 公共团队与任务书 |
-| [NewEarth](project/NewEarth/README.md) | 太阳系整合、系外制造与终章开发 |
+| [NewEarth](project/NewEarth/README.md) | 太阳系、系外制造、载具、基地设备、终章与独立空间站样站 |
 | [Saplanting](project/Saplanting/README.md) | 落苗生根 1.12.2 服务端兼容修复 |
 
-玩法条目见[整合包玩法 Wiki](docs/modpack-gameplay.md)。
+[分级文档索引](docs/README.md) · [整合包玩法 Wiki](docs/modpack-gameplay.md) · [NewEarth 开发入口](project/NewEarth/README.md#开发入口)
 
 ## TODO
 
@@ -103,57 +103,9 @@ FTB 任务定义由 `project/FTB/quest-config/solar-system/normal/` 分发到实
 
 ## 目录
 
-```text
-Minecraft/
-├── project/                    # 开发项目
-│   ├── GSLC/
-│   │   ├── src/                # 补丁源码与资源
-│   │   ├── tests/              # 专项检查
-│   │   ├── materials/          # 固定构建底包
-│   │   ├── build.py            # GSLC 构建逻辑
-│   │   ├── version.txt
-│   │   ├── README.md
-│   │   └── RELEASES.md         # 版本说明
-│   ├── FTB/
-│   │   ├── src/                # FTB Quests 源码
-│   │   ├── tests/
-│   │   ├── quest-config/       # 任务配置
-│   │   ├── build.gradle
-│   │   ├── build.py            # FTB 构建逻辑
-│   │   ├── gradle.properties   # 版本与依赖配置
-│   │   ├── README.md
-│   │   └── RELEASES.md
-│   ├── Saplanting/             # 落苗生根服务端修复
-│   └── NewEarth/
-│       ├── src/                # 模组源码与测试
-│       ├── items/              # 物品与制造设计
-│       ├── dimension/          # 维度与演出设计
-│       ├── build.gradle
-│       ├── build.py            # NewEarth 构建逻辑
-│       ├── gradle.properties
-│       ├── README.md
-│       └── RELEASES.md
-├── dependencies/               # 上游源码与共用编译依赖
-│   ├── GalaxySpace/
-│   ├── Galacticraft-Legacy/
-│   ├── ExtraPlanets/
-│   └── upstream.json           # 上游来源
-├── tools/                      # 统一构建入口与检查
-├── config/                     # 整合包运行配置
-├── docs/                       # 共用玩法与资源资料
-│   ├── research/
-│   └── README.md
-├── build/
-│   ├── libs/                   # 最终模组包
-│   └── checks/                 # 按模块划分的检查输出
-├── .local/                     # 本机环境
-├── server/                     # 服务端实例
-├── AGENTS.md
-├── LICENSE
-└── README.md
-```
+[目录与构建产物](docs/project-layout.md)列出各模块、固定配置、本机环境和输出路径。
 
-共用资料从 [docs](docs/README.md) 查阅。构建工具检查：`python3 -m unittest discover -s tools/tests`。GSLC 路径检查：`python3 -m unittest discover -s project/GSLC/tests`。
+构建工具检查用 `python3 -m unittest discover -s tools/tests`，GSLC 路径检查用 `python3 -m unittest discover -s project/GSLC/tests`。
 
 ## 许可
 

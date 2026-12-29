@@ -2,6 +2,26 @@
 
 Minecraft 1.12.2 的 GC／GS／EP 整合附加模组，提供固定太阳系组合、阶段准入、星图调整、内容裁剪、七／九／十阶制造与终章维度。
 
+## 开发入口
+
+接续空间站开发先看[大版本发布优先级](station/design.md#大版本发布优先级)。先补齐完整游玩流程缺少的功能，再处理恶性缺陷，最后完善附加玩法和外观。
+
+- **正式模组**　[版本说明](RELEASES.md)记录已交付内容。四轮探索车、飞行改装和九种基地设备可在普通世界使用。六轮远征车仍是构想。
+- **独立样站**　P1 客梯往返与站内换乘、P2 生存建站在单独的附加包和存档里。施工档只接首梯，参观档换星只改预览。P3 的真实换泊、推进与货运扩容和 P4 的飞行器主动升轨与返航仍属设计。
+- **进度约定**　空间站是独立支线。七、九、十阶火箭的制造、起飞、选星和任务进度均不要求建站、乘梯或个人到访记录。新星球首航仍靠火箭。
+
+### 按任务阅读
+
+| 要改什么 | 先读 | 再查 |
+| --- | --- | --- |
+| 太空电梯、八区、供氧、物流 | [空间站设计与开发边界](station/design.md) | [样站操作与现状](station/README.md) · [工程清单](station/materials.tsv) |
+| 驾驶、变形、轨道通勤 | [探索车](#探索车) · [制造与操作](items/README.md#轻型探索车) | [升轨与返航](station/design.md#飞行器升轨与返航) |
+| 航线、火箭和演出 | [制造路线](items/route-manuscript.md) · [火箭模型](#火箭模型) | [航行动画分工](station/design.md#航行动画与投影) · [终章维度](dimension/README.md) · [任务配置](../FTB/quest-config/solar-system/README.md) |
+| 设备、材料、物流与兼容 | [物品与制造](items/README.md) | [EP 内容清单](items/ep-content-inventory.md) · [星球资源](../../docs/research/planet-gameplay-guide.md) |
+| 构建、地形、服务器 | [构建与安装](#构建与安装) · [主世界生成](#主世界生成) | [无人暂停](server/README.md) · [整合包配置](../../docs/modpack.md) |
+
+[全项目索引](../../docs/README.md)按模块列出其他入口。现行操作随功能更新，尚未实现的约定留在对应设计章节。Notion 保留参考图、方案取舍和跨模块分工。
+
 ## 构建与安装
 
 旧 ForgeGradle 使用 JDK 8 调度，地形核心另需 JDK 25（设置 `NEWEARTH_JAVA_HOME`；Windows 可自动发现 Minecraft 的 java-runtime-epsilon）。仓库根目录执行：
@@ -27,7 +47,17 @@ $env:NEWEARTH_RUNTIME_MODS = '<游戏实例>/mods'
 
 [制造、回收和驾驶方式](items/README.md#轻型探索车)见物品与制造。构建时从仓库内的 ExtraPlanets 源码编译 `IPowerable` 接口，游戏运行时由 ExtraPlanets 提供该接口。
 
+### 座舱与变形
+
+四轮双人车在原车上展开为四座无翼飞行器。前排乘员、方向盘和仪表台一起前移，后排从舱后展开，轮组和悬挂收入短侧舱。保留透视角窗和折叠式三点起落架。两种形态共用方向盘，挡位在屏幕上显示。不要恢复实体按键排、旋钮、侧摇杆或挡杆。
+
+检查[驾驶视角](https://app.notion.com/p/43d19173c10d81d4acccef863e5790bc)时优先看驾驶员前方、转头看副驾和两名乘员坐着变形。仪表读原车状态，转头与陆地转向分开。飞行时按住左 Alt 环顾。
+
 `src/main/resources/assets/newearth/scout/` 随模组打包。`scout.bin.gz` 包含车型与飞行形态的网格和姿态帧，`pivot.dat` 包含同步的座位轨迹与碰撞范围，调整变形动作时两者需要配套更新。`wreck.bin.gz` 用于渲染土星残骸和可取出的核心。
+
+### 重型远征车构想
+
+[六轮方案](https://app.notion.com/p/43d19173c10d81f3be6bf93e4afc44e4)单独面向地面远征。外部车辆实体承载四座驾驶室，后舱允许玩家行走和搭建。设想共用一个内舱维度，按车辆编号分配隔离空间。舱内有人不能收车，区块卸载、收车和跨星球携带均保留舱内建筑与库存。该方案尚未实现，飞行升级只属于轻型车。
 
 ## 基地与轨道设备
 
@@ -39,7 +69,9 @@ $env:NEWEARTH_RUNTIME_MODS = '<游戏实例>/mods'
 
 `src/main/resources/assets/newearth/energy_core/` 由构建直接打包。`dust.bin` 存储粒子初始参数，`flow` 和 `light` 两组着色器生成星尘动画。`bezel.bin` 是边框网格，`bezel_ui.bin` 是配套的 512×512 RGBA 图标，修改边框时两者需同步更新。
 
-## 七阶火箭外观
+## 火箭模型
+
+### 七阶火箭外观
 
 七阶内置[冰蓝星舰](rocket/pack/assets/newearth/models/rocket)，背包、手持和发射台共用同一套模型。原始模型高 30 格，构建时从资源包目录直接取用 OBJ 和 MTL，游戏内等比缩放到 15 格。已安装旧版附加模组的玩家请在「选项 → 资源包」中停用 `Starship-Energy-T7`，以免它覆盖发射台上的尺寸。
 
@@ -49,7 +81,7 @@ $env:NEWEARTH_RUNTIME_MODS = '<游戏实例>/mods'
 
 七、九、十阶手持沿用 GC 原版火箭的第一、第三人称姿势。旧存档中的火箭直接显示新外观，无需回收重放。关闭 GC 飞船粒子会隐藏光弧和尾焰。
 
-## 可选的七阶外观资源包
+### 可选的七阶外观资源包
 
 仅在需要自定义七阶世界模型时安装 NewEarth Rocket Models。启用后发射台使用资源包的原始尺寸，背包和手持仍显示内置冰蓝星舰。服务端无需安装这个附加模组。
 
@@ -71,14 +103,3 @@ $env:NEWEARTH_RUNTIME_MODS = '<游戏实例>/mods'
 ## 主世界生成
 
 主世界由模组接管原版生物群系生成：原点是一座主岛，海面随机散布小岛，并按 800 格网格生成少量大岛；主岛和每座大岛各放置一座村庄，原版村庄只允许落在四周无水的陆地上。参数见 `config/newearth-worldgen.cfg`，关闭后恢复原版生成；已生成区块不重新计算。
-
-## 开发内容
-
-- [双环空间站](station/README.md) 提供独立的生存建站和创造参观模式。生存档从电梯基座和八区工程开始，竣工后可乘梯并运输货物。参观档直接进入已建成的地球站。普通客户端和服务器无需安装。
-
-- [服务端无人暂停](server/README.md)：独立服务端包，空服等待、进服恢复，客户端不安装。
-- [物品与制造](items/README.md)：当前功能与未完成事项。
-- [制造路线](items/route-manuscript.md)：后续图纸、制造与引擎设计。
-- [EP 内容清单](items/ep-content-inventory.md)：物品与设备取舍。
-- [终章维度](dimension/README.md)：景观、世界生成与结尾演出。
-- [版本说明](RELEASES.md)。
