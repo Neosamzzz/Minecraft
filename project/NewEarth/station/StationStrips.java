@@ -1,7 +1,9 @@
 package newearth.preview;
 
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import newearth.outpost.PlanetProjector;
@@ -34,16 +36,49 @@ import org.lwjgl.opengl.GL11;
 
 /** GC's four quadrants touch on linear lights. Draw the same rectangle once,
  * without making the shader pipeline switch out of textured mode and back. */
-final class StationStrips extends TileEntityPanelLightRenderer {
+public final class StationStrips extends TileEntityPanelLightRenderer {
     private static final StationStrips STRIPS = new StationStrips();
     private static TileEntitySpecialRenderer<TileEntityPanelLight> original;
     private static TileEntitySpecialRenderer<TileEntityArclamp> originalArc;
+    private static final Map<TileEntityArclamp, Boolean> lampPower = new IdentityHashMap<>();
+    private static boolean lampPass;
     private static final TileEntityArclampRenderer ARC = new TileEntityArclampRenderer() {
         @Override
         public void render(TileEntityArclamp tile, double x, double y, double z, float partial, int damage, float alpha) {
-            if (damage >= 0 || !hidden(tile, partial)) super.render(tile, x, y, z, partial, damage, alpha);
+            if (damage >= 0 || StationSky.shadowPass()) {
+                super.render(tile, x, y, z, partial, damage, alpha);
+                return;
+            }
+            if (hidden(tile, partial)) return;
+            lampPass = true;
+            try {
+                super.render(tile, x, y, z, partial, damage, alpha);
+            } finally {
+                lampPass = false;
+            }
         }
     };
+
+    // Only GC's lamp renderer calls these hooks. It still owns orientation,
+    // model, switch brightness and geometry. A solid white texel makes the
+    // glow the same colour without toggling the shader pipeline twice.
+    public static void lampFace() {
+        if (lampPass) STRIPS.bindWhite();
+        else GlStateManager.disableTexture2D();
+    }
+
+    public static boolean lampEnabled(TileEntityArclamp lamp) {
+        return lampPass ? lampPower.computeIfAbsent(lamp, TileEntityArclamp::getEnabled) : lamp.getEnabled();
+    }
+
+    private void bindWhite() {
+        if (white == null) {
+            white = new DynamicTexture(1, 1);
+            white.getTextureData()[0] = 0xffffffff;
+            white.updateDynamicTexture();
+        }
+        GlStateManager.bindTexture(white.getGlTextureId());
+    }
     // GC lights the entire two-storey model from one point under its floor.
     // Lift only the block-light component for the installed pads, including
     // existing saves. No invisible light blocks or per-tick chunk updates.
@@ -67,6 +102,8 @@ final class StationStrips extends TileEntityPanelLightRenderer {
 
     static void beginFrame() {
         drawnPads.clear();
+        projections.clear();
+        camera = null;
     }
 
     // The tile can already be ticking (and emitting particles) while a
@@ -74,17 +111,12 @@ final class StationStrips extends TileEntityPanelLightRenderer {
     // No second pass for a pad drawn normally, no chunk loads or light edits.
     static void missingPads(World world, float partial, double x, double y, double z) {
         if (originalPad == null || StationSky.shadowPass()) return;
-        Frustum frustum = null;
         for (BlockPos p : StationPlan.Directory.arrivals.keySet()) {
             if (p.distanceSqToCenter(x, y, z) > 32 * 32 || drawnPads.contains(p)
                     || !world.isBlockLoaded(p)) continue;
             TileEntity te = world.getTileEntity(p);
             if (!(te instanceof TileEntityShortRangeTelepad) || te.isInvalid() || !StationServices.original(te)) continue;
-            if (frustum == null) {
-                frustum = new Frustum();
-                frustum.setPosition(x, y, z);
-            }
-            if (!frustum.isBoundingBoxInFrustum(te.getRenderBoundingBox()) || hidden(te, partial, 1.5, 1.65)) continue;
+            if (!camera().isBoundingBoxInFrustum(te.getRenderBoundingBox()) || hidden(te, partial, 1.5, 1.65)) continue;
             float u = OpenGlHelper.lastBrightnessX, v = OpenGlHelper.lastBrightnessY;
             GL11.glPushAttrib(GL11.GL_ALL_ATTRIB_BITS);
             try {
@@ -102,7 +134,9 @@ final class StationStrips extends TileEntityPanelLightRenderer {
     private final Map<TileEntityPanelLight, Boolean> enabled = new IdentityHashMap<>();
     private static final Map<TileEntity, Boolean> occlusion = new IdentityHashMap<>();
     private static double eyeX, eyeY, eyeZ;
+    private static Frustum camera;
     private DynamicTexture white;
+    static final List<PlanetProjector> projections = new ArrayList<>();
     private static TileEntitySpecialRenderer<PlanetProjector> projector;
     private static final TileEntitySpecialRenderer<PlanetProjector> TABLE =
             new TileEntitySpecialRenderer<PlanetProjector>() {
@@ -111,7 +145,9 @@ final class StationStrips extends TileEntityPanelLightRenderer {
             boolean chart = StationOrbit.CHART.equals(tile.getPos()) && StationOrbit.chartInstalled;
             // A projection cannot cast a shadow. Test the entire rotating globe and its
             // orbit, not the projector block hidden under the glass table.
-            if (StationSky.shadowPass() || hidden(te, partial, chart ? 2.55 : 1.56, chart ? 2.3 : 1.2)) return;
+            if (damage >= 0 || StationSky.shadowPass()
+                    || hidden(te, partial, chart ? 2.55 : 1.56, chart ? 2.3 : 1.2)) return;
+            if (!projections.contains(te)) projections.add(te);
             if (!chart) {
                 projector.render(te, x, y, z, partial, damage, alpha);
                 return;
@@ -131,6 +167,7 @@ final class StationStrips extends TileEntityPanelLightRenderer {
         // Called at the end of the client tick. Redstone advances per tick,
         // whereas each shadow and colour pass used to probe up to 30 neighbours.
         STRIPS.enabled.clear();
+        lampPower.clear();
         occlusion.clear();
         if (orbit == (original != null)) return;
         TileEntitySpecialRenderer<TileEntityPanelLight> current =
@@ -172,6 +209,15 @@ final class StationStrips extends TileEntityPanelLightRenderer {
         }
     }
 
+    private static Frustum camera() {
+        if (camera == null) {
+            camera = new Frustum();
+            camera.setPosition(TileEntityRendererDispatcher.staticPlayerX,
+                    TileEntityRendererDispatcher.staticPlayerY, TileEntityRendererDispatcher.staticPlayerZ);
+        }
+        return camera;
+    }
+
     // Require a solid floor or wall across the entire projected fixture.
     // A view through a cutout, a window or a gap remains visible.
     static boolean hidden(TileEntity tile, float partial) {
@@ -186,6 +232,12 @@ final class StationStrips extends TileEntityPanelLightRenderer {
                 || mc.getRenderViewEntity() != mc.player || mc.gameSettings.thirdPersonView != 0
                 || mc.player.isRiding() || mc.player.isPlayerSleeping() || StationSky.shadowPass()) return false;
         BlockPos pos = tile.getPos();
+        // Actinium can submit a whole 16-block section for one visible corner.
+        // Check the complete fixture before a wall trace. The camera changes
+        // with yaw even when the player's feet have not moved.
+        double cx = pos.getX() + .5, cy = pos.getY() + height, cz = pos.getZ() + .5;
+        double r = radius + .25;
+        if (!camera().isBoxInFrustum(cx - r, cy - r, cz - r, cx + r, cy + r, cz + r)) return true;
         double x = mc.player.lastTickPosX + (mc.player.posX - mc.player.lastTickPosX) * partial;
         double y = mc.player.lastTickPosY + (mc.player.posY - mc.player.lastTickPosY) * partial + mc.player.getEyeHeight();
         double z = mc.player.lastTickPosZ + (mc.player.posZ - mc.player.lastTickPosZ) * partial;
@@ -199,7 +251,7 @@ final class StationStrips extends TileEntityPanelLightRenderer {
         }
         Boolean previous = occlusion.get(tile);
         if (previous != null) return previous;
-        double dx = pos.getX() + .5 - x, dy = pos.getY() + height - y, dz = pos.getZ() + .5 - z;
+        double dx = cx - x, dy = cy - y, dz = cz - z;
         double d = Math.max(Math.abs(dx), Math.max(Math.abs(dy), Math.abs(dz)));
         if (!(d >= 5 && d <= 512)) return false;
         boolean blocked = d == Math.abs(dx) ? covered(world, 0, x, y, z, dx, dy, dz, radius)
@@ -270,11 +322,6 @@ final class StationStrips extends TileEntityPanelLightRenderer {
                 && (x + .5) * face.getXOffset() + (y + .5 - mc.player.getEyeHeight()) * face.getYOffset()
                 + (z + .5) * face.getZOffset() > 1) return;
         if (hidden(tile, partial)) return;
-        if (white == null) {
-            white = new DynamicTexture(1, 1);
-            white.getTextureData()[0] = 0xffffffff;
-            white.updateDynamicTexture();
-        }
         Vec3i n = face.getDirectionVec();
         Vec3i u = (face.getAxis() == EnumFacing.Axis.X ? EnumFacing.SOUTH : EnumFacing.EAST).getDirectionVec();
         Vec3i v = n.crossProduct(u);
@@ -285,7 +332,7 @@ final class StationStrips extends TileEntityPanelLightRenderer {
         z += .5 + .51 * n.getZ();
         int color = enabled.computeIfAbsent(tile, TileEntityPanelLight::getEnabled) ? tile.color : 0x181818;
         GlStateManager.disableLighting();
-        GlStateManager.bindTexture(white.getGlTextureId());
+        bindWhite();
         Tessellator tess = Tessellator.getInstance();
         BufferBuilder buf = tess.getBuffer();
         buf.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_TEX_LMAP_COLOR);

@@ -47,6 +47,8 @@ public final class StationLampPlugin implements IFMLLoadingPlugin, IClassTransfo
         if ("net.minecraft.server.management.PlayerChunkMapEntry".equals(mapped)) return initialSend(bytes);
         if ("net.minecraft.client.renderer.tileentity.TileEntityRendererDispatcher".equals(mapped))
             return padPass(bytes);
+        if ("micdoodle8.mods.galacticraft.core.client.render.tile.TileEntityArclampRenderer".equals(mapped))
+            return lampDisplay(bytes);
         if (RENDERER.equals(mapped)) return renderMaterials(bytes);
         if (LOD_QUEUE.equals(mapped)) return deferredLod(bytes);
         if (!LAMP.equals(mapped)) return bytes;
@@ -300,6 +302,42 @@ public final class StationLampPlugin implements IFMLLoadingPlugin, IClassTransfo
                     return writer.toByteArray();
                 }
             }
+        }
+        return bytes;
+    }
+
+    // Keep the GC lamp's real pose and material. Restrict both substitutions
+    // to the known, single glow quad. Other GC versions retain their renderer.
+    private static byte[] lampDisplay(byte[] bytes) {
+        ClassNode node = new ClassNode();
+        new ClassReader(bytes).accept(node, 0);
+        String lamp = LAMP.replace('.', '/');
+        String target = "newearth/preview/StationStrips";
+        for (MethodNode method : node.methods) {
+            if (!method.desc.equals("(L" + lamp + ";DDDFIF)V")) continue;
+            MethodInsnNode power = null, texture = null;
+            for (AbstractInsnNode n : method.instructions.toArray()) {
+                if (!(n instanceof MethodInsnNode)) continue;
+                MethodInsnNode call = (MethodInsnNode)n;
+                if (call.owner.equals(lamp) && call.name.equals("getEnabled") && call.desc.equals("()Z")
+                        && call.getOpcode() == Opcodes.INVOKEVIRTUAL) {
+                    if (power != null) return bytes;
+                    power = call;
+                }
+                if (call.owner.equals("net/minecraft/client/renderer/GlStateManager")
+                        && call.getOpcode() == Opcodes.INVOKESTATIC && call.desc.equals("()V")
+                        && (call.name.equals("disableTexture2D") || call.name.equals("func_179090_x"))) {
+                    if (texture != null || power == null) return bytes;
+                    texture = call;
+                }
+            }
+            if (power == null || texture == null) return bytes;
+            method.instructions.set(power, new MethodInsnNode(Opcodes.INVOKESTATIC, target,
+                    "lampEnabled", "(L" + lamp + ";)Z", false));
+            method.instructions.set(texture, new MethodInsnNode(Opcodes.INVOKESTATIC, target, "lampFace", "()V", false));
+            ClassWriter writer = new ClassWriter(0);
+            node.accept(writer);
+            return writer.toByteArray();
         }
         return bytes;
     }

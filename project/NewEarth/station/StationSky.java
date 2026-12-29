@@ -15,7 +15,6 @@ import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.client.renderer.tileentity.TileEntityRendererDispatcher;
 import net.minecraft.tileentity.TileEntity;
-import newearth.outpost.PlanetProjector;
 import net.minecraftforge.client.IRenderHandler;
 import org.lwjgl.opengl.GL14;
 import static org.lwjgl.opengl.GL11.*;
@@ -285,16 +284,16 @@ final class StationSky extends SkyProviderOrbit {
         planet();
         glPopAttrib();
         // The project's projection rings normally blend without writing depth.
-        // Repaint only sky pixels behind those fine lines using the same renderer.
+        // Repaint only projections actually drawn this frame. No full scan of
+        // loaded tile entities or second rendering of tables outside the view.
         glPushAttrib(GL_VIEWPORT_BIT | GL_DEPTH_BUFFER_BIT);
         try {
             glDepthRange(1, 1);
             glEnable(GL_DEPTH_TEST);
             glDepthFunc(GL_EQUAL);
-            for (TileEntity te : mc.world.loadedTileEntityList) {
-                if (!(te instanceof PlanetProjector) || te.isInvalid()
-                        || mc.getRenderViewEntity() == null
-                        || mc.getRenderViewEntity().getDistanceSq(te.getPos()) > te.getMaxRenderDistanceSquared()) continue;
+            // Resolve inherited methods against Minecraft's mapped class.
+            for (TileEntity te : StationStrips.projections) {
+                if (te.isInvalid() || te.getWorld() != mc.world) continue;
                 TileEntityRendererDispatcher.instance.render(te, partial, -1);
             }
         } finally {
