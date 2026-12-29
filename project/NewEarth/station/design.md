@@ -6,9 +6,9 @@
 
 | 范围 | 功能与入口 | 实现边界 |
 | --- | --- | --- |
-| 正式模组 | [基地设备](../items/README.md#基地与轨道设备)、[探索车](../items/README.md#轻型探索车)、[禁止新建私人站](../src/main/java/newearth/NewEarth.java)，已有站保留 | 双环站尚未并入正式多人服 |
+| 正式模组 | [基地设备](../items/README.md#基地与轨道设备)、[探索车](../items/README.md#轻型探索车)、[禁止新建私人站](../src/main/java/newearth/NewEarth.java)，已有站保留 | 客户端和服务端同步更新，保留已有存档 |
 | 独立样站 | P1 [客梯与换乘](README.md#进入与参观)、P2 [生存建站](README.md#生存建站) | 参观换星只改窗景、屏幕和原装投影 |
-| [生存候选包](README.md#构建) | [公共供氧](#公共供氧)、P3 [调度](README.md#调度与货运)与分梯库存 | 单人和独立服使用同一合并包。多人共享泊位，可同乘，服务器可保持禁飞 |
+| [常规包](README.md#构建) | [公共供氧](#公共供氧)、P3 [调度](README.md#调度与货运)与分梯库存 | 单人和独立服使用同一合并包。多人共享泊位，可同乘，服务器可保持禁飞 |
 | 后续设计 | [货运扩展](#随梯货运)、P4 [飞行器](#飞行器升轨与返航) | 演出分工见[文末](#航行动画与投影) |
 
 [Notion 原稿](https://app.notion.com/p/43d19173c10d818b9445ecb28fdae983)保留概念图、分区估算、取舍和分工。操作以[样站手册](README.md)为准，施工扣料见[工程清单](materials.tsv)。修改设计时同步对应章节，不把旧表的建议工期当作解锁条件。
@@ -107,7 +107,7 @@
 | 专项 | 入口与边界 |
 | --- | --- |
 | 01 星际跃迁 | 复用[火箭渲染](../src/main/java/newearth/client/RocketRenderer.java)和现有模型。[七阶冰蓝星舰](../src/main/java/newearth/client/RocketModel.java)突出加速。[九、十阶发现号](../src/main/java/newearth/client/DiscoveryModel.java)分别表现青蓝等离子通道和紫金引力透镜。跨恒星系才触发。以第三人称为主，九、十阶六席同步。[WarpTravel](../src/main/java/newearth/client/WarpTravel.java) 在选定目的地后盖住画面并独立画船体，[WarpField](../src/main/java/newearth/client/WarpField.java) 与 [WarpCurve](../src/main/java/newearth/client/WarpCurve.java) 是船和空间站共用的光迹与时序。传送仍按原时刻进行，演出等目的地就绪后退出，最长 25 秒。发射控制器路线全员同时开始。星图路线由各人选择时开始，六席共用起始时刻需服务端下发。十阶退出后再显示[终末之诗](../dimension/README.md#抵达流程) |
-| 02 航行与驳接 | [Voyage](Voyage.java) 是不依赖 Minecraft 的航程时序，窗景、舱门、驳接臂、推进器、灯带和屏幕都只读它，由 [VoyageRenderer](VoyageRenderer.java)、[StationSky](StationSky.java) 和 [LiftRenderer](LiftRenderer.java) 绘制。参观档由观景选择驱动。施工档和生存候选包按服务端实际航程播放，中途加入或重连用 `resume` 恢复进度。对接与乘梯权限由服务端判断。总时长、改道和取消由 `stationVoyageCheck` 核对。玩家可自由走动，前后侧窗光迹保持同一航向。保留行星环、母星、窗框遮挡，兼顾光影与 DH |
+| 02 航行与驳接 | [Voyage](Voyage.java) 是不依赖 Minecraft 的航程时序，窗景、舱门、驳接臂、推进器、灯带和屏幕都只读它，由 [VoyageRenderer](VoyageRenderer.java)、[StationSky](StationSky.java) 和 [LiftRenderer](LiftRenderer.java) 绘制。参观档由观景选择驱动。施工档和常规包按服务端实际航程播放，中途加入或重连用 `resume` 恢复进度。对接与乘梯权限由服务端判断。总时长、改道和取消由 `stationVoyageCheck` 核对。玩家可自由走动，前后侧窗光迹保持同一航向。保留行星环、母星、窗框遮挡，兼顾光影与 DH |
 | 03 地面大厅 | [BuildProjection](BuildProjection.java) 保留竣工前的分区施工，竣工后在同一投影台显示所在星球、目标梯、航线和来站驳接。取消室外仰望站体预览 |
 | 04 指挥中心 | 对照 [DisplayArt](DisplayArt.java) 与 [StationDisplays](StationDisplays.java)。低底座展示立体行星、卫星、轨道和目的地。能供三人围看，留出通路与正窗。原装投影、窗景和指挥屏同步，私人投影独立选星 |
 

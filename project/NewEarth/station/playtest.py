@@ -535,7 +535,7 @@ shot warp-10
 }
 
 
-def init_profile(source, survival):
+def init_profile(source):
     if GAME.exists():
         if GAME.resolve() != GAME or not MARKER.is_file() or not (GAME / ".isolated").is_file():
             raise SystemExit(f"Refusing to use unmarked directory {GAME}")
@@ -550,7 +550,7 @@ def init_profile(source, survival):
     for folder in ("config", "mods", "resourcepacks", "shaderpacks"):
         if (source / folder).is_dir():
             shutil.copytree(source / folder, GAME / folder, ignore=shutil.ignore_patterns(
-                "NewEarth-Station*.jar", "qa-windows.jar", *(["NewEarth-[0-9]*.jar"] if survival else [])))
+                "NewEarth-Station*.jar", "qa-windows.jar", "NewEarth-[0-9]*.jar"))
     shutil.copyfile(source / "options.txt", GAME / "options.txt")
     args = args.replace(old, str(GAME).replace("\\", "\\\\"))
     (GAME / "preview.args").write_text('"-Dnewearth.station.test=true"\n' + args, "utf8")
@@ -567,7 +567,7 @@ def launch(options):
     if not options.no_build:
         subprocess.run([str(ROOT / "dependencies/GalaxySpace/gradlew.bat"), "-p", "project/NewEarth",
                         "stationPlaytest", *(["stationSurvival"] if options.survival else []), "--console", "plain"], cwd=ROOT, check=True)
-    init_profile(options.source.resolve(), options.survival)
+    init_profile(options.source.resolve())
     args = (GAME / "preview.args").read_text("utf8").splitlines()
     home_arg = args.index('"--gameDir"') + 1
     if (args[home_arg] != '"' + str(GAME).replace("\\", "\\\\") + '"'
@@ -576,14 +576,15 @@ def launch(options):
     (GAME / "ready").unlink(missing_ok=True)
     if QUEUE.exists():
         raise SystemExit("Unprocessed steps in station-check. Check that instance before restarting.")
-    artifact = "StationSurvival" if options.survival else "StationPreview"
-    for path in (ROOT / f"build/libs/NewEarth-{artifact}-{VERSION}.jar",
-                 CHECK / f"NewEarth-StationTest-{VERSION}.jar"):
+    artifact = "NewEarth" if options.survival else "NewEarth-StationPreview"
+    for path, patterns in (
+            (ROOT / f"build/libs/{artifact}-{VERSION}.jar",
+             ("NewEarth-[0-9]*.jar", "NewEarth-StationSurvival-*.jar", "NewEarth-StationPreview-*.jar")),
+            (CHECK / f"NewEarth-StationTest-{VERSION}.jar", ("NewEarth-StationTest-*.jar",))):
         # A version bump must not load both old and new copies of the test mod.
         if not path.is_file():
             raise SystemExit(f"Missing test artifact {path}")
-        prefix = path.name.removesuffix(f"{VERSION}.jar")
-        for prev in (GAME / "mods").glob(prefix + "*.jar"):
+        for prev in (p for pattern in patterns for p in (GAME / "mods").glob(pattern)):
             if prev.name != path.name and prev.is_file() and prev.resolve() == prev:
                 prev.rename(prev.with_name(prev.name + ".disabled-" + datetime.now().strftime("%Y%m%d-%H%M%S")))
         shutil.copyfile(path, GAME / "mods" / path.name)
@@ -664,7 +665,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("cases", nargs="*", help=" ".join(ROUTES))
     parser.add_argument("--source", type=Path, default=RENDER / "station-interior")
-    parser.add_argument("--survival", action="store_true", help="Run build routes on the bundled NewEarth candidate")
+    parser.add_argument("--survival", action="store_true", help="Run build routes on the regular NewEarth jar")
     parser.add_argument("--no-build", action="store_true", help="Use the existing stationPlaytest artifacts")
     parser.add_argument("--reopen", action="store_true", help="Use the last check save")
     parser.add_argument("--stay", action="store_true", help="Keep client open for more checks")

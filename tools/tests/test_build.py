@@ -99,6 +99,7 @@ class BuildTargetTests(unittest.TestCase):
         (self.newearth / 'gradle.properties').write_text('mod_version=0.1.0\n')
         (self.newearth / 'build/libs').mkdir(parents=True)
         self.emit_newearth = True
+        self.omit_station_file = None
         source=self.newearth / 'src/main/java/newearth/NewEarth.java'
         source.parent.mkdir(parents=True)
         source.write_text('public static final String VERSION = "0.1.0";')
@@ -119,7 +120,13 @@ class BuildTargetTests(unittest.TestCase):
                 with zipfile.ZipFile(self.newearth / 'build/libs/NewEarth-0.1.0.jar', 'w') as jar:
                     jar.writestr('mcmod.info', json.dumps([{'modid': 'newearth', 'version': '0.1.0'}]))
                     jar.writestr('newearth/NewEarth.class', b'entry point')
-                    jar.writestr('META-INF/MANIFEST.MF', 'Manifest-Version: 1.0\nFMLAT: newearth_at.cfg\n')
+                    jar.writestr('META-INF/MANIFEST.MF', 'Manifest-Version: 1.0\nFMLAT: newearth_at.cfg\n'
+                                 'FMLCorePlugin: newearth.PlanetLoadingPlugin\n')
+                    for name in ('newearth/preview/StationPreview.class', 'newearth/preview/StationLampPlugin.class',
+                                 'META-INF/newearth-station.tsv', 'station.orb', 'station.rooms', 'station.air',
+                                 'lift.mesh', 'earth-limb.jpg', 'assets/stationvisit/lang/zh_cn.lang'):
+                        if name != self.omit_station_file:
+                            jar.writestr(name, b'fixture')
                     jar.writestr('META-INF/newearth_at.cfg', b'fixture')
                     terrain=io.BytesIO()
                     with zipfile.ZipFile(terrain,'w') as core:
@@ -193,6 +200,13 @@ class BuildTargetTests(unittest.TestCase):
         self.assertIn('--offline', command)
         self.assertEqual((self.work / 'build/libs/NewEarth-0.1.0.jar').read_bytes(),
                          (self.newearth / 'build/libs/NewEarth-0.1.0.jar').read_bytes())
+
+    def test_newearth_rejects_package_without_survival_manifest(self):
+        self.omit_station_file = 'META-INF/newearth-station.tsv'
+        code, _, error = self.invoke('--target', 'newearth')
+        self.assertEqual(code, 1)
+        self.assertIn(self.omit_station_file, error)
+        self.assertFalse((self.work / 'build/libs').exists())
 
     def test_newearth_rejects_mismatched_metadata_before_export(self):
         self.emit_newearth = False

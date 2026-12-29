@@ -10,7 +10,8 @@ import net.minecraftforge.fml.relauncher.IFMLLoadingPlugin;
 public final class PlanetLoadingPlugin implements IFMLLoadingPlugin {
     public String[] getASMTransformerClass() {
         String[] common = {"newearth.DrawerJeiTransformer", "newearth.DrawerReturnTransformer", "newearth.DrawerTakeTransformer", "newearth.InventoryTweaksTransformer", "newearth.DisenchanterTransformer", "newearth.dimension.HeightTransformer", "newearth.worldgen.IslandTransformer", "newearth.PlanetTransformer", "newearth.ContentTransformer", "newearth.EnvironmentTransformer", "newearth.ManufacturingTransformer", "newearth.OilTransformer", "newearth.CannedFoodTransformer", "newearth.EnergyStoreTransformer", "newearth.AstroMiningTransformer"};
-        if (PlanetLoadingPlugin.class.getResource("/META-INF/newearth-station.tsv") == null) return common;
+        if (PlanetLoadingPlugin.class.getResource("/META-INF/newearth-station.tsv") == null
+                && !Boolean.getBoolean("newearth.station")) return common;
         String[] bundled = java.util.Arrays.copyOf(common, common.length + 1);
         bundled[common.length] = "newearth.preview.StationLampPlugin";
         return bundled;

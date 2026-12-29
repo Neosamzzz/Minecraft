@@ -305,27 +305,23 @@ def stationContent = {
 }
 tasks.register('stationJar', Jar) {
     archiveBaseName = 'NewEarth-StationPreview'
-    from file('station/materials.tsv')
-    manifest { attributes 'FMLCorePlugin': 'newearth.preview.StationLampPlugin',
-            'FMLCorePluginContainsFMLMod': 'true' }
-    configure(stationContent)
-}
-// Explicit candidate build. It replaces the base mod and must not be combined with the tour add-on.
-tasks.register('stationSurvivalJar', Jar) {
-    dependsOn classes
-    archiveBaseName = 'NewEarth-StationSurvival'
     manifest.from jar.manifest
     from sourceSets.main.output
+    from file('station/materials.tsv')
+    configure(stationContent)
+}
+// The regular client/server artifact is also the one exercised by survival checks.
+jar {
     configure(stationContent)
     from('station/materials.tsv') {
         into 'META-INF'
         rename 'materials.tsv', 'newearth-station.tsv'
     }
 }
-reobf { stationJar { }; stationSurvivalJar { } }
+reobf { stationJar { } }
 tasks.register('stationSurvival', Copy) {
-    dependsOn 'reobfStationSurvivalJar'
-    from tasks.named('stationSurvivalJar')
+    dependsOn 'reobfJar'
+    from tasks.named('jar')
     into file('../../build/libs')
 }
 tasks.register('stationPreview', Copy) {

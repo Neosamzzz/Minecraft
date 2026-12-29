@@ -59,6 +59,15 @@ def build(ROOT, run_gradle, env, offline):
         if 'newearth/NewEarth.class' not in jar.namelist():
             raise ValueError('NewEarth artifact has no mod entry point.')
         manifest = jar.read('META-INF/MANIFEST.MF').decode('utf-8')
+        if 'FMLCorePlugin: newearth.PlanetLoadingPlugin' not in manifest:
+            raise ValueError('Missing NewEarth core plugin.')
+        for name in ('newearth/preview/StationPreview.class', 'newearth/preview/StationLampPlugin.class',
+                     'META-INF/newearth-station.tsv', 'station.orb', 'station.rooms', 'station.air',
+                     'lift.mesh', 'earth-limb.jpg', 'assets/stationvisit/lang/zh_cn.lang'):
+            if name not in jar.namelist() or not jar.getinfo(name).file_size:
+                raise ValueError('Missing or empty station resource: ' + name)
+        if 'newearth/preview/StationPlaytest.class' in jar.namelist():
+            raise ValueError('Station test driver must not ship.')
         if 'FMLAT: newearth_at.cfg' not in manifest or 'META-INF/newearth_at.cfg' not in jar.namelist():
             raise ValueError('NewEarth artifact does not declare its access rules.')
         with zipfile.ZipFile(io.BytesIO(jar.read('META-INF/newearth-terrain.jar'))) as terrain:
