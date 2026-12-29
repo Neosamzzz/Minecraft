@@ -26,6 +26,7 @@ public final class ManufacturingProbe {
         hopperOutputs();
         checks += OilWoolProbe.run();
         checks += CannedFoodProbe.run();
+        checks += EnergyStoreProbe.run();
         checks += newearth.outpost.OutpostProbe.run();
         checks += newearth.scout.ScoutProbe.run();
         checks += FlightPackProbe.run(newearth.scout.ScoutProbe.WORLD);
