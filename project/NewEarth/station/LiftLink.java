@@ -51,12 +51,17 @@ public final class LiftLink {
 
     public static final class Instruments implements IMessageHandler<DisplayArt.Readings, IMessage> {
         @Override public IMessage onMessage(DisplayArt.Readings data, MessageContext ctx) {
+            apply(data, ctx);
+            return null;
+        }
+
+        @net.minecraftforge.fml.relauncher.SideOnly(Side.CLIENT)
+        private static void apply(DisplayArt.Readings data, MessageContext ctx) {
             Minecraft mc = Minecraft.getMinecraft();
             mc.addScheduledTask(() -> {
                 if (mc.getConnection() == ctx.netHandler && mc.world != null && StationAir.station(mc.world))
                     DisplayArt.apply(data);
             });
-            return null;
         }
     }
 
@@ -319,6 +324,11 @@ public final class LiftLink {
         }
     }
 
+    @net.minecraftforge.fml.relauncher.SideOnly(net.minecraftforge.fml.relauncher.Side.CLIENT)
+    private static void openGuide(EntityPlayer player) {
+        Minecraft.getMinecraft().displayGuiScreen(new GuiScreenBook(player, StationGuide.book(), false));
+    }
+
     private static boolean press(PlayerInteractEvent e) {
         if (e.getHand() != EnumHand.MAIN_HAND) return false;
         // Vanilla sends the use-item packet before Forge invokes the client hook.
@@ -352,7 +362,7 @@ public final class LiftLink {
             // inventory and saved NBT are untouched. Links only apply in the station.
             if (e.getWorld().isRemote && (view == null || !view.aboard)
                     && e.getWorld().provider instanceof WorldProviderOverworldOrbit)
-                Minecraft.getMinecraft().displayGuiScreen(new GuiScreenBook(e.getEntityPlayer(), StationGuide.book(), false));
+                openGuide(e.getEntityPlayer());
         }
         e.setCancellationResult(EnumActionResult.SUCCESS);
         e.setCanceled(true);

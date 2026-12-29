@@ -316,7 +316,7 @@ enum StationDisplays implements IGameScreen {
         event.setCancellationResult(EnumActionResult.SUCCESS);
         event.setCanceled(true);
         if (event.getWorld().isRemote)
-            Minecraft.getMinecraft().displayGuiScreen(new Pages((TileEntityScreen) tile));
+            Pages.show((TileEntityScreen) tile);
         return true;
     }
 
@@ -361,6 +361,10 @@ enum StationDisplays implements IGameScreen {
         private final int current, original;
         private final List<Integer> channels = new ArrayList<>();
         private final List<String> labels = new ArrayList<>();
+
+        static void show(TileEntityScreen tile) {
+            Minecraft.getMinecraft().displayGuiScreen(new Pages(tile));
+        }
 
         Pages(TileEntityScreen tile) {
             target = tile.getPos();

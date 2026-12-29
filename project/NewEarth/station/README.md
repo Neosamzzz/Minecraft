@@ -158,6 +158,8 @@ py -3 -B project/NewEarth/station/playtest.py --attach port orbit
 
 第一条启动客户端。每轮出现 `STATION PASS` 后可在另一个终端追加下一轮，最后一次省去 `--stay` 就会正常存档退出。只想退出可单独运行 `--attach`。启动默认新建专用测试档，前一份测试档以时间命名保留。需要检查重进时加 `--reopen`。代码未变时用 `--no-build` 复用构建。收货和放火箭会改变测试档，同一存档各跑一次。
 
+双人检查使用独立服和两个不同玩家，三端装相同的生存合并包，仅客户端加测试驱动和 `-Dnewearth.station.test=true`。驱动只在带 `.isolated`、`.station-test` 的 `station-multiplayer/one` 和 `station-multiplayer/two` 工作目录连接 `127.0.0.1:34726` 时操作游戏。在各目录的 `crew.txt` 写一条 UTF-8 指令，等日志出现 `CREW` 再发下一条。用 `status` 核对位置和背包，`open x y z SOUTH` 打开终端或货仓，`dispatch` 调站，`shift 1` 快捷取第二格，`close` 关闭界面。两人进轿厢后由一人依次执行 `aim`、`depart`。用 `quit` 退出测试客户端。
+
 | 路线 | 操作 |
 | --- | --- |
 | `--survival build-start build-finish build-ride build-route` | 独立目录 `station-survival-check` 加载合并包，地球施工、往返、建立月球梯、换泊并核对两处库存与 GC 母星 |

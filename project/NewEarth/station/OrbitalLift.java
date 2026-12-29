@@ -382,7 +382,11 @@ public final class OrbitalLift extends WorldSavedData {
                 } else if (arrive) {
                     passengers.remove(id);
                     release(p, false);
-                } else constrain(p, step);
+                } else {
+                    constrain(p, step);
+                    // The moving cabin has no block floor for vanilla's flight check.
+                    galaxyspace.GalaxySpace.proxy.resetPlayerInAirTime(p);
+                }
             }
             sync(p);
         }

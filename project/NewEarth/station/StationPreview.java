@@ -407,11 +407,16 @@ public final class StationPreview {
             e.setCanceled(true);
             if (control && e.getWorld().isRemote && StationOrbit.panel(tile)
                     && (!CONSTRUCTION || StationOrbit.PANEL.equals(e.getPos()) && StationAir.station(e.getWorld())))
-                Minecraft.getMinecraft().displayGuiScreen(new OrbitScreen());
+                openOrbitScreen();
             return;
         }
         if (control && e.getWorld().provider instanceof WorldProviderOverworldOrbit)
             StationDisplays.open(e, tile);
+    }
+
+    @net.minecraftforge.fml.relauncher.SideOnly(net.minecraftforge.fml.relauncher.Side.CLIENT)
+    private static void openOrbitScreen() {
+        Minecraft.getMinecraft().displayGuiScreen(new OrbitScreen());
     }
 
     // Unloaded lamp blocks may also change air in neighbouring chunks. Restore

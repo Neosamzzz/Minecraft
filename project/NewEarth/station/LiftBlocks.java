@@ -140,6 +140,7 @@ public final class LiftBlocks extends Block {
                 'D', part("galacticraftcore:view_screen", 0)).setRegistryName(base.getRegistryName()));
     }
 
+    @net.minecraftforge.fml.relauncher.SideOnly(net.minecraftforge.fml.relauncher.Side.CLIENT)
     @Override public void addInformation(ItemStack stack, World w, List<String> tips, ITooltipFlag flags) {
         tips.add("§b19 × 19 × 6   §7十二条棱  ·  160 块");
         tips.add("§7南侧入口留 3 格，上方保持净空");

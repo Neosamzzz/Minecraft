@@ -86,9 +86,56 @@ public final class StationPlaytest {
                 && Files.isRegularFile(PROFILE.resolve(".isolated"));
     }
 
+    // Two isolated clients use the same controls as the integrated playtest.
+    private static void crew(Minecraft mc) {
+        wait = 5;
+        Path job = PROFILE.resolve("crew.txt");
+        if (!Files.isRegularFile(job)) return;
+        try {
+            String line = new String(Files.readAllBytes(job), java.nio.charset.StandardCharsets.UTF_8).trim();
+            Files.delete(job);
+            if ("quit".equals(line)) { mc.shutdown(); return; }
+            if (mc.player == null || mc.getConnection() == null) return;
+            java.net.SocketAddress remote = mc.getConnection().getNetworkManager().getRemoteAddress();
+            if (!new java.net.InetSocketAddress("127.0.0.1", 34726).equals(remote)) return;
+            String[] args = line.split(" ");
+            net.minecraft.inventory.Container menu = mc.player.openContainer;
+            switch (args[0]) {
+                case "status": break;
+                case "aim": case "depart": case "open": case "close":
+                    mc.player.inventory.currentItem = 8;
+                    require(step(mc, args), "Control unavailable");
+                    break;
+                case "dispatch":
+                    require(menu instanceof BuildMenu, "Open the terminal first");
+                    mc.playerController.sendEnchantPacket(menu.windowId, 10);
+                    break;
+                case "shift":
+                    require(menu != mc.player.inventoryContainer, "Open storage first");
+                    mc.playerController.windowClick(menu.windowId, Integer.parseInt(args[1]), 0, ClickType.QUICK_MOVE, mc.player);
+                    break;
+                default: throw new IllegalArgumentException(line);
+            }
+            LOG.info("CREW {} dim={} pos={} hp={} menu={} step={} target={} inv={}", line,
+                    mc.player.dimension, mc.player.getPositionVector(), mc.player.getHealth(),
+                    menu.getClass().getSimpleName(), LiftLink.view == null ? "-" : LiftLink.view.step,
+                    LiftLink.snapshot == null ? "-" : LiftLink.snapshot.target,
+                    mc.player.inventory.mainInventory.stream().filter(s -> !s.isEmpty()).toArray());
+        } catch (Exception e) {
+            LOG.error("CREW control failed", e);
+        }
+    }
+
     @SubscribeEvent public static void tick(TickEvent.ClientTickEvent event) {
         if (event.phase != TickEvent.Phase.END || wait-- > 0) return;
         Minecraft mc = Minecraft.getMinecraft();
+        if (PROFILE.getParent() != null && PROFILE.getParent().endsWith("station-multiplayer")
+                && (PROFILE.endsWith("one") || PROFILE.endsWith("two"))
+                && Boolean.getBoolean("newearth.station.test") && mc.gameDir.toPath().toAbsolutePath().normalize().equals(PROFILE)
+                && Files.isRegularFile(PROFILE.resolve(".isolated")) && Files.isRegularFile(PROFILE.resolve(".station-test"))) {
+            crew(mc);
+            return;
+        }
         if (!initialized) {
             if (!profile(mc)) return;
             // Before the integrated server starts. Waiting for a station packet here

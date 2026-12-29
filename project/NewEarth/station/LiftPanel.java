@@ -28,6 +28,7 @@ final class LiftPanel {
         double localY = eye.y + v.y * t - origin.getY() - Y;
         return Math.abs(localX) <= W * .5 && Math.abs(localY) <= H * .5 ? t : -1;
     }
+    @net.minecraftforge.fml.relauncher.SideOnly(net.minecraftforge.fml.relauncher.Side.CLIENT)
     static boolean focused() {
         Minecraft mc = Minecraft.getMinecraft();
         LiftLink.State s = LiftLink.view;
