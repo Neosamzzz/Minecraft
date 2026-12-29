@@ -98,7 +98,7 @@ public final class StationPlaytest {
         }
         if (!StationPreview.running() || mc.world == null || mc.player == null
                 || !(mc.world.provider instanceof WorldProviderOverworldOrbit
-                     || mc.player.dimension == 0 && LiftLink.view != null)
+                     || StationPreview.constructing() || mc.player.dimension == 0 && LiftLink.view != null)
                 || !mc.isIntegratedServerRunning() || mc.getIntegratedServer() == null
                 || !StationPreview.SAVE.equals(mc.getIntegratedServer().getFolderName())) return;
         try {
@@ -171,10 +171,11 @@ public final class StationPlaytest {
             try {
                 EntityPlayerMP player = server.getPlayerList().getPlayerByUUID(id);
                 require(StationPreview.running() && server.isSinglePlayer() && player != null
-                        && (player.world.provider instanceof WorldProviderOverworldOrbit || player.dimension == 0)
+                        && (player.world.provider instanceof WorldProviderOverworldOrbit || player.dimension == 0 || StationPreview.constructing())
                         && StationPreview.SAVE.equals(server.getFolderName()), "Left isolated station");
                 test.accept(player);
             } catch (RuntimeException | LinkageError e) {
+                LOG.error("Server step failed", e);
                 fault = e.toString();
             }
         });
@@ -264,6 +265,80 @@ public final class StationPlaytest {
 
     private static boolean step(Minecraft mc, String[] a) throws Exception {
         switch (a[0]) {
+            case "materials":
+                ConstructionCheck.materials();
+                break;
+            case "frame":
+                server(mc, p -> ConstructionCheck.frame(p, a[1]));
+                wait = 90;
+                break;
+            case "blocked":
+                server(mc, ConstructionCheck::blocked);
+                break;
+            case "formed":
+                if (LiftLink.snapshot == null || LiftLink.snapshot.sites.isEmpty()) return false;
+                require(LiftLink.view == null && !LiftLink.snapshot.installed, "Unlocked before construction");
+                wait = 33;
+                break;
+            case "focus":
+                server(mc, ConstructionCheck::focus);
+                wait = 45;
+                break;
+            case "manifest":
+                return mc.currentScreen instanceof BuildScreen;
+            case "submit":
+                require(mc.currentScreen instanceof BuildScreen, "No construction console");
+                GuiScreen ui = mc.currentScreen;
+                int cw = Math.min(430, ui.width - 10);
+                int ch = 93 + Math.max(5, Math.min(10, (ui.height - 103) / 21)) * 21;
+                click(ui, (ui.width - cw) / 2 + cw - 50, (ui.height - ch) / 2 + ch - 20);
+                wait = 22;
+                break;
+            case "count":
+                return LiftLink.snapshot.bill.delivered(-1) == Integer.parseInt(a[1]);
+            case "feed":
+                server(mc, ConstructionCheck::feed);
+                break;
+            case "framefill":
+                server(mc, p -> ConstructionCheck.fill(p, false));
+                break;
+            case "sample":
+                int[] ledger = LiftLink.snapshot.bill.amounts.clone();
+                server(mc, p -> ConstructionCheck.sample(p, ledger));
+                break;
+            case "partial":
+                if (LiftLink.snapshot == null || !LiftLink.snapshot.bill.trusses()) return false;
+                ConstructionCheck.restore(LiftLink.snapshot.sites.get(0).centre);
+                require(!LiftLink.snapshot.bill.complete() && LiftLink.view == null, "Expected partial build");
+                LOG.info("PARTIAL {}/{} delivered", LiftLink.snapshot.bill.delivered(-1), StationBill.TOTAL[8]);
+                wait = 31;
+                break;
+            case "finishbill":
+                server(mc, p -> ConstructionCheck.fill(p, true));
+                wait = 65;
+                break;
+            case "ready":
+                if (LiftLink.snapshot == null) return false;
+                require(!LiftLink.snapshot.paused, "Construction suspended");
+                if (!LiftLink.snapshot.installed || LiftLink.view == null) return false;
+                ConstructionCheck.restore(LiftLink.view.site.centre);
+                require(LiftLink.snapshot.bill.complete() && LiftLink.snapshot.sites.size() == 1, "Incomplete build");
+                LOG.info("BUILT {} at {} -> orbit {}", LiftLink.view.site.planet,
+                        LiftLink.view.site.centre, LiftLink.view.orbit);
+                break;
+            case "board":
+                server(mc, ConstructionCheck::board);
+                wait = 40;
+                break;
+            case "freight":
+                server(mc, p -> ConstructionCheck.freight(p, a[1]));
+                break;
+            case "checkhold":
+                if (!(mc.currentScreen instanceof net.minecraft.client.gui.inventory.GuiChest)) return false;
+                require(mc.player.openContainer.inventorySlots.size() == 27 + 36, "Expected one cargo hold");
+                ItemStack cargo = mc.player.openContainer.getSlot(0).getStack();
+                require(cargo.getCount() == 16 && "地面样本".equals(cargo.getDisplayName()), "Missing freight in UI");
+                break;
             case "station":
                 if (mc.world.provider instanceof WorldProviderOverworldOrbit) return true;
                 if (attempts == 0) {
@@ -300,9 +375,10 @@ public final class StationPlaytest {
                 break;
             case "aim":
                 Vec3d eye = mc.player.getPositionEyes(1);
-                double targetX = .5 + LiftPanel.X * LiftPanel.R - eye.x;
-                double targetZ = .5 - .5 * LiftPanel.R - eye.z;
-                double targetY = (mc.player.dimension == 0 ? OrbitalLift.G : OrbitalLift.O) + LiftPanel.Y - eye.y;
+                BlockPos origin = OrbitalLift.anchor(mc.world);
+                double targetX = origin.getX() + .5 + LiftPanel.X * LiftPanel.R - eye.x;
+                double targetZ = origin.getZ() + .5 - .5 * LiftPanel.R - eye.z;
+                double targetY = origin.getY() + LiftPanel.Y - eye.y;
                 mc.player.rotationYaw = (float) -Math.toDegrees(Math.atan2(targetX, targetZ));
                 mc.player.rotationPitch = (float) -Math.toDegrees(Math.atan2(targetY, Math.hypot(targetX, targetZ)));
                 LOG.info("AIM at {}, panel range={}", mc.player.getPositionVector(), LiftPanel.ray(mc.player));
@@ -329,7 +405,7 @@ public final class StationPlaytest {
                 wait = stop ? 14 : 0;
                 return stop;
             case "depart":
-                require(Math.abs(mc.player.posZ - .8) < .65, "Slid away from panel stop at " + mc.player.getPositionVector());
+                require(Math.abs(mc.player.posZ - OrbitalLift.anchor(mc.world).getZ() - .8) < .65, "Slid away from panel stop at " + mc.player.getPositionVector());
                 require(OrbitalLift.inside(mc.player) && LiftPanel.focused(), "Panel out of reach at "
                         + mc.player.getPositionVector() + ", aim=" + LiftPanel.ray(mc.player));
                 luggage = mc.player.inventory.writeToNBT(new NBTTagList());
@@ -352,20 +428,21 @@ public final class StationPlaytest {
                 if (!trip.here(mc.player.dimension) || mc.world.provider.getDimension() != mc.player.dimension)
                     return false;
                 if (mc.player.dimension != boardingDim && crossed == 0) {
-                    require(Math.hypot(mc.player.posX - .5, mc.player.posZ - .5) < 4.6
+                    BlockPos arrival = OrbitalLift.anchor(mc.world);
+                    require(Math.hypot(mc.player.posX - arrival.getX() - .5, mc.player.posZ - arrival.getZ() - .5) < 4.6
                             && mc.player.posY > 30 && Math.abs(mc.player.posY
-                                - OrbitalLift.altitude(trip.step, mc.player.dimension != 0)) < 1.2,
+                                - OrbitalLift.height(trip.step, OrbitalLift.anchor(mc.world))) < 1.2,
                             "Arrived outside the cabin at " + mc.player.getPositionVector());
                     crossed = 1;
                     LOG.info("CROSS dim={} at {} tick={}", mc.player.dimension, mc.player.getPositionVector(), trip.step);
                 }
-                int progress = boardingDim == 0 ? trip.step : OrbitalLift.TRIP - trip.step;
+                int progress = boardingDim == trip.site.dimension ? trip.step : OrbitalLift.TRIP - trip.step;
                 if (progress < Integer.parseInt(a[1])) {
                     wait = 3;
                     return false;
                 }
                 require(trip.here(mc.player.dimension) && mc.player.posY > 30
-                        && Math.abs(mc.player.posY - OrbitalLift.altitude(trip.step, mc.player.dimension != 0)) < 1.2,
+                        && Math.abs(mc.player.posY - OrbitalLift.height(trip.step, OrbitalLift.anchor(mc.world))) < 1.2,
                         "Lost moving deck at " + mc.player.getPositionVector());
                 break;
             case "land":
@@ -446,10 +523,12 @@ public final class StationPlaytest {
                 ImageIO.write(ScreenShotHelper.createScreenshot(mc.displayWidth, mc.displayHeight, mc.getFramebuffer()),
                         "png", OUTPUT.resolve(a[1] + ".png").toFile());
                 break;
+            case "openbuild":
             case "open":
-                BlockPos p = pos(a);
+                boolean engineering = a[0].equals("openbuild");
+                BlockPos p = engineering ? LiftLink.snapshot.sites.get(0).terminal() : pos(a);
                 if (!mc.world.isBlockLoaded(p) || mc.world.getTileEntity(p) == null) return false;
-                EnumFacing face = EnumFacing.valueOf(a[4]);
+                EnumFacing face = engineering ? EnumFacing.SOUTH : EnumFacing.valueOf(a[4]);
                 mc.playerController.processRightClickBlock(mc.player, mc.world, p, face,
                         new Vec3d(p).add(.5, .5, .5).add(new Vec3d(face.getDirectionVec()).scale(.5)), EnumHand.MAIN_HAND);
                 wait = 25;

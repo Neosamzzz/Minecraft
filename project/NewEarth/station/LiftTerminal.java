@@ -66,13 +66,14 @@ final class LiftTerminal {
         te.markDirty();
         w.notifyBlockUpdate(at, state, state, 2);
     }
-    static void mount(WorldServer w, BlockPos target, IBlockState state) {
+    void mount(BlockPos local, IBlockState state) {
+        BlockPos target = local.add(offset);
         if (state.getBlock() != panel) {
             if (w.getBlockState(target) != state) w.setBlockState(target, state, 2);
             return;
         }
-        int x = target.getX(), z = target.getZ(), a = Math.abs(x);
-        int y = target.getY() - G;
+        int x = local.getX(), z = local.getZ(), a = Math.abs(x);
+        int y = local.getY() - G;
         boolean low = y < 0, roof = y >= 4;
         EnumFacing face = low ? EnumFacing.UP
                 : roof        ? EnumFacing.DOWN
@@ -85,17 +86,21 @@ final class LiftTerminal {
     }
 
     final WorldServer w;
+    final LiftSite site;
+    final BlockPos offset;
     final IBlockState snow = aluminium, white = alloy, pillar = lattice, steel = alloy, dark = frame,
                       teal = cobalt, gray = deck, slab = sill, space;
-    LiftTerminal(WorldServer world) {
-        if (!StationPreview.running() || world.provider.getDimension() != 0)
+    LiftTerminal(WorldServer world, LiftSite site) {
+        if (!StationPreview.running() || world.provider.getDimension() != site.dimension)
             throw new IllegalArgumentException("Only the private test plot");
         w = world;
+        this.site = site;
+        offset = site.centre.subtract(LiftSite.ISLAND.centre);
         space = block(GC + "space_glass_clear").getDefaultState();
     }
     void place(int x, int y, int z, IBlockState state) {
         BlockPos target = new BlockPos(x, G + y, z);
-        mount(w, target, state);
+        mount(target, state);
     }
     static IBlockState stair(Block s, EnumFacing side, boolean top) {
         return s.getDefaultState()
@@ -118,7 +123,8 @@ final class LiftTerminal {
         }
         place(x, -1, z, base);
     }
-    void build() {
+    void levelIsland() {
+        if (StationPreview.CONSTRUCTION || site != LiftSite.ISLAND) throw new IllegalStateException("Preview only");
         // Called once while assembling a new preview, never when a save is opened.
         // Finish population on both sides of the x=0 chunk seam before levelling the site.
         for (int x = -2; x <= 1; x++)
@@ -136,6 +142,9 @@ final class LiftTerminal {
                 for (int y = Math.max(G + 16, h); y >= G - 1; y--)
                     w.setBlockState(new BlockPos(x, y, z), Blocks.AIR.getDefaultState(), 2);
             }
+    }
+
+    void build() {
         for (int z = -6; z <= 12; z++)
             for (int x = -9; x <= 9; x++) {
                 int a = Math.abs(x);
@@ -251,6 +260,7 @@ final class LiftTerminal {
             if (a < 3) place(x, -1, 14, stair(stairs, EnumFacing.NORTH, false));
             tile(x, 13);
             if (a <= 2) {
+                if (StationPreview.CONSTRUCTION) continue;
                 place(x, -2, 15, a == 2 ? teal : gray);
                 place(x, -2, 16, a == 2 ? dark : snow);
                 place(x, -2, 17, a == 2 ? teal : gray);
@@ -269,20 +279,31 @@ final class LiftTerminal {
             place(right, 0, 8, dx == 0 ? frame : stair(stairs, EnumFacing.NORTH, true));
             place(right, 3, 7, cap);
         }
-        lamp(w, new BlockPos(5, G, 8), EnumFacing.SOUTH, PanelType.SF, frame, 0x51dbe3);
+        lamp(w, site.terminal(), EnumFacing.SOUTH, PanelType.SF, frame, 0x51dbe3);
         for (int side : new int[] {-1, 1}) {
             int x = side * 5;
             place(x, 4, 7, aluminium);
-            lamp(w, new BlockPos(x, G + 4, 8), EnumFacing.DOWN, PanelType.LINEAR, frame, 0xdaefff);
+            lamp(w, site.centre.add(x, 4, 8), EnumFacing.DOWN, PanelType.LINEAR, frame, 0xdaefff);
             place(side * 3, 1, 6, aluminium);
             place(side * 3, 2, 6, aluminium);
         }
 
         IBlockState display = block(GC + "view_screen").getStateFromMeta(EnumFacing.SOUTH.getIndex());
-        NAMES.forEach((pos, title) -> {
+        NAMES.forEach((local, title) -> {
+            BlockPos pos = local.add(offset);
+            if (StationPreview.CONSTRUCTION && local.getX() == 5) return;
             w.setBlockState(pos, display, 2);
             StationDisplays.identify(w.getTileEntity(pos), title);
             w.notifyBlockUpdate(pos, display, display, 2);
         });
+        if (StationPreview.CONSTRUCTION) {
+            w.setBlockState(site.terminal(), LiftBlocks.terminal.getDefaultState(), 2);
+            w.setBlockState(site.freight(), LiftBlocks.freight.getDefaultState(), 2);
+            // Recess both pickup and the projection into the existing service bays.
+            place(5, 1, 6, frame);
+            place(5, 2, 6, frame);
+            place(5, 1, 7, frame);
+            place(5, 2, 7, frame);
+        }
     }
 }

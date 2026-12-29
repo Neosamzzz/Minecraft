@@ -386,6 +386,11 @@ def main():
     check_guide()
     print(f"{len(ROOMS)} locations, 8 spokes, 3 rings, {pads} pads, {panels} screens and construction envelopes checked")
     export(args.output)
+    # Projection and playable floor plan share the same room positions. The construction
+    # manifest numbers the structural zone first, layout.py numbers it last.
+    args.output.with_suffix(".rooms").write_text("".join(
+        f"{(r.zone + 1) % 8} {r.x} {r.y} {r.z} {r.w} {r.h} {r.d}\n"
+        for r in ROOMS.values()), encoding="ascii")
 
 
 if __name__ == "__main__":

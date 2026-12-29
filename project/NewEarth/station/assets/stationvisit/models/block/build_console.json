@@ -1,0 +1,12 @@
+{
+  "parent": "block/cube",
+  "textures": {
+    "particle": "newearth:blocks/facility_side",
+    "down": "newearth:blocks/facility_side",
+    "up": "newearth:blocks/planet_projector",
+    "north": "newearth:blocks/facility_side",
+    "south": "newearth:blocks/order_filler",
+    "east": "newearth:blocks/facility_side",
+    "west": "newearth:blocks/facility_side"
+  }
+}

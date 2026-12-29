@@ -99,7 +99,7 @@ public final class LiftRenderer {
         }
         loaded = true;
     }
-    private static void enter() {
+    static void enter() {
         glPushAttrib(GL_ALL_ATTRIB_BITS);
         glPushMatrix();
         GL13.glActiveTexture(GL13.GL_TEXTURE1);
@@ -304,27 +304,44 @@ public final class LiftRenderer {
 
     @SubscribeEvent(priority = EventPriority.LOW)
     public static void render(RenderWorldLastEvent event) {
-        LiftLink.State trip = LiftLink.view;
-        if (trip == null) return;
         Minecraft mc = Minecraft.getMinecraft();
         Entity camera = mc.getRenderViewEntity();
         if (mc.world == null || mc.player == null || camera == null) return;
         int dim = mc.world.provider.getDimension();
-        boolean orbit = dim == trip.orbit;
-        if (!orbit && dim != 0) return;
         float t = event.getPartialTicks();
         double x = camera.lastTickPosX + (camera.posX - camera.lastTickPosX) * t - .5;
         double y = camera.lastTickPosY + (camera.posY - camera.lastTickPosY) * t;
         double z = camera.lastTickPosZ + (camera.posZ - camera.lastTickPosZ) * t - .5;
+        LiftLink.Project project = LiftLink.snapshot;
+        if (project != null) {
+            for (int i = 0; i < project.sites.size(); i++) {
+                LiftSite site = project.sites.get(i);
+                if (site.dimension != dim) continue;
+                BlockPos p = site.centre;
+                double dx = x - p.getX(), dy = y - p.getY() + G, dz = z - p.getZ();
+                if (Math.abs(dx - 5) < 22 && Math.abs(dz - 8) < 22 && Math.abs(dy - G) < 12)
+                    BuildProjection.draw(project, dx, dy - G, dz, mc.world.getTotalWorldTime() + t);
+                if (i != 0 || !project.installed) renderSite(null, false, false, dx, dy, dz);
+            }
+        }
+        LiftLink.State trip = LiftLink.view;
+        if (trip == null) return;
+        boolean orbit = dim == trip.orbit;
+        if (!orbit && dim != trip.site.dimension) return;
+        BlockPos offset = orbit ? BlockPos.ORIGIN : trip.site.centre.subtract(LiftSite.ISLAND.centre);
+        renderSite(trip, orbit, trip.aboard && camera == mc.player,
+                x - offset.getX(), y - offset.getY(), z - offset.getZ());
+    }
+
+    private static void renderSite(LiftLink.State trip, boolean orbit, boolean ride, double x, double y, double z) {
         double distance = Math.hypot(x, z);
-        if (orbit && (distance > 512 || !mc.world.isBlockLoaded(new BlockPos(0, O, 0)))) return;
-        boolean ride = trip.aboard && camera == mc.player;
+        if (orbit && (distance > 512 || !Minecraft.getMinecraft().world.isBlockLoaded(LiftSite.DOCK))) return;
         if (!ride && outsideView(x, y, z, orbit)) return;
-        boolean here = trip.here(dim);
+        boolean here = trip != null && trip.here(orbit ? trip.orbit : trip.site.dimension);
         double floor = orbit ? O : G;
-        double carY = ride ? y : altitude(trip.step, orbit);
-        double open = OrbitalLift.door(trip.step, trip.direction, orbit);
-        double shade = ease((trip.step - 496) / 36.) * (1 - ease((trip.step - 572) / 34.));
+        double carY = ride ? y : here ? altitude(trip.step, orbit) : floor;
+        double open = trip == null ? 0 : OrbitalLift.door(trip.step, trip.direction, orbit);
+        double shade = trip == null ? 0 : ease((trip.step - 496) / 36.) * (1 - ease((trip.step - 572) / 34.));
         boolean outside = !ride && (distance > 5.6 || y > floor + 4.6 || y < floor - 1);
         enter();
         try {
@@ -332,7 +349,7 @@ public final class LiftRenderer {
             glEnable(GL_DEPTH_TEST);
             glDepthFunc(GL_LEQUAL);
             glTranslated(-x, floor - y, -z);
-            if (orbit && !ride && StationOrbit.view == OrbitSurface.EARTH && !StationSky.travelling()) {
+            if (orbit && !ride && StationOrbit.view == trip.site.planet && !StationSky.travelling()) {
                 // The fixed guides end at Y31. Continue below the GC return plane
                 // visually, with the same locking rings as the surface shaft.
                 glPushMatrix();

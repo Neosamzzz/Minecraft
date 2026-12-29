@@ -19,12 +19,13 @@ final class LiftPanel {
         Vec3d eye = p.getPositionEyes(1), v = p.getLook(1);
         double a = v.x * X - v.z * .5;
         if (a < .21) return -1;
-        double dx = eye.x - .5, dz = eye.z - .5, t = (R - X * dx + dz * .5) / a;
+        net.minecraft.util.math.BlockPos origin = anchor(p.world);
+        double dx = eye.x - origin.getX() - .5, dz = eye.z - origin.getZ() - .5, t = (R - X * dx + dz * .5) / a;
         // Use the usual block reach on both sides, including the extra half
         // block in creative. The operator must still be inside and aim at glass.
         if (t < .03 || t > (p.capabilities.isCreativeMode ? 5 : 4.5)) return -1;
         double localX = .5 * (dx + t * v.x) + X * (dz + t * v.z);
-        double localY = eye.y + v.y * t - (p.dimension != 0 ? O : G) - Y;
+        double localY = eye.y + v.y * t - origin.getY() - Y;
         return Math.abs(localX) <= W * .5 && Math.abs(localY) <= H * .5 ? t : -1;
     }
     static boolean focused() {
@@ -69,7 +70,8 @@ final class LiftPanel {
         for (int i = 0; i < 4; i++)
             rectangle(g, i < 3 ? signal : 0x47636c, 246 + i * 12, 46 - i * 5, 7, 6 + i * 5);
         rectangle(g, 0x436271, 29, 67, 262, 3);
-        words(g, white, sans, 48, up ? "双环空间站" : "地球地面站", 160, 135, true);
+        String destination = up ? "双环空间站" : LiftLink.view.site.planet.title + "地面站";
+        words(g, white, sans, Math.min(48, 278 / destination.length()), destination, 160, 135, true);
         words(g, mist, mono, 23, up ? "ORBITAL STATION" : "GROUND STATION", 160, 170, true);
         // A luminous, stepped direction mark over a quiet line drawing of the horizon.
         g.setColor(new Color(0x478294));

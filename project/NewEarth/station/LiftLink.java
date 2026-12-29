@@ -28,6 +28,7 @@ import net.minecraftforge.fml.relauncher.Side;
 public final class LiftLink {
     static final int PRESS = 1, CALL = 2, READY = 3;
     static State view;
+    static Project snapshot;
     private static SimpleNetworkWrapper channel;
     private static boolean reported;
 
@@ -35,10 +36,13 @@ public final class LiftLink {
         channel = NetworkRegistry.INSTANCE.newSimpleChannel("ne_preview_lift");
         channel.registerMessage(Receive.class, State.class, 0, Side.CLIENT);
         channel.registerMessage(Handle.class, Action.class, 1, Side.SERVER);
+        channel.registerMessage(ProjectClient.class, Project.class, 2, Side.CLIENT);
+        channel.registerMessage(SubmitServer.class, Submit.class, 3, Side.SERVER);
     }
 
     static void reset() {
         view = null;
+        snapshot = null;
         reported = false;
     }
 
@@ -46,16 +50,98 @@ public final class LiftLink {
         Minecraft.getMinecraft().addScheduledTask(LiftLink::reset);
     }
 
+    private static void writeSite(ByteBuf buf, LiftSite site) {
+        buf.writeInt(site.dimension).writeLong(site.centre.toLong()).writeByte(site.planet.ordinal());
+    }
+
+    private static LiftSite readSite(ByteBuf buf) {
+        return new LiftSite(buf.readInt(), BlockPos.fromLong(buf.readLong()), OrbitSurface.values()[buf.readUnsignedByte()]);
+    }
+
+    public static final class Project implements IMessage {
+        final java.util.List<LiftSite> sites = new java.util.ArrayList<>();
+        final StationBill bill = new StationBill();
+        boolean installed, paused;
+        int accepted;
+        @Override public void toBytes(ByteBuf b) {
+            b.writeInt(accepted).writeBoolean(installed).writeBoolean(paused).writeInt(sites.size());
+            for (LiftSite site : sites) writeSite(b, site);
+            for (int n : bill.amounts) b.writeShort(n);
+        }
+        @Override public void fromBytes(ByteBuf b) {
+            accepted = b.readInt();
+            installed = b.readBoolean();
+            paused = b.readBoolean();
+            int count = b.readInt();
+            if (count < 0 || count > (b.readableBytes() - bill.amounts.length * 2) / 13)
+                throw new IllegalArgumentException("Invalid station ledger");
+            for (int i = 0; i < count; i++) sites.add(readSite(b));
+            for (int i = 0; i < bill.amounts.length; i++) bill.amounts[i] = b.readUnsignedShort();
+        }
+    }
+
+    static void project(EntityPlayerMP player, java.util.List<LiftSite> sites, int[] amounts,
+            boolean installed, boolean paused, int accepted) {
+        Project message = new Project();
+        message.sites.addAll(sites);
+        message.accepted = accepted;
+        message.installed = installed;
+        message.paused = paused;
+        System.arraycopy(amounts, 0, message.bill.amounts, 0, amounts.length);
+        channel.sendTo(message, player);
+    }
+
+    public static final class ProjectClient implements IMessageHandler<Project, IMessage> {
+        @Override public IMessage onMessage(Project next, MessageContext context) {
+            Minecraft mc = Minecraft.getMinecraft();
+            mc.addScheduledTask(() -> {
+                if (mc.getConnection() == null || mc.getConnection() != context.netHandler) return;
+                snapshot = next;
+                if (mc.currentScreen instanceof BuildScreen)
+                    ((BuildScreen)mc.currentScreen).updated(next.accepted);
+            });
+            return null;
+        }
+    }
+
+    public static final class Submit implements IMessage {
+        BlockPos pos;
+        int zone;
+        @Override public void toBytes(ByteBuf b) { b.writeLong(pos.toLong()).writeByte(zone); }
+        @Override public void fromBytes(ByteBuf b) { pos = BlockPos.fromLong(b.readLong()); zone = b.readByte(); }
+    }
+
+    static void submit(BlockPos pos, int zone) {
+        Submit req = new Submit();
+        req.pos = pos;
+        req.zone = zone;
+        channel.sendToServer(req);
+    }
+
+    public static final class SubmitServer implements IMessageHandler<Submit, IMessage> {
+        @Override public IMessage onMessage(Submit request, MessageContext context) {
+            EntityPlayerMP p = context.getServerHandler().player;
+            p.getServerWorld().addScheduledTask(() -> {
+                if (p.connection == context.getServerHandler() && p.connection.netManager.isChannelOpen())
+                    StationProject.submit(p, request.pos, request.zone);
+            });
+            return null;
+        }
+    }
+
     public static final class State implements IMessage {
+        LiftSite site;
         int orbit, step, direction;
         boolean aboard, noGravity;
 
-        boolean here(int dim) { return dim == (step >= OrbitalLift.CROSS ? orbit : 0); }
+        boolean here(int dim) { return dim == (step >= OrbitalLift.CROSS ? orbit : site.dimension); }
 
         @Override public void toBytes(ByteBuf buf) {
+            writeSite(buf, site);
             buf.writeInt(orbit).writeShort(step).writeByte(direction).writeBoolean(aboard).writeBoolean(noGravity);
         }
         @Override public void fromBytes(ByteBuf buf) {
+            site = readSite(buf);
             orbit = buf.readInt();
             step = buf.readUnsignedShort();
             direction = buf.readByte();
@@ -64,9 +150,10 @@ public final class LiftLink {
         }
     }
 
-    static void send(EntityPlayerMP p, int orbit, int step, int direction, boolean aboard) {
+    static void send(EntityPlayerMP p, int orbit, LiftSite site, int step, int direction, boolean aboard) {
         State state = new State();
         state.orbit = orbit;
+        state.site = site;
         state.step = step;
         state.direction = direction;
         state.aboard = aboard;
@@ -136,8 +223,8 @@ public final class LiftLink {
         if (crossing && !reported && mc.currentScreen == null
                 && mc.world.provider.getDimension() == mc.player.dimension
                 && mc.world.isBlockLoaded(new BlockPos(mc.player))
-                && mc.world.getBlockState(new BlockPos(0, (mc.player.dimension == 0
-                    ? OrbitalLift.G : OrbitalLift.O) - 1, 8)).isFullCube()) {
+                && OrbitalLift.anchor(mc.world) != null
+                && mc.world.getBlockState(OrbitalLift.anchor(mc.world).add(0, -1, 8)).isFullCube()) {
             reported = true;
             request(READY, mc.player);
         }

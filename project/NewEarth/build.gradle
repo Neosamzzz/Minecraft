@@ -247,7 +247,7 @@ tasks.register('rocketClient', Copy) {
     into file('../../build/libs')
 }
 
-// Developer-only single-player preview. No template, hooks or assets in the regular jar.
+// Isolated tour and survival construction profiles. No template, hooks or assets in the regular jar.
 sourceSets {
     station {
         java.srcDir 'station'
@@ -263,9 +263,10 @@ sourceSets {
     }
 }
 def stationLayout = file('../../build/checks/newearth/station/station.orb')
+def stationRooms = file('../../build/checks/newearth/station/station.rooms')
 tasks.register('stationLayout', Exec) {
     inputs.files fileTree('station') { include '*.py', 'StationGuide.java'; exclude 'playtest.py' }
-    outputs.file stationLayout
+    outputs.files stationLayout, stationRooms
     if (System.getProperty('os.name').startsWith('Windows')) {
         commandLine 'py', '-3', '-B', '-X', 'utf8', 'station/build.py'
     } else {
@@ -296,12 +297,14 @@ tasks.register('stationJar', Jar) {
     manifest { attributes 'FMLCorePlugin': 'newearth.preview.StationLampPlugin',
             'FMLCorePluginContainsFMLMod': 'true' }
     from(sourceSets.station.output) { exclude '**/OrbitalAtlas*.class' }
-    from stationLayout
+    from stationLayout, stationRooms
     from(orbitalAtlas) {
         into 'newearth/station'
         include '*.jpg', '*.png'
     }
     from file('station/earth-limb.jpg'), file('station/lift.mesh')
+    from file('station/materials.tsv')
+    from('station/assets') { into 'assets' }
 }
 reobf { stationJar { } }
 tasks.register('stationPreview', Copy) {

@@ -57,18 +57,23 @@ import org.apache.logging.log4j.Logger;
 @Mod.EventBusSubscriber(modid = StationPreview.ID)
 public final class StationPreview {
     public static final String ID = "stationvisit";
-    static final String SAVE = "NE_DoubleRing";
+    static final boolean CONSTRUCTION = Boolean.getBoolean("newearth.station")
+            && Boolean.getBoolean("newearth.station.construction")
+            && new File(Minecraft.getMinecraft().gameDir, ".isolated").isFile();
+    static final boolean SAMPLE = CONSTRUCTION && Boolean.getBoolean("newearth.station.sample");
+    static final String SAVE = !CONSTRUCTION ? "NE_DoubleRing" : SAMPLE ? "NE_ConstructionSample" : "NE_Construction";
     private static final Logger LOG = LogManager.getLogger(ID);
     private static boolean launched;
     private static volatile boolean active, create;
     private static int menuTicks, playerTicks;
-    private static boolean previousEdgeChecks;
+    private static boolean previousEdgeChecks, previousCreation;
     private static final ArrayDeque<Chunk> incoming = new ArrayDeque<>();
     private static final int LIGHT_SCAN_END = 16 * 16 * 16;
     private static Field lightCursor;
     private static boolean vanillaLighting;
 
     static boolean running() { return active; }
+    static boolean constructing() { return active && CONSTRUCTION; }
 
     private static float frameTime;
     private static boolean checkedPads;
@@ -119,14 +124,20 @@ public final class StationPreview {
                 return;
             }
             File save = new File(mc.gameDir, "saves/" + SAVE);
-            create = !save.exists();
-            if (!create && !new File(save, "level.dat").isFile()) {
+            if (SAMPLE && !save.exists()) {
+                LOG.warn("No staged sample in this profile. Leaving the survival world untouched.");
+                return;
+            }
+            create = !save.exists() && !CONSTRUCTION;
+            if (save.exists() && !new File(save, "level.dat").isFile()) {
                 LOG.warn("Existing preview directory is not an intact save; leaving it untouched");
                 return;
             }
-            WorldSettings settings = new WorldSettings(719940303L, GameType.CREATIVE, false, false, WorldType.DEFAULT)
-                    .enableCommands();
-            mc.launchIntegratedServer(SAVE, "NewEarth · 双环空间站", settings);
+            WorldSettings settings = new WorldSettings(719940303L,
+                    CONSTRUCTION ? GameType.SURVIVAL : GameType.CREATIVE, CONSTRUCTION, false, WorldType.DEFAULT);
+            if (!CONSTRUCTION) settings.enableCommands();
+            mc.launchIntegratedServer(SAVE, !CONSTRUCTION ? "NewEarth · 双环空间站"
+                    : SAMPLE ? "NewEarth · 首梯试乘" : "NewEarth · 轨道工程", settings);
         }
         if (active && mc.world != null && mc.player != null && mc.isIntegratedServerRunning()
                 && mc.getIntegratedServer() != null && SAVE.equals(mc.getIntegratedServer().getFolderName())) {
@@ -211,6 +222,18 @@ public final class StationPreview {
         }
     }
 
+    // A single GC orbit hosts the template even for moons without their own satellite type.
+    // The elevator's actual surface endpoint and the sky are stored separately.
+    static WorldServer newOrbit(WorldServer surface, EntityPlayerMP player) {
+        SpaceStationWorldData data = WorldUtil.bindSpaceStationToNewDimension(surface, player, 0);
+        data.setAllowedAll(true);
+        data.setSpaceStationName("NewEarth · 双环空间站");
+        data.markDirty();
+        int dim = GCPlayerStats.get(player).getSpaceStationDimensionData().get(0);
+        DimensionManager.initDimension(dim);
+        return surface.getMinecraftServer().getWorld(dim);
+    }
+
     @SubscribeEvent
     public static void assemble(TickEvent.PlayerTickEvent e) {
         if (!active || !create || e.phase != TickEvent.Phase.END || !(e.player instanceof EntityPlayerMP)) return;
@@ -226,13 +249,8 @@ public final class StationPreview {
         try {
             StationPlan plan = new StationPlan(StationPreview.class.getResourceAsStream("/station.orb"));
             WorldServer surface = server.getWorld(0);
-            SpaceStationWorldData data = WorldUtil.bindSpaceStationToNewDimension(surface, player, 0);
-            data.setAllowedAll(true);
-            data.setSpaceStationName("NewEarth · 双环空间站");
-            data.markDirty();
-            int dim = GCPlayerStats.get(player).getSpaceStationDimensionData().get(0);
-            DimensionManager.initDimension(dim);
-            WorldServer orbit = server.getWorld(dim);
+            WorldServer orbit = newOrbit(surface, player);
+            int dim = orbit.provider.getDimension();
             LOG.info("Assembled orbit {}: {}", dim, plan.install(orbit));
             OrbitalLift.install(surface, dim, player);
             player.inventory.addItemStackToInventory(StationGuide.book());
@@ -250,7 +268,7 @@ public final class StationPreview {
         Minecraft mc = Minecraft.getMinecraft();
         if (!active || mc.world == null) return;
         if (mc.world.provider instanceof WorldProviderOverworldOrbit) StationSky.behindStation(mc, e.getPartialTicks());
-        else if (LiftLink.view == null || mc.world.provider.getDimension() != 0) return;
+        else if (LiftLink.view == null || mc.world.provider.getDimension() != LiftLink.view.site.dimension) return;
         Entity camera = mc.getRenderViewEntity();
         if (camera == null) return;
         float t = e.getPartialTicks();
@@ -311,6 +329,8 @@ public final class StationPreview {
                 || !SAVE.equals(server.getFolderName())
                 || !new File(Minecraft.getMinecraft().gameDir, ".isolated").isFile()) return;
         previousEdgeChecks = ConfigManagerCore.enableSealerEdgeChecks;
+        previousCreation = ConfigManagerCore.disableSpaceStationCreation;
+        if (CONSTRUCTION) ConfigManagerCore.disableSpaceStationCreation = true;
         ConfigManagerCore.enableSealerEdgeChecks = false;
         active = true;
     }
@@ -318,7 +338,8 @@ public final class StationPreview {
     @Mod.EventHandler
     public void register(FMLServerStartingEvent event) {
         if (!active) return;
-        event.registerServerCommand(new StationOrbit.Select());
+        if (!CONSTRUCTION) event.registerServerCommand(new StationOrbit.Select());
+        else StationProject.load(event.getServer().getWorld(0));
         OrbitalLift.load(event.getServer().getWorld(0));
         // GC checks this directory even before it can generate an overworld map.
         File root = DimensionManager.getCurrentSaveRootDirectory();
@@ -365,7 +386,7 @@ public final class StationPreview {
             // The GC area channel is a nameplate, never a floor selector.
             e.setCancellationResult(EnumActionResult.SUCCESS);
             e.setCanceled(true);
-            if (control && e.getWorld().isRemote && StationOrbit.panel(tile))
+            if (!CONSTRUCTION && control && e.getWorld().isRemote && StationOrbit.panel(tile))
                 Minecraft.getMinecraft().displayGuiScreen(new OrbitScreen());
             return;
         }
@@ -402,7 +423,11 @@ public final class StationPreview {
 
     @Mod.EventHandler
     public void stopped(FMLServerStoppedEvent event) {
-        if (active) ConfigManagerCore.enableSealerEdgeChecks = previousEdgeChecks;
+        if (active) {
+            ConfigManagerCore.enableSealerEdgeChecks = previousEdgeChecks;
+            ConfigManagerCore.disableSpaceStationCreation = previousCreation;
+        }
+        StationProject.reset();
         OrbitalLift.reset();
         StationServices.stop();
         StationOrbit.view = OrbitSurface.EARTH;

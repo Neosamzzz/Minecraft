@@ -54,6 +54,10 @@ public final class StationServices {
 
     private StationServices() {}
 
+    public static boolean cabinAir(World world, AxisAlignedBB bounds) {
+        return StationPreview.constructing() && world != null && bounds != null && OrbitalLift.enclosed(world, bounds);
+    }
+
     static void stop() {
         arrivals.clear();
         serverLights.clear();

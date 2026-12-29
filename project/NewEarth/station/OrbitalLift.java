@@ -24,13 +24,14 @@ import net.minecraftforge.fml.common.FMLCommonHandler;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
-/** One car shared by both ends of the isolated Earth route. All trip decisions are server-side. */
+/** One car shared by the first surface terminal and the orbital dock. All trip decisions are server-side. */
 @Mod.EventBusSubscriber(modid = StationPreview.ID)
 public final class OrbitalLift extends WorldSavedData {
     private static final Logger LOG = LogManager.getLogger(StationPreview.ID);
     static final int G = 69, O = 44, TRIP = 900, CROSS = 550;
     private static final String KEY = "newearth_preview_lift", RIDING = "NewEarthPreviewPassenger";
     private static OrbitalLift current;
+    private LiftSite site = LiftSite.ISLAND;
     private int orbit, step, direction;
     private final Set<UUID> passengers = new HashSet<>(), pending = new HashSet<>();
 
@@ -38,11 +39,13 @@ public final class OrbitalLift extends WorldSavedData {
 
     @Override public void readFromNBT(NBTTagCompound tag) {
         orbit = tag.getInteger("Orbit");
+        if (tag.hasKey("Site")) site = LiftSite.load(tag.getCompoundTag("Site"));
         step = tag.getBoolean("Docked") ? TRIP : 0;
     }
 
     @Override public NBTTagCompound writeToNBT(NBTTagCompound tag) {
         tag.setInteger("Orbit", orbit);
+        tag.setTag("Site", site.save());
         // A stopped server parks the car at the nearer end. Each returning rider
         // is put on their own side of the crossing, never in the open shaft.
         tag.setBoolean("Docked", step >= CROSS);
@@ -54,14 +57,52 @@ public final class OrbitalLift extends WorldSavedData {
     }
 
     static void install(WorldServer surface, int dimension, EntityPlayerMP player) {
-        new LiftTerminal(surface).build();
+        LiftTerminal terminal = new LiftTerminal(surface, LiftSite.ISLAND);
+        terminal.levelIsland();
+        terminal.build();
         surface.setSpawnPoint(new BlockPos(0, G - 1, 20));
+        player.connection.setPlayerLocation(.5, G - 1, 22.5, 180, -12);
+        connect(surface, dimension, LiftSite.ISLAND);
+    }
+
+    static void connect(WorldServer earth, int dimension, LiftSite first) {
         current = new OrbitalLift(KEY);
         current.orbit = dimension;
-        surface.getPerWorldStorage().setData(KEY, current);
+        current.site = first;
+        earth.getPerWorldStorage().setData(KEY, current);
         current.markDirty();
-        player.connection.setPlayerLocation(.5, G - 1, 22.5, 180, -12);
-        current.sync(player);
+        for (EntityPlayerMP player : earth.getMinecraftServer().getPlayerList().getPlayers()) current.sync(player);
+    }
+
+    static boolean parked(int dim) {
+        return current != null && current.direction == 0 && current.dimension() == dim;
+    }
+
+    static BlockPos anchor(World world) {
+        if (world.isRemote ? LiftLink.view == null : current == null) return null;
+        int dim = world.provider.getDimension();
+        if (dim == (world.isRemote ? LiftLink.view.orbit : current.orbit)) return LiftSite.DOCK;
+        LiftSite surface = world.isRemote ? LiftLink.view.site : current.site;
+        return dim == surface.dimension ? surface.centre : null;
+    }
+
+    private BlockPos anchor(int dim) { return dim == orbit ? LiftSite.DOCK : site.centre; }
+
+    // The query may be the head or the whole player. Keep the moving volume local
+    // to the deck, with a small overlap at the fixed, pressurised orbital vestibule.
+    static boolean enclosed(World w, AxisAlignedBB box) {
+        BlockPos at = anchor(w);
+        if (at == null) return false;
+        double x = (box.minX + box.maxX) * .5 - at.getX() - .5;
+        double z = (box.minZ + box.maxZ) * .5 - at.getZ() - .5;
+        if (Math.abs(x) > 5.25 || z < -5.25 || z > 7.5) return false;
+        double y = (box.minY + box.maxY) * .5;
+        if (at == LiftSite.DOCK && Math.abs(x) < 1.65 && z > 4 && y >= O && y < O + 3.9)
+            return true;
+        int step = w.isRemote ? LiftLink.view.step : current.step;
+        if ((step >= CROSS) != (at == LiftSite.DOCK)) return false;
+        double localY = y - height(step, at);
+        return localY >= -.15 && localY < 4 && x * x + z * z < 5.25 * 5.25;
     }
 
     static void reset() {
@@ -88,6 +129,10 @@ public final class OrbitalLift extends WorldSavedData {
         return G + 172 * r * r;
     }
 
+    static double height(int step, BlockPos at) {
+        return at == LiftSite.DOCK ? altitude(step, true) : altitude(step, false) + at.getY() - G;
+    }
+
     static double door(int step, int direction, boolean above) {
         int distance = above ? TRIP - step : step;
         boolean leaving = above ? direction < 0 : direction > 0;
@@ -95,19 +140,18 @@ public final class OrbitalLift extends WorldSavedData {
     }
 
     static boolean inside(EntityPlayer p) {
-        return Math.hypot(p.posX - .5, p.posZ - .5) < 4.55
-                && Math.abs(p.posY - (p.dimension == 0 ? G : O)) < 1.5;
+        BlockPos at = anchor(p.world);
+        return at != null && Math.hypot(p.posX - at.getX() - .5, p.posZ - at.getZ() - .5) < 4.55
+                && Math.abs(p.posY - at.getY()) < 1.5;
     }
 
     static boolean button(World w, BlockPos pos) {
-        if (pos.getX() != -2 || pos.getZ() != 6 || pos.getY() != (w.provider.getDimension() == 0 ? G : O) + 1)
-            return false;
-        TileEntity tile = w.getTileEntity(pos);
-        return StationDisplays.named(tile);
+        BlockPos at = anchor(w);
+        return at != null && at.add(-2, 1, 6).equals(pos) && StationDisplays.named(w.getTileEntity(pos));
     }
 
-    private static BlockPos callAt(int dim) {
-        return new BlockPos(-2, (dim == 0 ? G : O) + 1, 6);
+    private BlockPos callAt(int dim) {
+        return anchor(dim).add(-2, 1, 6);
     }
 
     static boolean operating(EntityPlayer player, boolean holdingGuide) {
@@ -119,13 +163,13 @@ public final class OrbitalLift extends WorldSavedData {
     private boolean clearLanding(MinecraftServer server, int dim) {
         WorldServer w = server.getWorld(dim);
         if (w == null || w.provider.getDimension() != dim
-                || dim != 0 && !(w.provider instanceof WorldProviderOverworldOrbit)
+                || dim == orbit && !(w.provider instanceof WorldProviderOverworldOrbit)
                 || !button(w, callAt(dim))) return false;
-        int floor = dim == 0 ? G : O;
+        BlockPos origin = anchor(dim);
         // GC breathable air also has no collision box. Check real support on the bridge.
-        if (!w.getBlockState(new BlockPos(0, floor - 1, 8)).isFullCube()) return false;
-        for (AxisAlignedBB space : new AxisAlignedBB[]{new AxisAlignedBB(-1, floor, 6, 2, floor + 3, 9),
-                new AxisAlignedBB(-4, floor, -4, 5, floor + 3, 5)}) {
+        if (!w.getBlockState(origin.add(0, -1, 8)).isFullCube()) return false;
+        for (AxisAlignedBB space : new AxisAlignedBB[]{new AxisAlignedBB(-1, 0, 6, 2, 3, 9).offset(origin),
+                new AxisAlignedBB(-4, 0, -4, 5, 3, 5).offset(origin)}) {
             java.util.List<AxisAlignedBB> obstacles = w.getCollisionBoxes(null, space);
             if (!obstacles.isEmpty()) {
                 LOG.warn("Lift obstructed in dimension {} at {}", dim, obstacles.get(0));
@@ -138,7 +182,7 @@ public final class OrbitalLift extends WorldSavedData {
     static void request(EntityPlayerMP player, int action, int from) {
         OrbitalLift lift = current;
         if (lift == null || !StationPreview.running() || player.dimension != from
-                || from != 0 && from != lift.orbit || !player.isEntityAlive() || player.isSpectator()) return;
+                || from != lift.site.dimension && from != lift.orbit || !player.isEntityAlive() || player.isSpectator()) return;
         if (action == LiftLink.READY) {
             if (from == lift.dimension()) lift.pending.remove(player.getUniqueID());
             return;
@@ -146,7 +190,7 @@ public final class OrbitalLift extends WorldSavedData {
         if (action == LiftLink.PRESS) {
             if (!inside(player) || LiftPanel.ray(player) < 0 || lift.dimension() != from) return;
         } else if (action == LiftLink.CALL) {
-            BlockPos pos = callAt(from);
+            BlockPos pos = lift.callAt(from);
             if (player.getDistanceSqToCenter(pos) > 26 || !button(player.world, pos)) return;
         } else return;
         if (lift.direction != 0) {
@@ -158,11 +202,12 @@ public final class OrbitalLift extends WorldSavedData {
         }
     }
 
-    private int dimension() { return step >= CROSS ? orbit : 0; }
+    private int dimension() { return step >= CROSS ? orbit : site.dimension; }
 
     private void depart(EntityPlayerMP operator, boolean recall) {
         MinecraftServer server = operator.getServer();
         int from = dimension();
+        BlockPos at = anchor(from);
         Set<UUID> group = new HashSet<>();
         for (EntityPlayerMP p : server.getPlayerList().getPlayers()) {
             if (p.dimension != from || p.isSpectator() || !p.isEntityAlive()) continue;
@@ -172,13 +217,13 @@ public final class OrbitalLift extends WorldSavedData {
                     return;
                 }
                 group.add(p.getUniqueID());
-            } else if (Math.abs(p.posX - .5) < 2.2 && Math.abs(p.posY - (from == 0 ? G : O)) < 3.5
-                    && p.posZ > 4 && p.posZ < 7.4) {
+            } else if (Math.abs(p.posX - at.getX() - .5) < 2.2 && Math.abs(p.posY - at.getY()) < 3.5
+                    && p.posZ > at.getZ() + 4 && p.posZ < at.getZ() + 7.4) {
                 tell(operator, "舱门受阻");
                 return;
             }
         }
-        boolean groundReady = clearLanding(server, 0), orbitReady = clearLanding(server, orbit);
+        boolean groundReady = clearLanding(server, site.dimension), orbitReady = clearLanding(server, orbit);
         if (!groundReady || !orbitReady) {
             LOG.warn("Lift departure blocked: ground={}, orbit={}", groundReady, orbitReady);
             tell(operator, groundReady ? "轨道站无法接驳" : "地面站无法接驳");
@@ -186,7 +231,7 @@ public final class OrbitalLift extends WorldSavedData {
         }
         passengers.addAll(group);
         LOG.info("Lift departing from {} with {} passengers", from, passengers.size());
-        direction = from == 0 ? 1 : -1;
+        direction = from == site.dimension ? 1 : -1;
         for (EntityPlayerMP p : server.getPlayerList().getPlayers()) {
             if (group.contains(p.getUniqueID())) {
                 NBTTagCompound marker = new NBTTagCompound();
@@ -203,10 +248,12 @@ public final class OrbitalLift extends WorldSavedData {
     }
 
     static void constrain(EntityPlayer p, int step) {
-        double x = p.posX - .5, z = p.posZ - .5;
+        BlockPos at = anchor(p.world);
+        if (at == null) return;
+        double x = p.posX - at.getX() - .5, z = p.posZ - at.getZ() - .5;
         double r = Math.hypot(x, z), limit = z > 1 && Math.abs(x) > 2.8 ? 3.43 : 4.14;
         double k = r > limit ? limit / r : 1;
-        p.setPosition(.5 + x * k, altitude(step, p.dimension != 0), .5 + z * k);
+        p.setPosition(at.getX() + .5 + x * k, height(step, at), at.getZ() + .5 + z * k);
         p.capabilities.isFlying = false;
         p.setNoGravity(true);
         p.onGround = true;
@@ -223,14 +270,17 @@ public final class OrbitalLift extends WorldSavedData {
         p.motionY = 0;
         p.fallDistance = 0;
         p.onGround = true;
-        p.connection.setPlayerLocation(recovery ? .5 : p.posX, p.dimension == 0 ? G : O,
-                recovery ? 8.5 : p.posZ, p.rotationYaw, p.rotationPitch);
+        BlockPos at = current.anchor(p.dimension);
+        p.connection.setPlayerLocation(recovery ? at.getX() + .5 : p.posX, at.getY(),
+                recovery ? at.getZ() + 8.5 : p.posZ, p.rotationYaw, p.rotationPitch);
         if (recovery) tell(p, "行程中断  ·  已返回候乘厅");
     }
 
     private void cross(EntityPlayerMP p) {
         int destination = dimension();
-        double x = p.posX, y = altitude(step, destination != 0), z = p.posZ;
+        BlockPos target = anchor(destination), old = anchor(p.dimension);
+        double x = p.posX + target.getX() - old.getX(), y = height(step, target);
+        double z = p.posZ + target.getZ() - old.getZ();
         float yaw = p.rotationYaw, pitch = p.rotationPitch;
         p.changeDimension(destination, (world, e, a) -> e.setPositionAndRotation(x, y, z, yaw, pitch));
         if (p.dimension != destination) return;
@@ -262,7 +312,7 @@ public final class OrbitalLift extends WorldSavedData {
                 if (p.dimension != dimension() || !p.isEntityAlive()) {
                     passengers.remove(id);
                     pending.remove(id);
-                    if (p.dimension == 0 || p.dimension == orbit) release(p, true);
+                    if (p.dimension == site.dimension || p.dimension == orbit) release(p, true);
                 } else if (arrive) {
                     passengers.remove(id);
                     release(p, false);
@@ -273,13 +323,13 @@ public final class OrbitalLift extends WorldSavedData {
     }
 
     private void sync(EntityPlayerMP player) {
-        LiftLink.send(player, orbit, step, direction, passengers.contains(player.getUniqueID()));
+        LiftLink.send(player, orbit, site, step, direction, passengers.contains(player.getUniqueID()));
     }
 
     @SubscribeEvent public static void login(PlayerEvent.PlayerLoggedInEvent event) {
         if (current == null || !(event.player instanceof EntityPlayerMP)) return;
         EntityPlayerMP p = (EntityPlayerMP) event.player;
-        if (p.getEntityData().hasKey(RIDING) && (p.dimension == 0 || p.dimension == current.orbit))
+        if (p.getEntityData().hasKey(RIDING) && (p.dimension == current.site.dimension || p.dimension == current.orbit))
             release(p, true);
         current.sync(p);
     }
@@ -290,7 +340,7 @@ public final class OrbitalLift extends WorldSavedData {
         current.pending.remove(e.player.getUniqueID());
     }
 
-    private static final AxisAlignedBB[][] SHELL = {shell(G), shell(O)};
+    private static final AxisAlignedBB[] SHELL = shell(0);
     private static AxisAlignedBB[] shell(int y) {
         AxisAlignedBB[] boxes = new AxisAlignedBB[25];
         boxes[0] = new AxisAlignedBB(-5.1, y - 1, -5.18, 6.1, y, 6.15);
@@ -308,21 +358,21 @@ public final class OrbitalLift extends WorldSavedData {
     @SubscribeEvent public static void collision(GetCollisionBoxesEvent e) {
         if (!(e.getEntity() instanceof EntityPlayer) || e.getAabb() == null) return;
         World w = e.getWorld();
-        if (w.isRemote ? LiftLink.view == null : current == null) return;
-        int dim = w.provider.getDimension();
-        if (dim != 0 && dim != (w.isRemote ? LiftLink.view.orbit : current.orbit)) return;
-        AxisAlignedBB box = e.getAabb();
-        int y = dim == 0 ? G : O;
-        if (box.minY > y + 5 || box.maxY < y - 1 || box.minX > 7 || box.maxX < -6
+        StationProject.lockedDoors(e);
+        BlockPos at = anchor(w);
+        if (at == null) return;
+        AxisAlignedBB box = e.getAabb().offset(-at.getX(), -at.getY(), -at.getZ());
+        if (box.minY > 5 || box.maxY < -1 || box.minX > 7 || box.maxX < -6
                 || box.minZ > 7 || box.maxZ < -6) return;
+        boolean above = at == LiftSite.DOCK;
         int tick = w.isRemote ? LiftLink.view.step : current.step;
         int direction = w.isRemote ? LiftLink.view.direction : current.direction;
-        if (door(tick, direction, dim != 0) < .9) {
-            AxisAlignedBB gate = new AxisAlignedBB(-1.24, y, 5.59, 2.24, y + 4, 6.8);
-            if (gate.intersects(box)) e.getCollisionBoxesList().add(gate);
+        if (door(tick, direction, above) < .9) {
+            AxisAlignedBB gate = new AxisAlignedBB(-1.24, 0, 5.59, 2.24, 4, 6.8);
+            if (gate.intersects(box)) e.getCollisionBoxesList().add(gate.offset(at));
         }
-        if (dim == 0 ? tick <= 74 : tick >= 850)
-            for (AxisAlignedBB part : SHELL[dim == 0 ? 0 : 1])
-                if (part.intersects(box)) e.getCollisionBoxesList().add(part);
+        if (above ? tick >= 850 : tick <= 74)
+            for (AxisAlignedBB part : SHELL)
+                if (part.intersects(box)) e.getCollisionBoxesList().add(part.offset(at));
     }
 }

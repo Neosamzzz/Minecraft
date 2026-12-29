@@ -1,0 +1,5 @@
+{
+  "variants": {
+    "normal": { "model": "stationvisit:lift_base" }
+  }
+}

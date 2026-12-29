@@ -22,9 +22,8 @@ import net.minecraft.world.storage.WorldSavedData;
 import newearth.outpost.PlanetProjector;
 
 /**
- * A single station stays in its original orbit dimension. Only the simulated
- * berth, sky and the bridge projector change. Never register another satellite,
- * unlock a destination for a player, change GC ownership or retarget re-entry.
+ * One GC orbit hosts the station. A tour may change the view. A construction
+ * world tracks the first elevator's surface, independently of GC's rocket route.
  */
 public final class StationOrbit extends WorldSavedData {
     /** The map entry with a surface to visit. GS and EP may both have one, then the unsuffixed name wins. */
@@ -59,6 +58,7 @@ public final class StationOrbit extends WorldSavedData {
     // never share world objects or tile entities with the render thread.
     static volatile OrbitSurface view = OrbitSurface.EARTH;
     private OrbitSurface berth = OrbitSurface.EARTH;
+    private Integer surface;
     private boolean linked;
     private boolean pending = true;
     private boolean chartPending = true;
@@ -68,6 +68,7 @@ public final class StationOrbit extends WorldSavedData {
     @Override public void readFromNBT(NBTTagCompound tag) {
         OrbitSurface saved = OrbitSurface.parse(tag.getString("Berth"));
         berth = saved == null ? OrbitSurface.EARTH : saved;
+        surface = tag.hasKey("Surface") ? tag.getInteger("Surface") : null;
         linked = tag.getBoolean("Linked");
         pending = tag.getBoolean("Pending") || !linked;
         chartPending = tag.hasKey("ChartPending") ? tag.getBoolean("ChartPending") : pending;
@@ -75,6 +76,7 @@ public final class StationOrbit extends WorldSavedData {
 
     @Override public NBTTagCompound writeToNBT(NBTTagCompound tag) {
         tag.setString("Berth", berth.key);
+        if (surface != null) tag.setInteger("Surface", surface);
         tag.setBoolean("Linked", linked);
         tag.setBoolean("Pending", pending);
         tag.setBoolean("ChartPending", chartPending);
@@ -89,6 +91,15 @@ public final class StationOrbit extends WorldSavedData {
             station.markDirty();
         }
         return station;
+    }
+
+    static void dock(WorldServer world, LiftSite site) {
+        StationOrbit station = data(world);
+        station.berth = site.planet;
+        station.surface = site.dimension;
+        station.pending = station.chartPending = true;
+        station.markDirty();
+        update(world);
     }
 
     static boolean panel(TileEntity tile) {
@@ -124,7 +135,8 @@ public final class StationOrbit extends WorldSavedData {
     }
 
     private boolean project(WorldServer world, TileEntity tile) {
-        CelestialBody body = body(berth);
+        CelestialBody body = surface == null || surface == 0 ? body(berth)
+                : GalaxyRegistry.getCelestialBodyFromDimensionID(surface);
         if (body == null) return false;
         NBTTagCompound tag = tile.writeToNBT(new NBTTagCompound());
         boolean lit = berth == OrbitSurface.EARTH || body.getReachable();

@@ -12,6 +12,7 @@ import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.FieldInsnNode;
 import org.objectweb.asm.tree.FrameNode;
 import org.objectweb.asm.tree.InsnList;
+import org.objectweb.asm.tree.InsnNode;
 import org.objectweb.asm.tree.IntInsnNode;
 import org.objectweb.asm.tree.JumpInsnNode;
 import org.objectweb.asm.tree.LabelNode;
@@ -43,6 +44,8 @@ public final class StationLampPlugin implements IFMLLoadingPlugin, IClassTransfo
     @Override
     public byte[] transform(String name, String mapped, byte[] bytes) {
         if (bytes == null) return null;
+        if (Boolean.getBoolean("newearth.station.construction")
+                && "micdoodle8.mods.galacticraft.core.util.OxygenUtil".equals(mapped)) return liftAir(bytes);
         if ("net.minecraft.world.chunk.Chunk".equals(mapped)) return columnStart(bytes);
         if ("net.minecraft.server.management.PlayerChunkMapEntry".equals(mapped)) return initialSend(bytes);
         if ("net.minecraft.client.renderer.tileentity.TileEntityRendererDispatcher".equals(mapped))
@@ -111,6 +114,36 @@ public final class StationLampPlugin implements IFMLLoadingPlugin, IClassTransfo
         ClassWriter writer = new ClassWriter(0);
         node.accept(writer);
         return writer.toByteArray();
+    }
+
+    // The suit check in EP and the oxygen/thermal checks in GC share this single query.
+    // The moving car has no air blocks of its own. Preserve GC's original result everywhere else.
+    private static byte[] liftAir(byte[] bytes) {
+        ClassNode node = new ClassNode();
+        new ClassReader(bytes).accept(node, 0);
+        for (MethodNode method : node.methods) {
+            if (!method.name.equals("isAABBInBreathableAirBlock")
+                    || !method.desc.equals("(Lnet/minecraft/world/World;Lnet/minecraft/util/math/AxisAlignedBB;Z)Z")
+                    || (method.access & Opcodes.ACC_STATIC) == 0) continue;
+            LabelNode normal = new LabelNode();
+            InsnList head = new InsnList();
+            head.add(new VarInsnNode(Opcodes.ALOAD, 0));
+            head.add(new VarInsnNode(Opcodes.ALOAD, 1));
+            head.add(new MethodInsnNode(Opcodes.INVOKESTATIC, HOOK, "cabinAir",
+                    "(Lnet/minecraft/world/World;Lnet/minecraft/util/math/AxisAlignedBB;)Z", false));
+            head.add(new JumpInsnNode(Opcodes.IFEQ, normal));
+            head.add(new InsnNode(Opcodes.ICONST_1));
+            head.add(new InsnNode(Opcodes.IRETURN));
+            head.add(normal);
+            head.add(new FrameNode(Opcodes.F_SAME, 0, null, 0, null));
+            method.instructions.insert(head);
+            method.maxStack = Math.max(2, method.maxStack);
+            ClassWriter out = new ClassWriter(0);
+            node.accept(out);
+            return out.toByteArray();
+        }
+        LogManager.getLogger("stationvisit").error("No GC atmosphere query for lift cabin");
+        return bytes;
     }
 
     // GC assigns the head, reverts the old cone, then invalidates its bounds

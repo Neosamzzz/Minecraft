@@ -1,0 +1,282 @@
+package newearth.preview;
+
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.ArrayList;
+import java.util.List;
+import micdoodle8.mods.galacticraft.api.galaxies.CelestialBody;
+import micdoodle8.mods.galacticraft.api.galaxies.GalaxyRegistry;
+import galaxyspace.systems.SolarSystem.planets.overworld.recipes.AssemblyRecipes;
+import micdoodle8.mods.galacticraft.api.recipe.CircuitFabricatorRecipes;
+import micdoodle8.mods.galacticraft.api.recipe.CompressorRecipes;
+import micdoodle8.mods.galacticraft.core.entities.player.GCPlayerStats;
+import net.minecraft.entity.player.EntityPlayerMP;
+import net.minecraft.init.Blocks;
+import net.minecraft.init.Items;
+import net.minecraft.inventory.IInventory;
+import net.minecraft.item.Item;
+import net.minecraft.item.ItemStack;
+import net.minecraft.item.crafting.IRecipe;
+import net.minecraft.item.crafting.FurnaceRecipes;
+import net.minecraft.tileentity.TileEntity;
+import net.minecraft.util.EnumFacing;
+import net.minecraft.util.EnumHand;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.world.WorldServer;
+import net.minecraftforge.fml.common.registry.ForgeRegistries;
+import net.minecraftforge.items.CapabilityItemHandler;
+import net.minecraftforge.items.IItemHandler;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
+
+/** Test fixtures for the construction routes of StationPlaytest. Never packaged in the station jar. */
+final class ConstructionCheck {
+    private static final Logger LOG = LogManager.getLogger("stationtest");
+    private static BlockPos centre = new BlockPos(32, 154, -32);
+    private static IItemHandler cached;
+
+    private static void check(boolean test, String detail) {
+        if (!test) throw new IllegalStateException(detail);
+    }
+
+    static void materials() {
+        check(StationPreview.constructing(), "Requires construction profile");
+        List<CelestialBody> bodies = new ArrayList<>(GalaxyRegistry.getRegisteredPlanets().values());
+        bodies.addAll(GalaxyRegistry.getRegisteredMoons().values());
+        int supported = 0;
+        for (CelestialBody body : bodies) {
+            if (!body.getReachable() || !net.minecraftforge.common.DimensionManager.isDimensionRegistered(body.getDimensionID()))
+                continue;
+            check(LiftSite.surface(body.getDimensionID()) != null, "Surface missing: " + body.getName());
+            supported++;
+        }
+        LOG.info("ELIGIBLE {} landed surfaces", supported);
+        check(LiftSite.FRAME.size() == 160 && new HashSet<>(LiftSite.FRAME).size() == 160, "Bad frame");
+        check(StationBill.LINES.size() == 92 && Arrays.equals(StationBill.BY_GRADE, new int[]{6992,7906,84}),
+                "Wrong total " + Arrays.toString(StationBill.BY_GRADE));
+        int entries = 0;
+        List<ItemStack> outputs = new ArrayList<>(FurnaceRecipes.instance().getSmeltingList().values());
+        for (IRecipe recipe : ForgeRegistries.RECIPES) outputs.add(recipe.getRecipeOutput());
+        for (IRecipe recipe : CompressorRecipes.getRecipeList()) outputs.add(recipe.getRecipeOutput());
+        for (IRecipe recipe : AssemblyRecipes.getRecipeList()) outputs.add(recipe.getRecipeOutput());
+        for (int i = 0; i < CircuitFabricatorRecipes.getRecipes().size(); i++)
+            outputs.add(CircuitFabricatorRecipes.getOutput(i));
+        outputs.removeIf(s -> s == null || s.isEmpty());
+        int recipes = 0;
+        StationBill scratch = new StationBill();
+        for (StationBill.Line line : StationBill.LINES) {
+            ItemStack icon = line.icon();
+            check(!icon.isEmpty() && line.matches(icon), "Unusable material " + line.key);
+            if (outputs.stream().anyMatch(line::matches)) recipes++;
+            else LOG.info("Outside standard production: {} {}", line.key, icon.getDisplayName());
+            if (line.battery) {
+                ItemStack charged = line.icon().setStackDisplayName("保留");
+                check(!line.matches(charged), "Named battery accepted");
+                charged.setTagCompound(new net.minecraft.nbt.NBTTagCompound());
+                charged.getTagCompound().setFloat("electricity", 12);
+                check(!line.matches(charged), "Charged battery accepted");
+            }
+            for (int z = 0; z < 8; z++) if (line.need[z] > 0) {
+                entries++;
+                int need = line.need[z];
+                int left = need;
+                while (left > 0) {
+                    ItemStack input = line.icon();
+                    input.setCount(input.getMaxStackSize());
+                    int expected = Math.min(input.getCount(), left);
+                    check(scratch.accept(input, z, true) == expected && scratch.accept(input, z, false) == expected,
+                            "Mismatch " + line.key);
+                    left -= expected;
+                }
+                check(scratch.accept(icon, z, false) == 0, "Overpayment " + line.key);
+            }
+        }
+        check(entries == 146 && scratch.complete(), "Bill not settled");
+        StationBill copy = new StationBill();
+        copy.load(scratch.save());
+        check(copy.complete(), "Ledger roundtrip");
+        IRecipe recipe = ForgeRegistries.RECIPES.getValue(LiftBlocks.base.getRegistryName());
+        check(recipe != null && recipe.getRecipeOutput().getCount() == 32, "Frame recipe");
+        LOG.info("BILL {} entries, {} items, {} units, {} production matches", entries,
+                StationBill.LINES.size(), StationBill.TOTAL[8], recipes);
+    }
+
+    static void frame(EntityPlayerMP p, String planet) {
+        check(!p.isCreative() && StationPreview.constructing(), "Expected a survival character");
+        WorldServer world = p.getServerWorld();
+        if (planet.equals("moon")) {
+            int dim = StationOrbit.body(OrbitSurface.MOON).getDimensionID();
+            IInventory gear = GCPlayerStats.get(p).getExtendedInventory();
+            String[] ids = {"oxygen_mask", "oxygen_gear", "oxygen_tank_heavy_full", "oxygen_tank_heavy_full"};
+            for (int i = 0; i < ids.length; i++)
+                gear.setInventorySlotContents(i, new ItemStack(Item.getByNameOrId("galacticraftcore:" + ids[i])));
+            for (int i = 0; i < 4; i++)
+                gear.setInventorySlotContents(i + 6, new ItemStack(Item.getByNameOrId("galacticraftplanets:thermal_padding"), 1, i));
+            String[] suit = {"feet", "legs", "chest", "head"};
+            for (int i = 0; i < suit.length; i++)
+                p.inventory.armorInventory.set(i, new ItemStack(Item.getByNameOrId("galaxyspace:space_suit_" + suit[i])));
+            world = p.getServer().getWorld(dim);
+        }
+        boolean coast = "coast".equals(planet);
+        if (coast) {
+            // Rest the demo on the island, leaving existing terrain and structures intact.
+            int level = 64;
+            for (int cx = 0; cx < 4; cx++) for (int cz = -4; cz <= 0; cz++) world.getChunk(cx, cz);
+            for (int x = 21; x <= 43; x++) for (int z = -40; z <= -10; z++)
+                level = Math.max(level, world.getHeight(x, z));
+            centre = new BlockPos(32, level + 2, -32);
+        }
+        for (int x = -11; x <= 11; x++) for (int z = -8; z <= 22; z++) {
+            BlockPos floor = centre.add(x, -2, z);
+            check(world.isAirBlock(floor), "Test plot occupied");
+            boolean edge = Math.abs(x) == 11 || z == -8 || z == 22;
+            boolean strip = z > 13 && Math.abs(x) == 3;
+            world.setBlockState(floor, strip ? LiftTerminal.cobalt : edge ? LiftTerminal.frame : LiftTerminal.deck, 2);
+            if (coast && (Math.abs(x) == 10 || x == 0) && (z == -7 || z == 7 || z == 21)) {
+                BlockPos foot = floor.down();
+                while (foot.getY() > 1 && world.isAirBlock(foot)) {
+                    world.setBlockState(foot, LiftTerminal.lattice, 2);
+                    foot = foot.down();
+                }
+            }
+        }
+        double x = centre.getX() + .5, y = centre.getY() - 1, z = centre.getZ() + 16.6;
+        if (p.world != world) p.changeDimension(world.provider.getDimension(),
+                (target, entity, a) -> entity.setPositionAndRotation(x, y, z, 180, 0));
+        check(p.world == world, "Surface did not load");
+        p.connection.setPlayerLocation(x, y, z, 180, -13);
+        BlockPos last = centre.add(0, -1, 12);
+        for (BlockPos pos : LiftSite.FRAME) if (!last.equals(centre.add(pos)))
+            world.setBlockState(centre.add(pos), LiftBlocks.base.getDefaultState(), 2);
+        check(LiftSite.find(world, last) == null, "Incomplete frame matched");
+        BlockPos box = centre.add(2, 0, 3);
+        world.setBlockState(box, Blocks.CHEST.getDefaultState(), 2);
+        ((IInventory)world.getTileEntity(box)).setInventorySlotContents(0, new ItemStack(Items.EMERALD, 7));
+        p.setHeldItem(EnumHand.MAIN_HAND, new ItemStack(LiftBlocks.base));
+        p.getHeldItemMainhand().onItemUse(p, world, last.west(), EnumHand.MAIN_HAND, EnumFacing.EAST, 1, .5F, .5F);
+        check(p.getHeldItemMainhand().isEmpty() && world.getBlockState(last).getBlock() == LiftBlocks.base,
+                "Last block not used");
+    }
+
+    static void blocked(EntityPlayerMP p) {
+        WorldServer w = p.getServerWorld();
+        BlockPos box = centre.add(2, 0, 3);
+        check(((IInventory)w.getTileEntity(box)).getStackInSlot(0).getCount() == 7, "Chest overwritten");
+        BlockPos last = centre.add(0, -1, 12);
+        check(centre.equals(LiftSite.find(w, last)) && w.isAirBlock(centre.add(5, 0, 8)), "Partial assembly");
+        ((IInventory)w.getTileEntity(box)).clear();
+        w.setBlockToAir(box);
+        LiftBlocks.base.onBlockActivated(w, last, w.getBlockState(last), p, EnumHand.MAIN_HAND, EnumFacing.SOUTH, .5F, .5F, 1);
+        check(w.getBlockState(centre.add(5, 0, 8)).getBlock() == LiftBlocks.terminal, "Free plot did not assemble");
+        p.inventory.setInventorySlotContents(15, new ItemStack(Blocks.STONE, 64));
+        p.inventory.setInventorySlotContents(16, new ItemStack(Blocks.STONE, 3).setStackDisplayName("保留"));
+        p.inventory.setInventorySlotContents(17, new ItemStack(Items.DIAMOND, 4));
+        LOG.info("FRAME at {} in {} protected chest, retry successful", centre, p.dimension);
+    }
+
+    static void restore(BlockPos origin) {
+        check(origin.getX() == 32 && origin.getZ() == -32, "Unexpected fixture");
+        centre = origin;
+    }
+
+    static void focus(EntityPlayerMP p) {
+        p.connection.setPlayerLocation(36.48, centre.getY(), -20.45, -158, -5);
+    }
+    static void board(EntityPlayerMP p) {
+        cached = handler(p.getServerWorld(), centre.add(-5, 1, 7));
+        check(cached.getStackInSlot(0).getCount() == 16, "Missing ground freight on boarding");
+        p.connection.setPlayerLocation(32.5, centre.getY(), -21.5, 180, 0);
+    }
+    private static IItemHandler handler(WorldServer w, BlockPos pos) {
+        TileEntity tile = w.getTileEntity(pos);
+        check(tile instanceof LiftBlocks.Port, "Missing port at " + pos);
+        return tile.getCapability(CapabilityItemHandler.ITEM_HANDLER_CAPABILITY, EnumFacing.DOWN);
+    }
+
+    static void feed(EntityPlayerMP p) {
+        check(p.inventory.getStackInSlot(15).isEmpty() && p.inventory.getStackInSlot(16).getCount() == 3
+                && p.inventory.getStackInSlot(17).getCount() == 4, "Wrong inventory debit");
+        IItemHandler input = handler(p.getServerWorld(), centre.add(5, 0, 8));
+        check(input.extractItem(0, 1, false).isEmpty(), "Engineering payments cannot be withdrawn");
+        for (int i = 0; i < 62; i++)
+            check(input.insertItem(0, new ItemStack(Blocks.STONE, 64), false).isEmpty(), "Bulk stone");
+        input.insertItem(0, new ItemStack(Blocks.STONE, 57), false);
+        ItemStack batch = new ItemStack(Blocks.STONE, 5);
+        check(input.insertItem(0, batch, true).isEmpty() && input.insertItem(0, batch, false).isEmpty()
+                && input.insertItem(0, batch, false).getCount() == 3
+                && input.insertItem(0, batch, false).getCount() == 5 && batch.getCount() == 5, "Surplus not returned");
+        LOG.info("PAYMENT 7 remaining, 5 + 5 offered, 3 returned; named stacks and unrelated items intact");
+    }
+
+    static void fill(EntityPlayerMP p, boolean finish) {
+        IItemHandler input = handler(p.getServerWorld(), centre.add(5, 0, 8));
+        for (StationBill.Line line : StationBill.LINES) {
+            if (!finish && (line.grade == 3 || line.tier > 3)) continue;
+            int count = 0;
+            for (;;) {
+                ItemStack stack = line.icon();
+                stack.setCount(stack.getMaxStackSize());
+                int n = stack.getCount() - input.insertItem(0, stack, false).getCount();
+                if (n == 0) break;
+                count += n;
+                check(count <= line.required(-1), "Runaway input " + line.name);
+            }
+        }
+    }
+
+    // Make a playable handoff, with the last eight machines in the player's inventory.
+    // This helper runs exclusively in a new check world, after the shared ledger tests.
+    static void sample(EntityPlayerMP p, int[] delivered) {
+        IItemHandler input = handler(p.getServerWorld(), centre.add(5, 0, 8));
+        String[] reserve = {"旋转推进器", "显示屏", "通讯雷达", "终极电池", "重力单元",
+                "冬眠舱", "高级燃料装载机", "高级元件制造台"};
+        for (StationBill.Line line : StationBill.LINES) {
+            ItemStack stack = line.icon();
+            int slot = Arrays.asList(reserve).indexOf(line.name);
+            int remain = line.required(-1) - line.delivered(delivered, -1);
+            if (slot >= 0 && remain > 0) {
+                p.inventory.setInventorySlotContents(slot, stack.copy());
+                remain--;
+            }
+            while (remain > 0) {
+                stack.setCount(Math.min(remain, stack.getMaxStackSize()));
+                check(input.insertItem(0, stack, false).isEmpty(), "Could not stage " + line.name);
+                remain -= stack.getCount();
+            }
+        }
+        p.inventory.setInventorySlotContents(16, new ItemStack(Items.BREAD, 16));
+        p.inventory.setInventorySlotContents(17, new ItemStack(Items.DIAMOND, 16));
+        p.inventory.markDirty();
+        p.inventoryContainer.detectAndSendChanges();
+        p.getServerWorld().setWorldTime(1000);
+        focus(p);
+    }
+
+    static void freight(EntityPlayerMP p, String step) {
+        WorldServer w = p.getServerWorld();
+        IItemHandler h = handler(w, step.equals("orbit") ? LiftSite.ORBIT_FREIGHT : centre.add(-5, 1, 7));
+        if (step.equals("ground")) {
+            ItemStack batch = new ItemStack(Items.DIAMOND, 16).setStackDisplayName("地面样本");
+            check(h.insertItem(0, batch, false).isEmpty() && h.getStackInSlot(0).getCount() == 16, "Cargo input");
+        } else if (step.equals("locked")) {
+            check(cached != null && cached.extractItem(0, 1, false).isEmpty() && h.getStackInSlot(0).isEmpty()
+                    && !h.insertItem(1, new ItemStack(Items.EMERALD), false).isEmpty(), "Cargo unlocked during trip");
+        } else if (step.equals("orbit")) {
+            check(p.isEntityAlive() && p.getHealth() > 0, "Passenger did not survive in transit");
+            net.minecraft.util.math.AxisAlignedBB deck = new net.minecraft.util.math.AxisAlignedBB(
+                    .2, 44.00, .2, .8, 45.8, .8);
+            check(micdoodle8.mods.galacticraft.core.util.OxygenUtil.isAABBInBreathableAirBlock(w, deck, true)
+                    && micdoodle8.mods.galacticraft.core.util.OxygenUtil.isAABBInBreathableAirBlock(w, deck, false)
+                    && !micdoodle8.mods.galacticraft.core.util.OxygenUtil.isAABBInBreathableAirBlock(w,
+                            deck.offset(0, -8, 0), true), "Cabin air bounds");
+            LOG.info("CABIN pressure and oxygen on deck, vacuum underneath, health={}", p.getHealth());
+            ItemStack s = h.extractItem(0, 64, false);
+            check(s.getCount() == 16 && s.getDisplayName().equals("地面样本"), "Cargo lost");
+            check(h.insertItem(1, new ItemStack(Items.EMERALD, 23), false).isEmpty(), "Return freight");
+        } else {
+            check(h.getStackInSlot(1).getCount() == 23 && h.getStackInSlot(0).isEmpty()
+                    && p.getDistanceSq(32.5, centre.getY(), -21.5) < 8, "Wrong return site or cargo");
+        }
+        LOG.info("HOLD {} at {} · dim {}", step, p.getPositionVector(), p.dimension);
+    }
+}

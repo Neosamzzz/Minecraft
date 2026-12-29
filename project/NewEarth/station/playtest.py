@@ -115,7 +115,85 @@ shot shaft-side
 go 85 0.5 65.05 1.0 0 -9
 shot lift-board
 """
+# The first elevator is deliberately off the world origin, at (32, 154, -32).
+# Only the check driver stages a disposable site and gives the test character supplies.
+BUILD_START = """
+materials
+frame {body}
+blocked
+formed
+shot construction-base
+focus
+shot construction-empty
+openbuild
+manifest
+shot construction-bill
+submit
+count 64
+close
+feed
+count 4096
+framefill
+partial
+shot construction-section
+openbuild
+manifest
+shot construction-progress
+close
+"""
+BUILD_FINISH = """
+partial
+finishbill
+ready
+focus
+shot construction-final
+openbuild
+manifest
+shot construction-ready
+close
+freight ground
+"""
+BUILD_TRAVEL = """
+board
+walk -31.2
+walkx 33.35
+aim
+depart
+freight locked
+look 177 16
+ride 340
+ride 625
+shot construction-approach
+ride 820
+land orbit
+walk 9.5
+open 4 45 9 WEST
+checkhold
+shot construction-hold
+close
+freight orbit
+shot construction-dock
+walk 0.8
+walkx 1.35
+aim
+depart
+look 170 25
+ride 345
+ride 628
+shot construction-descent
+ride 844
+land surface
+walk -21.5
+freight return
+"""
 ROUTES = {
+    "build-start": BUILD_START.format(body="earth"),
+    "build-moon": BUILD_START.format(body="moon"),
+    "build-finish": BUILD_FINISH,
+    "build-ride": BUILD_TRAVEL,
+    "build-saved": "materials\nready\nfreight saved",
+    "build-sample": BUILD_START.format(body="coast") + "sample\ncount 14974\nfocus\nopenbuild\nmanifest\nshot construction-sample\nclose",
+    "build-submit": "partial\nopenbuild\nmanifest\nsubmit\nready\nshot construction-ready\nclose\nfreight ground",
     "transit": """
 go 100 0.5 44.0 9.5 0 0
 stand
@@ -432,7 +510,20 @@ def launch(options):
     for path in (ROOT / f"build/libs/NewEarth-StationPreview-{VERSION}.jar",
                  CHECK / f"NewEarth-StationTest-{VERSION}.jar"):
         shutil.copyfile(path, GAME / "mods" / path.name)
-    save = GAME / "saves/NE_DoubleRing"
+    construction = any(c.startswith("build-") for c in options.cases)
+    sample = "build-submit" in options.cases
+    save = GAME / "saves" / ("NE_Construction" if construction else "NE_DoubleRing")
+    if sample:
+        # Use a copy so the eight-item handoff can still be played after checking it.
+        if not options.reopen or not (save / "data/newearth_station_project.dat").is_file():
+            raise SystemExit("Run build-sample first, then --reopen build-submit")
+        copy = GAME / "saves/NE_ConstructionSample"
+        if copy.exists():
+            if copy.resolve() != copy or not MARKER.is_file():
+                raise SystemExit("Unexpected sample save location")
+            copy.rename(copy.with_name("check-sample-" + datetime.now().strftime("%Y%m%d-%H%M%S")))
+        shutil.copytree(save, copy, ignore=shutil.ignore_patterns("session.lock"))
+        save = copy
     if save.exists() and not options.reopen:
         if save.resolve() != save or not MARKER.is_file():
             raise SystemExit("Unexpected check save location")
@@ -447,7 +538,8 @@ def launch(options):
     print(f"Running {GAME} · {log}", flush=True)
     try:
         with log.open("wb") as out, subprocess.Popen(
-            [str(java), "@preview.args"], cwd=GAME, startupinfo=info,
+            [str(java), "-Dnewearth.station.construction=" + str(construction).lower(),
+             "-Dnewearth.station.sample=" + str(sample).lower(), "@preview.args"], cwd=GAME, startupinfo=info,
             stdout=subprocess.PIPE, stderr=subprocess.STDOUT
         ) as client:
             for raw in client.stdout:
@@ -474,7 +566,7 @@ def launch(options):
 def run_steps(options):
     steps = []
     for case in options.cases:
-        if case not in ("elevator", "interrupt", "recover", "return"):
+        if not case.startswith("build-") and case not in ("elevator", "interrupt", "recover", "return"):
             steps.append("station")
         for line in ROUTES[case].strip().splitlines():
             if not line.strip():
@@ -503,6 +595,12 @@ def main():
         options.cases = ["arrival", "screens"]
     if set(options.cases) - ROUTES.keys():
         parser.error("Available cases are " + ", ".join(ROUTES))
+    if any(c.startswith("build-") for c in options.cases) and any(not c.startswith("build-") for c in options.cases):
+        parser.error("Construction and tour routes use separate worlds")
+    if "build-submit" in options.cases and (options.attach or not options.reopen or options.cases[0] != "build-submit"):
+        parser.error("Use --reopen build-submit after build-sample")
+    if "build-sample" in options.cases and (options.attach or options.reopen or len(options.cases) != 1):
+        parser.error("Run build-sample alone in a new test world")
     if "interrupt" in options.cases and (options.cases[-1] != "interrupt" or options.stay):
         parser.error("interrupt must be the final case and exit the game")
     if "recover" in options.cases and (not options.reopen or options.cases[0] != "recover"):

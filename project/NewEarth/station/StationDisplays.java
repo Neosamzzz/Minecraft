@@ -119,6 +119,15 @@ enum StationDisplays implements IGameScreen {
         if (!named(tile)) return "";
         BlockPos pos = tile.getPos();
         int dim = tile.getWorld().provider.getDimension();
+        if (StationPreview.constructing()) {
+            LiftLink.State lift = LiftLink.view;
+            if (!(tile.getWorld().provider instanceof micdoodle8.mods.galacticraft.core.dimension.WorldProviderOverworldOrbit)) {
+                if (lift != null && OrbitalLift.button(tile.getWorld(), pos) && !lift.here(dim))
+                    return lift.direction == 0 ? "呼梯" : "运行中";
+                return tile.getTileData().getString("NewEarthRoute");
+            }
+            if (lift != null && pos.equals(LiftSite.DOCK.add(2, 1, 6))) return lift.site.planet.title + "地面站";
+        }
         if (LiftLink.view != null && OrbitalLift.button(tile.getWorld(), pos) && !LiftLink.view.here(dim))
             return LiftLink.view.direction == 0 ? "呼梯" : "运行中";
         return routes(dim).getOrDefault(pos, "");
