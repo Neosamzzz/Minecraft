@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 import micdoodle8.mods.galacticraft.core.entities.player.GCPlayerStats;
+import micdoodle8.mods.galacticraft.core.tile.TileEntityCargoUnloader;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.inventory.InventoryBasic;
@@ -11,6 +12,7 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.nbt.NBTTagList;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.world.World;
 import net.minecraft.world.WorldServer;
@@ -363,6 +365,54 @@ public final class StationProject extends WorldSavedData {
     static IItemHandler hold(World world, BlockPos pos) {
         Hold cargo = atPort(world, pos);
         return cargo == null ? null : cargo.handler;
+    }
+
+    static final BlockPos RECEIVER = new BlockPos(0, 127, -8);
+
+    // Explicit one-way unload. Returning cargo stays in the car until someone requests a transfer.
+    static void unload(EntityPlayerMP player, BlockPos pos) {
+        WorldServer world = player.getServerWorld();
+        Hold cargo = atPort(world, pos);
+        if (!LiftSite.ORBIT_FREIGHT.equals(pos) || !StationAir.station(world)
+                || cargo == null || !cargo.isUsableByPlayer(player)) {
+            LiftSite.tell(player, "货舱未停靠");
+            return;
+        }
+        TileEntity tile = world.isBlockLoaded(RECEIVER)
+                ? world.getTileEntity(RECEIVER) : null;
+        if (!(tile instanceof TileEntityCargoUnloader)
+                || tile.isInvalid() || !StationServices.original(tile)) {
+            LiftSite.tell(player, "接收间未连接");
+            return;
+        }
+        int moved = unloadInto(cargo, (TileEntityCargoUnloader)tile);
+        if (moved > 0) LiftSite.tell(player, "北厅转运  ·  " + moved);
+        else LiftSite.tell(player, cargo.isEmpty() ? "货舱已空" : "接收间已满");
+    }
+
+    private static int unloadInto(Hold cargo, TileEntityCargoUnloader receiver) {
+        // Slot zero belongs to GC's battery. Its addCargo mutates even simulated
+        // input on partial merges, so use a copy and account for each accepted slot.
+        InvWrapper target = new InvWrapper(receiver);
+        int moved = 0;
+        for (int i = 0; i < cargo.getSizeInventory(); ++i) {
+            ItemStack stack = cargo.getStackInSlot(i);
+            if (stack.isEmpty()) continue;
+            for (int j = 1; j < target.getSlots() && !stack.isEmpty(); ++j) {
+                int before = stack.getCount();
+                ItemStack left = target.insertItem(j, stack.copy(), false);
+                int accepted = before - left.getCount();
+                if (accepted <= 0) continue;
+                cargo.decrStackSize(i, accepted);
+                moved += accepted;
+                stack = cargo.getStackInSlot(i);
+            }
+        }
+        if (moved > 0) {
+            cargo.markDirty();
+            receiver.markDirty();
+        }
+        return moved;
     }
 
     static void openFreight(EntityPlayerMP p, BlockPos pos) {

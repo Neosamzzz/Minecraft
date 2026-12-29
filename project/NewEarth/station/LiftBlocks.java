@@ -154,8 +154,13 @@ public final class LiftBlocks extends Block {
 
     @Override public boolean onBlockActivated(World w, BlockPos pos, IBlockState state,
             EntityPlayer player, EnumHand hand, EnumFacing face, float x, float y, float z) {
-        if (!StationPreview.constructing() || hand != EnumHand.MAIN_HAND || player.isSneaking()
-                || player.isSpectator()) return false;
+        if (!StationPreview.constructing() || hand != EnumHand.MAIN_HAND || player.isSpectator()) return false;
+        if (player.isSneaking()) {
+            if (this != freight || !player.getHeldItem(hand).isEmpty() || !StationAir.station(w)
+                    || !LiftSite.ORBIT_FREIGHT.equals(pos)) return false;
+            if (!w.isRemote && player instanceof EntityPlayerMP) StationProject.unload((EntityPlayerMP)player, pos);
+            return true;
+        }
         if (this == base && !player.getHeldItem(hand).isEmpty()) return false;
         if (!w.isRemote && player instanceof EntityPlayerMP) {
             EntityPlayerMP p = (EntityPlayerMP) player;

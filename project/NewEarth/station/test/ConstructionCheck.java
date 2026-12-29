@@ -442,13 +442,47 @@ final class ConstructionCheck {
                             deck.offset(0, -8, 0), true), "Cabin air bounds");
             air(w);
             LOG.info("CABIN pressure and oxygen on deck, vacuum underneath, health={}", p.getHealth());
-            ItemStack s = h.extractItem(0, 64, false);
-            check(s.getCount() == 16 && s.getDisplayName().equals("地面样本"), "Cargo lost");
+            unload(p, h);
             check(h.insertItem(1, new ItemStack(Items.EMERALD, 23), false).isEmpty(), "Return freight");
         } else {
             check(h.getStackInSlot(1).getCount() == 23 && h.getStackInSlot(0).isEmpty()
                     && p.getDistanceSq(32.5, centre.getY(), -21.5) < 8, "Wrong return site or cargo");
         }
         LOG.info("HOLD {} at {} · dim {}", step, p.getPositionVector(), p.dimension);
+    }
+
+    private static void unload(EntityPlayerMP p, IItemHandler h) {
+        WorldServer world = p.getServerWorld();
+        BlockPos pos = LiftSite.ORBIT_FREIGHT;
+        IInventory receiver = (IInventory)world.getTileEntity(StationProject.RECEIVER);
+        check(receiver != null && receiver.getSizeInventory() == 15, "Missing central unloader");
+        for (int i = 0; i < receiver.getSizeInventory(); i++)
+            check(receiver.getStackInSlot(i).isEmpty(), "Test receiver already in use");
+        check(p.getHeldItemMainhand().isEmpty(), "Unloading requires an empty hand");
+        boolean sneaking = p.isSneaking();
+        try {
+            p.setSneaking(true);
+            for (int i = 1; i < receiver.getSizeInventory(); i++)
+                receiver.setInventorySlotContents(i, new ItemStack(Items.IRON_INGOT, 64));
+            receiver.setInventorySlotContents(1, new ItemStack(Items.DIAMOND, 60).setStackDisplayName("地面样本"));
+            for (int n = 0; n < 2; n++) {
+                check(LiftBlocks.freight.onBlockActivated(world, pos, world.getBlockState(pos), p,
+                        EnumHand.MAIN_HAND, EnumFacing.WEST, .5F, .5F, .5F), "Transfer click ignored");
+                check(receiver.getStackInSlot(1).getCount() == 64 && h.getStackInSlot(0).getCount() == 12
+                        && receiver.getStackInSlot(0).isEmpty(), "Full receiver lost or duplicated freight");
+            }
+            receiver.clear();
+            StationProject.unload(p, pos);
+            StationProject.unload(p, pos);
+            ItemStack s = receiver.getStackInSlot(1);
+            check(h.getStackInSlot(0).isEmpty() && s.getCount() == 12 && s.getItem() == Items.DIAMOND
+                    && s.getDisplayName().equals("地面样本") && receiver.getStackInSlot(2).isEmpty(),
+                    "Wrong cargo or duplicate after retry");
+            LOG.info("TRANSFER Y44 to Y126: 4 + 12, battery slot untouched, repeated unload OK");
+        } finally {
+            p.setSneaking(sneaking);
+            receiver.clear();
+            receiver.markDirty();
+        }
     }
 }
