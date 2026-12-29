@@ -24,7 +24,7 @@ import newearth.scout.PackedScout;
 /** Storage inside the worn flight armour. The items live in the armour's own data, so they travel with it. */
 public final class FlightPack {
     public static final String TITLE = "飞行背包";
-    public static final int SIZE = 27;
+    public static final int SIZE = 54;
     static final String TAG = "NewEarthPack";
     private static final String MODULE = "jetpack";
     private static SimpleNetworkWrapper channel;

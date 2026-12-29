@@ -74,12 +74,15 @@ public final class FlightPackProbe {
         // Fitting a filled jetpack into a suit consumes the jetpack, not its contents.
         player.inventory.clear();
         player.inventory.armorInventory.set(2, jet);
-        new FlightPack.Storage(player, jet).setInventorySlotContents(26, new ItemStack(Items.EMERALD, 9));
-        check(FlightPack.used(jet) == 1, "The last slot is saved too");
+        new FlightPack.Storage(player, jet).setInventorySlotContents(26, new ItemStack(Items.EMERALD, 4));
+        FlightPack.Storage reopened = new FlightPack.Storage(player, jet);
+        check(reopened.getSizeInventory() == 54 && reopened.getStackInSlot(26).getCount() == 4, "Items from the 27-slot pack stay in place");
+        reopened.setInventorySlotContents(53, new ItemStack(Items.EMERALD, 5));
+        check(FlightPack.used(jet) == 2 && FlightPack.load(jet).get(53).getCount() == 5, "The last slot is saved too");
         player.inventory.armorInventory.set(2, ItemStack.EMPTY);
         player.inventory.setInventorySlotContents(4, jet);
         FlightPack.beforeConsume(player.inventory, new ItemStack(Items.IRON_INGOT));
-        check(FlightPack.used(jet) == 1, "Other materials leave it alone");
+        check(FlightPack.used(jet) == 2, "Other materials leave it alone");
         FlightPack.beforeConsume(player.inventory, new ItemStack(jetpack, 1, 32767));
         int emeralds = 0;
         for (ItemStack item : player.inventory.mainInventory) if (item.getItem() == Items.EMERALD) emeralds += item.getCount();
