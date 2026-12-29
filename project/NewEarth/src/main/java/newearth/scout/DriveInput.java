@@ -44,7 +44,8 @@ public final class DriveInput implements IMessage {
                     return;
                 }
                 if(d.flags==CARGO){
-                    if(p.openContainer==p.inventoryContainer&&r.trunk.isUsableByPlayer(p))p.displayGUIChest(r.trunk);
+                    if(p.openContainer==p.inventoryContainer&&r.trunk.isUsableByPlayer(p))
+                        p.openGui(newearth.NewEarth.instance,newearth.ManufacturingGuiHandler.TRUNK_GUI_ID,p.world,r.getEntityId(),0,0);
                     return;
                 }
                 if(r.seat(p)!=0)return;

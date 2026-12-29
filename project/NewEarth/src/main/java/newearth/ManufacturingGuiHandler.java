@@ -13,9 +13,11 @@ public final class ManufacturingGuiHandler implements IGuiHandler {
     public static final int DISASSEMBLY_GUI_ID = 3;
     public static final int WOOL_GUI_ID = 4;
     public static final int OUTPOST_GUI_ID = 5;
+    public static final int TRUNK_GUI_ID = 6;
 
     @Override
     public Object getServerGuiElement(int id, EntityPlayer player, World world, int x, int y, int z) {
+        if (id == TRUNK_GUI_ID) return newearth.scout.TrunkMenu.open(player, x);
         TileEntity te = world.getTileEntity(new BlockPos(x, y, z));
         if (id == MANUFACTURING_GUI_ID && te instanceof ManufacturingTile) {
             return new ManufacturingContainer(player.inventory, (ManufacturingTile) te);
@@ -35,6 +37,7 @@ public final class ManufacturingGuiHandler implements IGuiHandler {
     @Override
     @SideOnly(Side.CLIENT)
     public Object getClientGuiElement(int id, EntityPlayer player, World world, int x, int y, int z) {
+        if (id == TRUNK_GUI_ID) return new newearth.scout.TrunkScreen(player);
         TileEntity te = world.getTileEntity(new BlockPos(x, y, z));
         if (id == MANUFACTURING_GUI_ID && te instanceof ManufacturingTile) {
             ManufacturingTile station = (ManufacturingTile) te;

@@ -62,14 +62,14 @@ public final class ScoutProbe {
         saved.setTag("Cargo", ItemStackHelper.saveAllItems(cargo, eighteen));
         Rover car = new Rover(WORLD);
         car.readEntityFromNBT(saved);
-        check(car.trunk.getSizeInventory() == 54, "An older car opens the larger trunk");
+        check(car.trunk.getSizeInventory() == 90, "An older car opens the larger trunk");
         for (int i = 0; i < 18; i++) check(car.trunk.getStackInSlot(i).getCount() == i + 1, "Older cargo stays in slot " + i);
-        car.trunk.setInventorySlotContents(53, new ItemStack(Items.DIAMOND, 3));
+        car.trunk.setInventorySlotContents(89, new ItemStack(Items.DIAMOND, 3));
         NBTTagCompound again = new NBTTagCompound();
         car.writeEntityToNBT(again);
         Rover copy = new Rover(WORLD);
         copy.readEntityFromNBT(again);
-        check(copy.trunk.getStackInSlot(53).getCount() == 3 && copy.trunk.getStackInSlot(17).getCount() == 18, "The last slot is packed with the car");
+        check(copy.trunk.getStackInSlot(89).getCount() == 3 && copy.trunk.getStackInSlot(17).getCount() == 18, "The last slot is packed with the car");
     }
 
     private static void packing() {
@@ -80,7 +80,7 @@ public final class ScoutProbe {
             @Override public boolean isSpectator() { return false; }
             @Override public boolean isCreative() { return false; }
         };
-        Container open = ((net.minecraft.world.IInteractionObject) car.trunk).createContainer(player.inventory, player);
+        Container open = new TrunkMenu(player, car.trunk);
         PackedScout.pack(car, player);
         Rover copy = new Rover(WORLD);
         copy.readEntityFromNBT(player.getHeldItemMainhand().getSubCompound("Scout"));
@@ -159,13 +159,11 @@ public final class ScoutProbe {
 
     private static void trunk() {
         Rover car = new Rover(WORLD);
-        check(car.trunk instanceof net.minecraft.world.IInteractionObject
-                && ((net.minecraft.world.IInteractionObject) car.trunk).getGuiID().equals("minecraft:container"), "The trunk opens the ordinary chest screen");
         EntityPlayer player = new EntityPlayer(WORLD, new GameProfile(new UUID(1, 2), "probe")) {
             @Override public boolean isSpectator() { return false; }
             @Override public boolean isCreative() { return false; }
         };
-        Container chest = ((net.minecraft.world.IInteractionObject) car.trunk).createContainer(player.inventory, player);
+        Container chest = new TrunkMenu(player, car.trunk);
         check(chest.inventorySlots.size() == Cargo.SIZE + 36, "Trunk and player slots are all present");
         ItemStack packed = new ItemStack(PackedScout.ITEM), diamonds = new ItemStack(Items.DIAMOND, 3);
         for (int i = 0; i < Cargo.SIZE; i++) {
@@ -186,6 +184,18 @@ public final class ScoutProbe {
         car.trunk.setInventorySlotContents(4, packed.copy());
         chest.slotClick(4, 0, ClickType.PICKUP, player);
         check(player.inventory.getItemStack().getItem() == PackedScout.ITEM && car.trunk.getStackInSlot(4).isEmpty(), "A car stored by an older version can still be taken out");
+        player.inventory.setItemStack(ItemStack.EMPTY);
+        Set<Long> places = new HashSet<>();
+        for (Slot slot : chest.inventorySlots) {
+            check(slot.xPos >= 8 && slot.xPos + 16 <= TrunkMenu.WIDTH - 8 && slot.yPos >= 18 && slot.yPos + 16 <= 214, "Slot " + slot.slotNumber + " is inside the window");
+            check(places.add(slot.xPos * 1000L + slot.yPos), "Slot " + slot.slotNumber + " has its own place");
+        }
+        for (int i = 0; i < Cargo.SIZE - 1; i++) car.trunk.setInventorySlotContents(i, new ItemStack(Items.IRON_SWORD));
+        player.inventory.setInventorySlotContents(0, diamonds.copy());
+        chest.slotClick(hotbar, 0, ClickType.QUICK_MOVE, player);
+        check(car.trunk.getStackInSlot(Cargo.SIZE - 1).getCount() == 3 && player.inventory.getStackInSlot(0).isEmpty(), "Shift-click reaches the last trunk slot");
+        chest.slotClick(Cargo.SIZE - 1, 0, ClickType.QUICK_MOVE, player);
+        check(car.trunk.getStackInSlot(Cargo.SIZE - 1).isEmpty() && player.inventory.getStackInSlot(8).getCount() == 3, "Shift-click takes it back");
     }
 
     private static void hull() {

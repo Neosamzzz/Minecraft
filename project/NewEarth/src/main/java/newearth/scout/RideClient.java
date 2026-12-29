@@ -104,14 +104,8 @@ public final class RideClient {
             if(k.getKeyCode()==Keyboard.KEY_F)while(k.isPressed()){}
         DriveInput.send(r,DriveInput.CARGO);
     }
-    private boolean cargoScreen(){
-        if(seated()==null||!(mc.currentScreen instanceof net.minecraft.client.gui.inventory.GuiChest)
-           ||!(mc.player.openContainer instanceof net.minecraft.inventory.ContainerChest))return false;
-        net.minecraft.inventory.IInventory inv=((net.minecraft.inventory.ContainerChest)mc.player.openContainer).getLowerChestInventory();
-        return inv.getSizeInventory()==Cargo.SIZE&&Cargo.TITLE.equals(inv.getDisplayName().getUnformattedText());
-    }
     @SubscribeEvent public void closeCargo(GuiScreenEvent.KeyboardInputEvent.Pre e){
-        if(cargoScreen()&&Keyboard.getEventKey()==Keyboard.KEY_F&&Keyboard.getEventKeyState()&&!Keyboard.isRepeatEvent()){
+        if(mc.currentScreen instanceof TrunkScreen&&Keyboard.getEventKey()==Keyboard.KEY_F&&Keyboard.getEventKeyState()&&!Keyboard.isRepeatEvent()){
             e.setCanceled(true);
             mc.player.closeScreen();
         }
