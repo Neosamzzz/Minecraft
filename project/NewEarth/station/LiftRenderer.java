@@ -325,6 +325,9 @@ public final class LiftRenderer {
             }
         }
         LiftLink.State trip = LiftLink.view;
+        Voyage voyage = StationSky.showing(mc) && !StationSky.shadowPass() ? StationSky.voyage : null;
+        if (voyage != null) VoyageRenderer.draw(voyage, trip != null && trip.orbit == dim && trip.site.planet == voyage.shown,
+                x, y, z, (mc.world.getTotalWorldTime() % 72000 + t) / 20);
         if (trip == null) return;
         boolean orbit = dim == trip.orbit;
         if (!orbit && dim != trip.site.dimension) return;
@@ -341,6 +344,8 @@ public final class LiftRenderer {
         double floor = orbit ? O : G;
         double carY = ride ? y : here ? altitude(trip.step, orbit) : floor;
         double open = trip == null ? 0 : OrbitalLift.door(trip.step, trip.direction, orbit);
+        Voyage voyage = orbit ? StationSky.voyage : null;
+        if (voyage != null) open *= voyage.door();
         double shade = trip == null ? 0 : ease((trip.step - 496) / 36.) * (1 - ease((trip.step - 572) / 34.));
         boolean outside = !ride && (distance > 5.6 || y > floor + 4.6 || y < floor - 1);
         enter();
@@ -349,14 +354,13 @@ public final class LiftRenderer {
             glEnable(GL_DEPTH_TEST);
             glDepthFunc(GL_LEQUAL);
             glTranslated(-x, floor - y, -z);
-            if (orbit && !ride && StationOrbit.view == trip.site.planet && !StationSky.travelling()) {
-                // The fixed guides end at Y31. Continue below the GC return plane
-                // visually, with the same locking rings as the surface shaft.
-                glPushMatrix();
-                glTranslated(0, 31 - O, 0);
-                glScaled(1, -1, 1);
-                extension(true);
-                glPopMatrix();
+            // The fixed guides end at Y31. Continue below the GC return plane
+            // visually, with the same locking rings as the surface shaft.
+            if (orbit && !ride && voyage != null && voyage.shown == trip.site.planet && voyage.away() < .55) {
+                double slide = voyage.slide() * VoyageRenderer.NEIGHBOUR;
+                below(voyage.gap(), -slide);
+                // The next shaft on the same world comes in from the other side.
+                if (slide > 0) below(voyage.gap(), VoyageRenderer.NEIGHBOUR - slide);
             }
             if (orbit && (distance > 112 || Math.abs(y - O) > 120)) return;
             if (!orbit && !ride && distance > 190) {
@@ -394,6 +398,14 @@ public final class LiftRenderer {
         } finally {
             leave();
         }
+    }
+
+    private static void below(double gap, double aside) {
+        glPushMatrix();
+        glTranslated(aside, 31 - O - gap, 0);
+        glScaled(1, -1, 1);
+        extension(true);
+        glPopMatrix();
     }
 
     // Keep the last closed-shutter frame in VRAM while the destination dimension loads.

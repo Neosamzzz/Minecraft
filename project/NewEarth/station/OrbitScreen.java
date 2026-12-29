@@ -61,7 +61,7 @@ final class OrbitScreen extends GuiScreen {
             fontRenderer.drawString(body.title, left + 23, top + 3, here ? AQUA : WHITE);
         }
         OrbitSurface told = hover < 0 ? selected : options.get(hover);
-        String tag = told != selected ? "" : moving ? "转移中" : "已停靠";
+        String tag = told != selected ? "" : StationSky.status();
         fontRenderer.drawString(told.title + "   " + told.feature + "   /   " + lookout(told), 11, H - 14, WHITE);
         fontRenderer.drawString(tag, W - 11 - fontRenderer.getStringWidth(tag), H - 14, AQUA);
         GlStateManager.popMatrix();

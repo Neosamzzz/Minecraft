@@ -535,6 +535,11 @@ public final class StationPlaytest {
                 break;
             case "arrived":
                 return !StationSky.travelling() && StationOrbit.view == OrbitSurface.parse(a[1]);
+            case "shift":
+                return StationSky.voyage.shift();
+            case "stage":
+                return StationSky.voyage.stage == Voyage.Stage.valueOf(a[1])
+                        && StationSky.voyage.part >= Double.parseDouble(a[2]);
             case "cruising":
                 return StationSky.cruising();
             case "jump":

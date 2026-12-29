@@ -8,6 +8,7 @@ import micdoodle8.mods.galacticraft.api.galaxies.GalaxyRegistry;
 import micdoodle8.mods.galacticraft.core.GalacticraftCore;
 import micdoodle8.mods.galacticraft.core.dimension.WorldProviderOverworldOrbit;
 import net.minecraft.block.state.IBlockState;
+import net.minecraft.client.Minecraft;
 import net.minecraft.command.CommandBase;
 import net.minecraft.command.CommandException;
 import net.minecraft.command.ICommandSender;
@@ -152,18 +153,23 @@ public final class StationOrbit extends WorldSavedData {
         return true;
     }
 
-    /** Looks at the jump of one ship. It only plays a picture on this client. */
+    /** Looks at the jump of one ship, or at a move to a neighbouring elevator. It only plays a picture on this client. */
     static final class Jump extends CommandBase implements IClientCommand {
         @Override public String getName() { return "nejump"; }
-        @Override public String getUsage(ICommandSender sender) { return "/nejump <7|9|10>"; }
+        @Override public String getUsage(ICommandSender sender) { return "/nejump <7|9|10|dock>"; }
         @Override public int getRequiredPermissionLevel() { return 0; }
         @Override public boolean allowUsageWithoutPrefix(ICommandSender sender, String message) { return false; }
         @Override public List<String> getTabCompletions(MinecraftServer server, ICommandSender sender, String[] args,
                 BlockPos target) {
-            return args.length == 1 ? getListOfStringsMatchingLastWord(args, "7", "9", "10") : new ArrayList<>();
+            return args.length == 1 ? getListOfStringsMatchingLastWord(args, "7", "9", "10", "dock") : new ArrayList<>();
         }
         @Override public void execute(MinecraftServer server, ICommandSender sender, String[] args)
                 throws CommandException {
+            if (args.length == 1 && args[0].equals("dock")) {
+                if (!StationSky.showing(Minecraft.getMinecraft()) || !StationSky.voyage.shift())
+                    throw new CommandException("空间站正在航行，或不在站内");
+                return;
+            }
             if (args.length != 1 || !args[0].matches("7|9|10")) throw new WrongUsageException(getUsage(sender));
             if (!WarpTravel.preview(Integer.parseInt(args[0]))) throw new CommandException("跃迁正在播放，或显卡不支持该效果");
         }

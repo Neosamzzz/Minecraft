@@ -299,6 +299,15 @@ public final class StationStrips extends TileEntityPanelLightRenderer {
         return state.isOpaqueCube() && state.isFullCube();
     }
 
+    private static int blend(int from, int to, double t) {
+        int rgb = 0;
+        for (int shift = 0; shift <= 16; shift += 8) {
+            int a = from >> shift & 255, b = to >> shift & 255;
+            rgb |= (int) (a + (b - a) * t) << shift;
+        }
+        return rgb;
+    }
+
     @Override
     public void render(TileEntityPanelLight tile, double x, double y, double z, float partial, int damage, float alpha) {
         if (!StationPreview.running() || damage >= 0 || tile.getClass() != TileEntityPanelLight.class
@@ -331,6 +340,10 @@ public final class StationStrips extends TileEntityPanelLightRenderer {
         y += .5 + .51 * n.getY();
         z += .5 + .51 * n.getZ();
         int color = enabled.computeIfAbsent(tile, TileEntityPanelLight::getEnabled) ? tile.color : 0x181818;
+        // Before a jump the white corridor strips turn blue. Coloured ones keep their meaning.
+        double alert = StationSky.voyage == null ? 0 : StationSky.voyage.alert;
+        if (alert > 0 && Math.min(color >> 16 & 255, Math.min(color >> 8 & 255, color & 255)) > 0x80)
+            color = blend(color, 0x3f8cff, alert);
         GlStateManager.disableLighting();
         bindWhite();
         Tessellator tess = Tessellator.getInstance();

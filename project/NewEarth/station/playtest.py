@@ -488,6 +488,25 @@ shot mars
 sky earth
 arrived earth
 """,
+    "voyage": """
+go 160 @接驳井观察窗
+shift
+stage RELEASE .85
+shot voyage-release
+stage CAPTURE .3
+shot voyage-capture
+stage DOCKED 0
+go 160 @主推进器大厅
+sky mars
+stage DEPART .4
+shot voyage-drive
+arrived mars
+go 160 -120 60 380 -128 8
+sky earth
+stage DEPART .4
+shot voyage-plume
+arrived earth
+""",
     "warp": """
 go 160 @北窗 · 母星
 sky proxima_b

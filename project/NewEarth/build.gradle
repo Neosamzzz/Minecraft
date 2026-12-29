@@ -321,6 +321,12 @@ tasks.register('stationTestJar', Jar) {
     from sourceSets.stationTest.output
 }
 reobf { stationTestJar { } }
+tasks.register('stationVoyageCheck', JavaExec) {
+    dependsOn stationTestClasses
+    classpath = sourceSets.stationTest.output + sourceSets.stationTest.compileClasspath
+    main = 'newearth.preview.VoyageCheck'
+}
+check.dependsOn stationVoyageCheck
 tasks.register('stationPlaytest', Copy) {
     dependsOn 'stationPreview', 'reobfStationTestJar'
     from tasks.named('stationTestJar')

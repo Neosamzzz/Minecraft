@@ -103,7 +103,7 @@ final class DisplayArt {
             cache.put(k, a);
         }
         OrbitSurface planet = StationOrbit.view;
-        String state = planet.key + (StationSky.travelling() ? "+" : "-");
+        String state = planet.key + StationSky.status();
         if (page == WEST || page == PORT) state += west;
         if (page == EAST || page == PORT) state += east;
         if (page == GRID) state += storage;
@@ -225,7 +225,7 @@ final class DisplayArt {
         switch (page) {
             case ORBIT:
                 globe(planet);
-                info = new String[]{planet.title, planet.feature, StationSky.travelling() ? "转移中" : "已停靠"};
+                info = new String[]{planet.title, planet.feature, StationSky.status()};
                 break;
             case DECK:
                 plan();

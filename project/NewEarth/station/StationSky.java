@@ -51,19 +51,9 @@ final class StationSky extends SkyProviderOrbit {
 
     private static DynamicTexture surface, ice, parent;
     private static OrbitSurface loaded;
-    /** Seconds for one planet to recede, and again for the next one to approach. The last world comes in slowly. */
-    private static final double LEG = 12, HOMECOMING = 22;
-    /** Between two stars both legs are cut short, so that the jump fits into the same 24 or 34 seconds. */
-    private static final double CROSSING = 8, CROSSING_HOME = 18;
-    /** The planet in the windows. It follows the berth only once the old one is out of sight. */
-    private static OrbitSurface shown;
-    /** 0 at a berth, 1 when the planet is a distant point. */
-    private static double away;
+    /** The windows follow the berth at the pace of this voyage. */
+    static Voyage voyage;
     private static long clock, settled;
-    /** The jump between two stars, or null. It starts once the old planet is out of sight. */
-    private static WarpCurve jump;
-    private static double jumping, leaving;
-    private static boolean crossing;
     /** At this many radii the planet is about one degree wide. */
     private static final double DISTANT = 110;
     private static OrbitSurface fetching;
@@ -83,13 +73,8 @@ final class StationSky extends SkyProviderOrbit {
         IRenderHandler current = mc.world.provider.getSkyRenderer();
         // Entering the world shows the saved berth at once. Only a later change is a voyage.
         if (!(current instanceof StationSky)) settled = System.nanoTime() + 2_000_000_000L;
-        if (shown == null || System.nanoTime() - settled < 0) {
-            shown = StationOrbit.view;
-            away = 0;
-            jump = null;
-            crossing = false;
-        }
-        boolean earth = shown == OrbitSurface.EARTH;
+        if (voyage == null || System.nanoTime() - settled < 0) voyage = new Voyage(StationOrbit.view);
+        boolean earth = voyage.shown == OrbitSurface.EARTH;
         if (current instanceof StationSky && ((StationSky)current).earth == earth) return;
         // GC enables the vanilla Moon in its constructor. Don't show it a second time under a lunar station.
         if (earth && terrestrial == null) terrestrial = new StationSky(true);
@@ -102,54 +87,31 @@ final class StationSky extends SkyProviderOrbit {
         mc.world.provider.setSkyRenderer(sky);
     }
 
-    static boolean travelling() { return shown != null && (shown != StationOrbit.view || away > 0 || jump != null); }
+    static boolean travelling() { return voyage != null && (voyage.moving() || voyage.shown != StationOrbit.view); }
 
     /** True while the light is fully drawn out. */
     static boolean cruising() {
-        return jump != null && leaving < 0 && jumping > WarpCurve.CHARGE + WarpCurve.SURGE + .4;
+        return voyage != null && voyage.jump != null && voyage.leaving < 0
+                && voyage.jumping > WarpCurve.CHARGE + WarpCurve.SURGE + .4;
     }
 
-    /** Leave, change planets out of sight, then arrive. Another choice on the way simply turns back. */
-    private static void voyage() {
+    static String status() { return voyage == null ? "已停靠" : voyage.status(); }
+
+    static boolean showing(Minecraft mc) {
+        return mc.world != null && mc.world.provider.getSkyRenderer() instanceof StationSky;
+    }
+
+    private static void travel() {
         long now = System.nanoTime();
         double seconds = Math.min(.1, (now - clock) / 1e9);
         clock = now;
-        if (jump != null) {
-            jump(seconds);
-            return;
+        voyage.follow(StationOrbit.view, WarpField.ready());
+        boolean ready = voyage.target == voyage.shown;
+        if (!ready) {
+            fetch(voyage.target);
+            ready = next.isDone();
         }
-        boolean arriving = shown == StationOrbit.view;
-        boolean home = arriving && shown == OrbitSurface.TRARS9;
-        if (away == 0) crossing = false;
-        if (!arriving) crossing = shown.star() != StationOrbit.view.star() && WarpField.ready();
-        double step = seconds / (crossing ? home ? CROSSING_HOME : CROSSING : home ? HOMECOMING : LEG);
-        if (arriving) {
-            away = Math.max(0, away - step);
-            return;
-        }
-        fetch(StationOrbit.view);
-        away = Math.min(1, away + step);
-        if (away < 1) return;
-        if (crossing) {
-            jump = new WarpCurve();
-            jumping = 0;
-            leaving = -1;
-        } else if (next.isDone()) shown = StationOrbit.view;
-    }
-
-    /** The destination may still change under way. The jump ends at whichever world is chosen by then. */
-    private static void jump(double seconds) {
-        jumping += seconds;
-        if (leaving >= 0) leaving += seconds;
-        else if (jumping >= WarpCurve.READY) {
-            fetch(StationOrbit.view);
-            if (next.isDone()) {
-                shown = StationOrbit.view;
-                leaving = 0;
-            }
-        }
-        jump.advance(jumping, leaving, seconds);
-        if (WarpCurve.finished(leaving)) jump = null;
+        voyage.advance(seconds, ready);
     }
 
     private static final class Panorama {
@@ -354,7 +316,7 @@ final class StationSky extends SkyProviderOrbit {
         glPushMatrix();
         glRotatef(spinAngle + 43, 0, 1, 0);
         glRotated(height, 1, 0, 0);
-        glColor4d(1, 1, 1, Math.min(1, (1 - away) * 5));
+        glColor4d(1, 1, 1, Math.min(1, (1 - voyage.away()) * 5));
         GlStateManager.bindTexture(parent.getGlTextureId());
         glBegin(GL_QUADS);
         glTexCoord2f(0, 1); glVertex3d(-half, -half, -90);
@@ -366,13 +328,15 @@ final class StationSky extends SkyProviderOrbit {
     }
 
     private void planet() {
-        voyage();
+        travel();
+        WarpCurve jump = voyage.jump;
+        double away = voyage.away();
         if (jump != null) {
             // North is the heading in every window, whatever the spin of the sky.
-            WarpField.STATION.draw(jump, jumping, Math.min(1, jumping / .6) * jump.opacity);
-            if (leaving < 0) return;
+            WarpField.STATION.draw(jump, voyage.jumping, Math.min(1, voyage.jumping / .6) * jump.opacity);
+            if (voyage.leaving < 0) return;
         }
-        OrbitSurface body = shown == null ? StationOrbit.view : shown;
+        OrbitSurface body = voyage.shown;
         select(body);
         glPushAttrib(GL_LIGHTING_BIT | GL_ENABLE_BIT | GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_CURRENT_BIT);
         glDepthMask(false);

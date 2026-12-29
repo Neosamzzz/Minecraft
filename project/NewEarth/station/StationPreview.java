@@ -151,6 +151,7 @@ public final class StationPreview {
             StationDisplays.install(orbit);
             if (orbit) StationDisplays.settle(mc.world);
             StationMaterials.install(orbit);
+            VoyageRenderer.sound(mc, orbit ? StationSky.voyage : null);
             StationServices.clientLights.drain(mc.world);
             StationServices.maintainClimate(mc.world);
         } else {
