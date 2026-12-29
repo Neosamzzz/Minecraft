@@ -247,7 +247,7 @@ tasks.register('rocketClient', Copy) {
     into file('../../build/libs')
 }
 
-// Isolated tour and survival construction profiles. No template, hooks or assets in the regular jar.
+// The preview and the integrated survival build share one template and runtime.
 sourceSets {
     station {
         java.srcDir 'station'
@@ -263,10 +263,11 @@ sourceSets {
     }
 }
 def stationLayout = file('../../build/checks/newearth/station/station.orb')
+def stationAir = file('../../build/checks/newearth/station/station.air')
 def stationRooms = file('../../build/checks/newearth/station/station.rooms')
 tasks.register('stationLayout', Exec) {
     inputs.files fileTree('station') { include '*.py', 'StationGuide.java'; exclude 'playtest.py' }
-    outputs.files stationLayout, stationRooms
+    outputs.files stationLayout, stationRooms, stationAir
     if (System.getProperty('os.name').startsWith('Windows')) {
         commandLine 'py', '-3', '-B', '-X', 'utf8', 'station/build.py'
     } else {
@@ -291,22 +292,42 @@ tasks.register('stationSkies', JavaExec) {
     inputs.files file('station/OrbitalAtlas.java'), file('station/OrbitSurface.java')
     outputs.dir orbitalAtlas
 }
-tasks.register('stationJar', Jar) {
+def stationContent = {
     dependsOn stationClasses, 'stationLayout', 'stationSkies'
-    archiveBaseName = 'NewEarth-StationPreview'
-    manifest { attributes 'FMLCorePlugin': 'newearth.preview.StationLampPlugin',
-            'FMLCorePluginContainsFMLMod': 'true' }
     from(sourceSets.station.output) { exclude '**/OrbitalAtlas*.class' }
-    from stationLayout, stationRooms
+    from stationLayout, stationRooms, stationAir
     from(orbitalAtlas) {
         into 'newearth/station'
         include '*.jpg', '*.png'
     }
     from file('station/earth-limb.jpg'), file('station/lift.mesh')
-    from file('station/materials.tsv')
     from('station/assets') { into 'assets' }
 }
-reobf { stationJar { } }
+tasks.register('stationJar', Jar) {
+    archiveBaseName = 'NewEarth-StationPreview'
+    from file('station/materials.tsv')
+    manifest { attributes 'FMLCorePlugin': 'newearth.preview.StationLampPlugin',
+            'FMLCorePluginContainsFMLMod': 'true' }
+    configure(stationContent)
+}
+// Explicit candidate build. It replaces the base mod and must not be combined with the tour add-on.
+tasks.register('stationSurvivalJar', Jar) {
+    dependsOn classes
+    archiveBaseName = 'NewEarth-StationSurvival'
+    manifest.from jar.manifest
+    from sourceSets.main.output
+    configure(stationContent)
+    from('station/materials.tsv') {
+        into 'META-INF'
+        rename 'materials.tsv', 'newearth-station.tsv'
+    }
+}
+reobf { stationJar { }; stationSurvivalJar { } }
+tasks.register('stationSurvival', Copy) {
+    dependsOn 'reobfStationSurvivalJar'
+    from tasks.named('stationSurvivalJar')
+    into file('../../build/libs')
+}
 tasks.register('stationPreview', Copy) {
     dependsOn 'reobfStationJar'
     from tasks.named('stationJar')

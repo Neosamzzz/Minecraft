@@ -172,8 +172,17 @@ final class ConstructionCheck {
         check(centre.equals(LiftSite.find(w, last)) && w.isAirBlock(centre.add(5, 0, 8)), "Partial assembly");
         ((IInventory)w.getTileEntity(box)).clear();
         w.setBlockToAir(box);
+        // A spawn tick may put livestock on the upper frame. Move only animals
+        // in the disposable test plot to the spare strip, leaving game rules alone.
+        net.minecraft.util.math.AxisAlignedBB plot =
+                new net.minecraft.util.math.AxisAlignedBB(-9, -1, -6, 10, 7, 16).offset(centre);
+        for (net.minecraft.entity.EntityLiving mob : w.getEntitiesWithinAABB(net.minecraft.entity.EntityLiving.class, plot)) {
+            LOG.info("Clearing test plot for retry: {}", mob);
+            mob.setPositionAndUpdate(centre.getX() + 6.5, centre.getY() - 1, centre.getZ() + 20.5);
+        }
+        check(p.getHeldItemMainhand().isEmpty() && !p.isSneaking(), "Retry needs an empty hand");
         LiftBlocks.base.onBlockActivated(w, last, w.getBlockState(last), p, EnumHand.MAIN_HAND, EnumFacing.SOUTH, .5F, .5F, 1);
-        check(w.getBlockState(centre.add(5, 0, 8)).getBlock() == LiftBlocks.terminal, "Free plot did not assemble");
+        check(w.getBlockState(centre.add(5, 0, 8)).getBlock() == LiftBlocks.terminal, "Free plot did not assemble: " + w.getEntitiesWithinAABB(net.minecraft.entity.EntityLivingBase.class, plot));
         p.inventory.setInventorySlotContents(15, new ItemStack(Blocks.STONE, 64));
         p.inventory.setInventorySlotContents(16, new ItemStack(Blocks.STONE, 3).setStackDisplayName("保留"));
         p.inventory.setInventorySlotContents(17, new ItemStack(Items.DIAMOND, 4));
@@ -354,6 +363,66 @@ final class ConstructionCheck {
         focus(p);
     }
 
+    private static void air(WorldServer w) {
+        BlockPos cabin = new BlockPos(0, 45, 12), outside = cabin.down(9);
+        check(StationAir.supplied(w, cabin) && !StationAir.supplied(w, outside)
+                && !StationAir.supplied(w.getMinecraftServer().getWorld(0), cabin), "Public pressure bounds");
+        micdoodle8.mods.galacticraft.core.fluid.OxygenPressureProtocol.onEdgeBlockUpdated(w, cabin);
+        micdoodle8.mods.galacticraft.core.fluid.OxygenPressureProtocol.onEdgeBlockUpdated(w, outside);
+        try {
+            java.lang.reflect.Field field = micdoodle8.mods.galacticraft.core.tick.TickHandlerServer.class
+                    .getDeclaredField("edgeChecks");
+            field.setAccessible(true);
+            Object queue = ((java.util.Map<?, ?>)field.get(null)).get(w.provider.getDimension());
+            check(queue instanceof java.util.Set && ((java.util.Set<?>)queue).contains(outside)
+                    && !((java.util.Set<?>)queue).contains(cabin), "GC edge checks escaped public boundary");
+        } catch (ReflectiveOperationException ex) { throw new AssertionError(ex); }
+        IBlockState initial = w.getBlockState(cabin), vacuum = w.getBlockState(outside);
+        check(initial.getBlock() == micdoodle8.mods.galacticraft.core.GCBlocks.breatheableAir
+                || initial.getBlock() == micdoodle8.mods.galacticraft.core.GCBlocks.brightBreatheableAir, "Cabin missing");
+        try {
+            w.setBlockState(cabin, Blocks.STONE.getDefaultState(), 2);
+            StationServices.heat(w.getChunk(cabin), true);
+            check(w.getBlockState(cabin).getBlock() == Blocks.STONE, "Furniture overwritten");
+            for (net.minecraft.block.Block air : new net.minecraft.block.Block[]{
+                    Blocks.AIR, micdoodle8.mods.galacticraft.core.GCBlocks.brightAir}) {
+                w.setBlockState(cabin, air.getDefaultState(), 2);
+                StationServices.heat(w.getChunk(cabin), true);
+                check(w.getBlockState(cabin) == (air == Blocks.AIR
+                        ? micdoodle8.mods.galacticraft.core.GCBlocks.breatheableAir
+                        : micdoodle8.mods.galacticraft.core.GCBlocks.brightBreatheableAir).getStateFromMeta(1)
+                        && w.getBlockState(outside) == vacuum, "Cabin heat and vacuum");
+            }
+        } finally { w.setBlockState(cabin, initial, 2); }
+        LOG.info("PUBLIC AIR cabin, bright air, furniture, vacuum and native GC checks OK");
+    }
+
+    static void route(EntityPlayerMP p, boolean arrived, int orbit) {
+        WorldServer moon = p.getServerWorld();
+        LiftSite site = new LiftSite(p.dimension, centre, OrbitSurface.MOON);
+        check(site.dimension != 0, "Expected the second elevator on the Moon");
+        WorldServer earth = p.getServer().getWorld(0);
+        earth.getChunk(site.freight());
+        IItemHandler home = handler(earth, site.freight()), remote = handler(moon, site.freight());
+        check(home.getStackInSlot(1).getCount() == 23, "Original freight lost after moving station");
+        if (!arrived) {
+            check(remote.getStackInSlot(1).isEmpty() && remote.insertItem(1,
+                    new ItemStack(Items.COAL, 11), false).isEmpty(), "Second hold shares freight");
+            StationProject.dispatch(p, site.terminal(), site.dimension, site.centre, false);
+            check(StationProject.dispatching(), "Ground request refused");
+            return;
+        }
+        WorldServer station = p.getServer().getWorld(orbit);
+        check(!StationProject.dispatching() && OrbitalLift.linked(site, orbit) &&
+                ((micdoodle8.mods.galacticraft.api.world.IOrbitDimension)station.provider)
+                        .getPlanetIdToOrbit() == site.dimension, "GC fall route still targets Earth");
+        check(micdoodle8.mods.galacticraft.core.dimension.SpaceStationWorldData
+                .getStationData(station, orbit, null).getHomePlanet() == site.dimension, "Wrong GC star map");
+        check(remote.getStackInSlot(1).getItem() == Items.COAL && remote.getStackInSlot(1).getCount() == 11,
+                "Remote order changed");
+        LOG.info("BERTH Earth to Moon, independent holds, star map and return route OK");
+    }
+
     static void freight(EntityPlayerMP p, String step) {
         WorldServer w = p.getServerWorld();
         IItemHandler h = handler(w, step.equals("orbit") ? LiftSite.ORBIT_FREIGHT : centre.add(-5, 1, 7));
@@ -371,6 +440,7 @@ final class ConstructionCheck {
                     && micdoodle8.mods.galacticraft.core.util.OxygenUtil.isAABBInBreathableAirBlock(w, deck, false)
                     && !micdoodle8.mods.galacticraft.core.util.OxygenUtil.isAABBInBreathableAirBlock(w,
                             deck.offset(0, -8, 0), true), "Cabin air bounds");
+            air(w);
             LOG.info("CABIN pressure and oxygen on deck, vacuum underneath, health={}", p.getHealth());
             ItemStack s = h.extractItem(0, 64, false);
             check(s.getCount() == 16 && s.getDisplayName().equals("地面样本"), "Cargo lost");

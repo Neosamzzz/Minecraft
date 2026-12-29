@@ -96,7 +96,7 @@ public final class StationServices {
     }
 
     private static boolean stationLamp(TileEntityArclamp lamp) {
-        return StationPreview.running() && lamp.getWorld().provider instanceof WorldProviderOverworldOrbit
+        return StationAir.station(lamp.getWorld())
                 && Math.abs(lamp.getPos().getX() >> 4) <= 29 && Math.abs(lamp.getPos().getZ() >> 4) <= 29;
     }
 
@@ -188,16 +188,13 @@ public final class StationServices {
         private static final int MAX_EDGE_DELAY = 60;
         private final Map<TileEntityArclamp, Long> pending = new LinkedHashMap<>();
         private long tick;
-        private boolean directHeat;
 
         private void enqueue(TileEntityArclamp lamp, int delay) {
-            directHeat = true;
             pending.putIfAbsent(lamp, tick + delay);
         }
 
         void clear() {
             pending.clear();
-            directHeat = false;
         }
 
         // GC starts up to four blocks in front of the head and walks another
@@ -357,14 +354,11 @@ public final class StationServices {
     /**
      * Arc lamps replace GC air with its default (unheated) bright variant and use
      * the same default when switched off. Keep the cabin climate when that happens.
-     * Only the thermal bit changes. Vacuum, including bright vacuum, stays vacuum.
+     * Restore missing air only within the delivered volume. Other vacuum stays vacuum.
      * Stagger the sweep across resident sections without loading any more chunks.
      */
     static void maintainClimate(World world) {
-        // Only the complete hook can queue a request. With another GC version
-        // fall back to the original sweep. Chunk load still repairs old saves.
-        if (!(world.provider instanceof WorldProviderOverworldOrbit)
-                || (world.isRemote ? clientLights : serverLights).directHeat) return;
+        if (!StationAir.station(world)) return;
         // GC runs the lamp on both sides. Full-section resends for large groups
         // of air updates would replace the client's machine data, including
         // lamp head rotation. As with GC, update local air independently.
@@ -388,21 +382,26 @@ public final class StationServices {
     }
 
     static void heat(Chunk chunk, boolean save) {
-        if (Math.abs(chunk.x) > 29 || Math.abs(chunk.z) > 29) return;
+        if (!StationAir.station(chunk.getWorld())) return;
+        java.util.BitSet[] volume = StationAir.column(chunk.x, chunk.z);
+        if (volume == null) return;
         IBlockState cool = GCBlocks.breatheableAir.getDefaultState();
         IBlockState lit = GCBlocks.brightBreatheableAir.getDefaultState();
         IBlockState warm = GCBlocks.breatheableAir.getStateFromMeta(1);
         IBlockState bright = GCBlocks.brightBreatheableAir.getStateFromMeta(1);
         ExtendedBlockStorage[] sections = chunk.getBlockStorageArray();
         boolean changed = false;
-        for (int s = 2; s <= 12; s++) {
+        for (int s = 0; s < volume.length; s++) {
+            if (volume[s] == null) continue;
             ExtendedBlockStorage section = sections[s];
-            if (section == null || section.isEmpty()) continue;
-            for (int i = 0; i < 4096; i++) {
+            if (section == null) continue;
+            for (int i = volume[s].nextSetBit(0); i >= 0; i = volume[s].nextSetBit(i + 1)) {
                 int x = i & 15, z = i >> 4 & 15, y = i >> 8;
                 IBlockState old = section.get(x, y, z);
-                if (old != lit && old != cool) continue;
-                section.set(x, y, z, old == lit ? bright : warm);
+                // Do not overwrite machinery, glass, fluid or the oxygen system outside the mask.
+                if (old != lit && old != cool && old.getBlock() != Blocks.AIR
+                        && old.getBlock() != GCBlocks.brightAir) continue;
+                section.set(x, y, z, old == lit || old.getBlock() == GCBlocks.brightAir ? bright : warm);
                 changed = true;
             }
         }
@@ -410,13 +409,11 @@ public final class StationServices {
     }
 
     public static void tick(WorldServer world, boolean before) {
-        if (!(world.provider instanceof WorldProviderOverworldOrbit)
-                || !StationPreview.SAVE.equals(world.getMinecraftServer().getFolderName())
-                || !world.getMinecraftServer().isSinglePlayer()) return;
+        if (!StationAir.station(world)) return;
         if (!before) {
             serverLights.drain(world);
             StationOrbit.update(world);
-            DisplayArt.sample(world);
+            LiftLink.instruments(world);
             maintainClimate(world);
             arrivals.forEach(StationServices::disembark);
             arrivals.clear();

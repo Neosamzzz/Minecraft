@@ -280,4 +280,17 @@ def export(path):
                 stream.write(values.tobytes())
     solids = sum(v for m, v in counts.items() if m not in (AIR, AIR_IN, LUX))
     print(f"{len(chunks)} chunks, {solids:,} blocks, {len(palette)} states, {len(fittings)} fittings")
+    # Only the original pressurised cells belong to public life support.
+    # Reuse the chunk section order (YZX). The JVM reads BitSet little endian.
+    with target.with_suffix(".air").open("wb") as stream:
+        for (cx, cz), stacks in chunks.items():
+            for cy, values in stacks:
+                if AIR_IN not in values and LUX not in values:
+                    continue
+                mask = bytearray(512)
+                for i, material in enumerate(values):
+                    if material in (AIR_IN, LUX):
+                        mask[i >> 3] |= 1 << (i & 7)
+                stream.write(struct.pack(">bbb", cx, cz, cy))
+                stream.write(mask)
     return counts

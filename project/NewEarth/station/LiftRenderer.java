@@ -25,7 +25,7 @@ import org.lwjgl.BufferUtils;
 import org.lwjgl.opengl.GL13;
 
 /** Render the moving assembly against the real island and GC station, not a second sky or station. */
-@Mod.EventBusSubscriber(modid = StationPreview.ID)
+@Mod.EventBusSubscriber(modid = StationPreview.ID, value = net.minecraftforge.fml.relauncher.Side.CLIENT)
 public final class LiftRenderer {
     private static final Map<String, int[]> meshes = new HashMap<>();
     private static boolean loaded;

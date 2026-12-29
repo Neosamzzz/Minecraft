@@ -51,34 +51,41 @@ import net.minecraftforge.fml.relauncher.ReflectionHelper;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
-/** Optional local design world. Neither this class nor the template goes in the survival jar. */
-@Mod(modid = StationPreview.ID, name = "NewEarth Orbital Preview", version = "1.0",
-        clientSideOnly = true, dependencies = "required-after:newearth")
+/** Shared lifecycle. Only the isolated add-on may create or auto-open a demo save. */
+@Mod(modid = StationPreview.ID, name = "NewEarth Orbital Station", version = "1.0",
+        dependencies = "required-after:newearth")
 @Mod.EventBusSubscriber(modid = StationPreview.ID)
 public final class StationPreview {
     public static final String ID = "stationvisit";
     @Mod.Instance(ID) public static StationPreview instance;
-    static final boolean CONSTRUCTION = Boolean.getBoolean("newearth.station")
-            && Boolean.getBoolean("newearth.station.construction")
-            && new File(Minecraft.getMinecraft().gameDir, ".isolated").isFile();
+    static final boolean SURVIVAL = StationLampPlugin.SURVIVAL;
+    private static final boolean TOUR = !SURVIVAL && Boolean.getBoolean("newearth.station")
+            && net.minecraftforge.fml.common.FMLCommonHandler.instance().getSide().isClient()
+            && isolated();
+    @net.minecraftforge.fml.relauncher.SideOnly(net.minecraftforge.fml.relauncher.Side.CLIENT)
+    private static boolean isolated() {
+        return new File(Minecraft.getMinecraft().gameDir, ".isolated").isFile();
+    }
+    static final boolean CONSTRUCTION = SURVIVAL || TOUR && Boolean.getBoolean("newearth.station.construction");
     static final boolean SAMPLE = CONSTRUCTION && Boolean.getBoolean("newearth.station.sample");
     static final String SAVE = !CONSTRUCTION ? "NE_DoubleRing" : SAMPLE ? "NE_ConstructionSample" : "NE_Construction";
     private static final Logger LOG = LogManager.getLogger(ID);
     private static boolean launched;
     private static volatile boolean active, create;
     private static int menuTicks, playerTicks;
-    private static boolean previousEdgeChecks, previousCreation;
+    private static boolean previousCreation;
     private static final ArrayDeque<Chunk> incoming = new ArrayDeque<>();
     private static final int LIGHT_SCAN_END = 16 * 16 * 16;
     private static Field lightCursor;
     private static boolean vanillaLighting;
 
-    static boolean running() { return active; }
-    static boolean constructing() { return active && CONSTRUCTION; }
+    static boolean running() { return active || SURVIVAL && LiftLink.snapshot != null; }
+    static boolean constructing() { return running() && CONSTRUCTION; }
 
     private static float frameTime;
     private static boolean checkedPads;
 
+    @net.minecraftforge.fml.relauncher.SideOnly(net.minecraftforge.fml.relauncher.Side.CLIENT)
     @SubscribeEvent
     public static void screens(TickEvent.RenderTickEvent e) {
         if (e.phase == TickEvent.Phase.START) {
@@ -89,8 +96,9 @@ public final class StationPreview {
         }
     }
 
+    @net.minecraftforge.fml.relauncher.SideOnly(net.minecraftforge.fml.relauncher.Side.CLIENT)
     public static void finishPads(int pass) {
-        if (!active || checkedPads || pass != 0) return;
+        if (!running() || checkedPads || pass != 0) return;
         Minecraft mc = Minecraft.getMinecraft();
         if (mc.world == null || TileEntityRendererDispatcher.instance.world != mc.world
                 || !(mc.world.provider instanceof WorldProviderOverworldOrbit) || StationSky.shadowPass()) return;
@@ -101,26 +109,27 @@ public final class StationPreview {
 
     @Mod.EventHandler
     public void screenPages(FMLPostInitializationEvent event) {
-        if (Boolean.getBoolean("newearth.station") && new File(Minecraft.getMinecraft().gameDir, ".isolated").isFile()) {
+        if (SURVIVAL || TOUR) {
             StationDisplays.register();
             LiftLink.install();
-            net.minecraftforge.client.ClientCommandHandler.instance.registerCommand(new StationOrbit.Jump());
+            if (TOUR) net.minecraftforge.client.ClientCommandHandler.instance.registerCommand(new StationOrbit.Jump());
             if (CONSTRUCTION)
                 net.minecraftforge.fml.common.network.NetworkRegistry.INSTANCE.registerGuiHandler(this, new BuildMenu.Handler());
         }
     }
 
+    @net.minecraftforge.fml.relauncher.SideOnly(net.minecraftforge.fml.relauncher.Side.CLIENT)
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public static void client(TickEvent.ClientTickEvent e) {
-        if (!Boolean.getBoolean("newearth.station")) return;
+        if (!SURVIVAL && !TOUR) return;
         Minecraft mc = Minecraft.getMinecraft();
         if (e.phase == TickEvent.Phase.START) {
-            if (active && mc.world != null && mc.world.provider instanceof WorldProviderOverworldOrbit)
+            if (mc.world != null && StationAir.station(mc.world))
                 StationDisplays.beforeRefresh(mc.world);
             if (!incoming.isEmpty()) prepareChunks(mc);
             return;
         }
-        if (!launched && mc.currentScreen instanceof GuiMainMenu && ++menuTicks == 10) {
+        if (TOUR && !launched && mc.currentScreen instanceof GuiMainMenu && ++menuTicks == 10) {
             launched = true;
             // Even with the JVM flag enabled, only a dedicated preview profile may create a world.
             if (!new File(mc.gameDir, ".isolated").isFile()) {
@@ -143,10 +152,9 @@ public final class StationPreview {
             mc.launchIntegratedServer(SAVE, !CONSTRUCTION ? "NewEarth · 双环空间站"
                     : SAMPLE ? "NewEarth · 首梯试乘" : "NewEarth · 轨道工程", settings);
         }
-        if (active && mc.world != null && mc.player != null && mc.isIntegratedServerRunning()
-                && mc.getIntegratedServer() != null && SAVE.equals(mc.getIntegratedServer().getFolderName())) {
+        if (running() && mc.world != null && mc.player != null) {
             StationSky.install(mc);
-            boolean orbit = mc.world.provider instanceof WorldProviderOverworldOrbit;
+            boolean orbit = StationAir.station(mc.world);
             StationStrips.install(orbit);
             StationDisplays.install(orbit);
             if (orbit) StationDisplays.settle(mc.world);
@@ -164,10 +172,9 @@ public final class StationPreview {
 
     // On the client Forge fires ChunkEvent.Load before the packet has populated
     // the sections. Consume it on the next client tick, before GC ticks its lamps.
+    @net.minecraftforge.fml.relauncher.SideOnly(net.minecraftforge.fml.relauncher.Side.CLIENT)
     private static void prepareChunks(Minecraft mc) {
-        if (!active || mc.world == null || !(mc.world.provider instanceof WorldProviderOverworldOrbit)
-                || !mc.isIntegratedServerRunning() || mc.getIntegratedServer() == null
-                || !SAVE.equals(mc.getIntegratedServer().getFolderName())) {
+        if (!running() || mc.world == null || !StationAir.station(mc.world)) {
             incoming.clear();
             return;
         }
@@ -229,6 +236,15 @@ public final class StationPreview {
 
     // A single GC orbit hosts the template even for moons without their own satellite type.
     // The elevator's actual surface endpoint and the sky are stored separately.
+    static String installOrbit(StationPlan plan, WorldServer world) throws java.io.IOException {
+        StationAir.assembling(world.provider.getDimension());
+        try {
+            return plan.install(world);
+        } finally {
+            StationAir.assembling(0);
+        }
+    }
+
     static WorldServer newOrbit(WorldServer surface, EntityPlayerMP player) {
         SpaceStationWorldData data = WorldUtil.bindSpaceStationToNewDimension(surface, player, 0);
         data.setAllowedAll(true);
@@ -256,7 +272,7 @@ public final class StationPreview {
             WorldServer surface = server.getWorld(0);
             WorldServer orbit = newOrbit(surface, player);
             int dim = orbit.provider.getDimension();
-            LOG.info("Assembled orbit {}: {}", dim, plan.install(orbit));
+            LOG.info("Assembled orbit {}: {}", dim, installOrbit(plan, orbit));
             OrbitalLift.install(surface, dim, player);
             player.inventory.addItemStackToInventory(StationGuide.book());
             server.getPlayerList().saveAllPlayerData();
@@ -268,11 +284,12 @@ public final class StationPreview {
 
     /** Already built stations retain their panel lights. Draw the new black
      * name card on those marked faces, without changing their blocks or NBT. */
+    @net.minecraftforge.fml.relauncher.SideOnly(net.minecraftforge.fml.relauncher.Side.CLIENT)
     @SubscribeEvent
     public static void labels(RenderWorldLastEvent e) {
         Minecraft mc = Minecraft.getMinecraft();
-        if (!active || mc.world == null) return;
-        if (mc.world.provider instanceof WorldProviderOverworldOrbit) StationSky.behindStation(mc, e.getPartialTicks());
+        if (!running() || mc.world == null) return;
+        if (StationAir.station(mc.world)) StationSky.behindStation(mc, e.getPartialTicks());
         else if (LiftLink.view == null || mc.world.provider.getDimension() != LiftLink.view.site.dimension) return;
         Entity camera = mc.getRenderViewEntity();
         if (camera == null) return;
@@ -311,9 +328,10 @@ public final class StationPreview {
 
     // The guide's 900-block overhead view must fit below the normal fog cutoff.
     // Widen the lens only above the entire station, leaving the FOV setting unchanged.
+    @net.minecraftforge.fml.relauncher.SideOnly(net.minecraftforge.fml.relauncher.Side.CLIENT)
     @SubscribeEvent
     public static void overview(EntityViewRenderEvent.FOVModifier e) {
-        if (active && e.getEntity() != null && e.getEntity().posY > 500
+        if (TOUR && active && e.getEntity() != null && e.getEntity().posY > 500
                 && e.getEntity().world.provider instanceof WorldProviderOverworldOrbit) {
             e.setFOV(Math.max(e.getFOV(), 102.0F));
         }
@@ -330,13 +348,9 @@ public final class StationPreview {
         // This also runs on a manual re-entry after returning to the title screen.
         // Only the initial auto-launch can set create. Reopening never reapplies the template.
         MinecraftServer server = event.getServer();
-        if (!Boolean.getBoolean("newearth.station") || !server.isSinglePlayer()
-                || !SAVE.equals(server.getFolderName())
-                || !new File(Minecraft.getMinecraft().gameDir, ".isolated").isFile()) return;
-        previousEdgeChecks = ConfigManagerCore.enableSealerEdgeChecks;
+        if (!SURVIVAL && (!TOUR || !server.isSinglePlayer() || !SAVE.equals(server.getFolderName()))) return;
         previousCreation = ConfigManagerCore.disableSpaceStationCreation;
         if (CONSTRUCTION) ConfigManagerCore.disableSpaceStationCreation = true;
-        ConfigManagerCore.enableSealerEdgeChecks = false;
         active = true;
     }
 
@@ -360,7 +374,7 @@ public final class StationPreview {
     // a pending update to the chunk being written. Preserve vanilla NBT, paths and flushing.
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public static void worldLoad(WorldEvent.Load event) {
-        if (!active || !(event.getWorld() instanceof WorldServer) || !Loader.isModLoaded("xaeroworldmap")) return;
+        if (!TOUR || !active || !(event.getWorld() instanceof WorldServer) || !Loader.isModLoaded("xaeroworldmap")) return;
         WorldServer world = (WorldServer) event.getWorld();
         if (world.provider.getDimension() != 0 && !(world.provider instanceof WorldProviderOverworldOrbit)) return;
         ChunkProviderServer provider = world.getChunkProvider();
@@ -383,7 +397,7 @@ public final class StationPreview {
 
     @SubscribeEvent
     public static void destinations(PlayerInteractEvent.RightClickBlock e) {
-        if (!active || e.getHand() != EnumHand.MAIN_HAND) return;
+        if (!running() || e.getHand() != EnumHand.MAIN_HAND) return;
         TileEntity tile = e.getWorld().getTileEntity(e.getPos());
         boolean control = (e.getItemStack().isEmpty() || StationGuide.held(e.getItemStack()))
                 && !e.getEntityPlayer().isSneaking();
@@ -391,7 +405,8 @@ public final class StationPreview {
             // The GC area channel is a nameplate, never a floor selector.
             e.setCancellationResult(EnumActionResult.SUCCESS);
             e.setCanceled(true);
-            if (!CONSTRUCTION && control && e.getWorld().isRemote && StationOrbit.panel(tile))
+            if (control && e.getWorld().isRemote && StationOrbit.panel(tile)
+                    && (!CONSTRUCTION || StationOrbit.PANEL.equals(e.getPos()) && StationAir.station(e.getWorld())))
                 Minecraft.getMinecraft().displayGuiScreen(new OrbitScreen());
             return;
         }
@@ -403,14 +418,13 @@ public final class StationPreview {
     // before a player enters a loaded chunk, even if it last saved mid-sweep.
     @SubscribeEvent
     public static void climate(ChunkEvent e) {
-        if (!active || !(e instanceof ChunkEvent.Load || e instanceof ChunkEvent.Unload)
-                || !(e.getWorld().provider instanceof WorldProviderOverworldOrbit)) return;
+        if (!running() || !(e instanceof ChunkEvent.Load || e instanceof ChunkEvent.Unload)
+                || !StationAir.station(e.getWorld())) return;
         if (e.getWorld().isRemote) {
             Chunk chunk = e.getChunk();
             if (e instanceof ChunkEvent.Load && Math.abs(chunk.x) <= 29 && Math.abs(chunk.z) <= 29)
                 incoming.addLast(chunk);
-        } else if (e.getWorld().getMinecraftServer() != null
-                && SAVE.equals(e.getWorld().getMinecraftServer().getFolderName())) {
+        } else if (e.getWorld().getMinecraftServer() != null) {
             StationServices.heat(e.getChunk(), true);
         }
     }
@@ -419,8 +433,7 @@ public final class StationPreview {
     public void closing(FMLServerStoppingEvent event) {
         if (!active) return;
         for (WorldServer world : DimensionManager.getWorlds()) {
-            if (!(world.provider instanceof WorldProviderOverworldOrbit)
-                    || !SAVE.equals(world.getMinecraftServer().getFolderName())) continue;
+            if (!StationAir.station(world)) continue;
             for (Chunk chunk : world.getChunkProvider().getLoadedChunks())
                 StationServices.heat(chunk, true);
         }
@@ -429,15 +442,15 @@ public final class StationPreview {
     @Mod.EventHandler
     public void stopped(FMLServerStoppedEvent event) {
         if (active) {
-            ConfigManagerCore.enableSealerEdgeChecks = previousEdgeChecks;
             ConfigManagerCore.disableSpaceStationCreation = previousCreation;
         }
+        StationAir.assembling(0);
         StationProject.reset();
         OrbitalLift.reset();
         StationServices.stop();
         StationOrbit.view = OrbitSurface.EARTH;
         StationOrbit.chartInstalled = false;
-        DisplayArt.reset();
+        if (net.minecraftforge.fml.common.FMLCommonHandler.instance().getSide().isClient()) DisplayArt.reset();
         active = false;
         create = false;
     }

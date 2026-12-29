@@ -57,9 +57,18 @@ final class BuildMenu extends Container {
                 && (p.world.isRemote || StationProject.registered(p.world, at));
     }
 
+    BlockPos terminal() { return port.getPos(); }
+
     // Use the open window's native action channel. The filter belongs to this viewer only.
     @Override public boolean enchantItem(EntityPlayer p, int action) {
-        if (action < 0 || action > StationBill.ZONES || !canInteractWith(p)) return false;
+        if (!canInteractWith(p)) return false;
+        if (action == 10 || action == 11) {
+            if (p instanceof net.minecraft.entity.player.EntityPlayerMP)
+                StationProject.dispatch((net.minecraft.entity.player.EntityPlayerMP)p, terminal(), p.dimension,
+                        terminal().add(-5, 0, -8), action == 11);
+            return true;
+        }
+        if (action < 0 || action > StationBill.ZONES) return false;
         zone = action - 1;
         return true;
     }

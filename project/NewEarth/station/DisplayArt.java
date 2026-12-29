@@ -36,8 +36,6 @@ final class DisplayArt {
     private static final Map<Integer, DisplayArt> cache = new HashMap<>();
     private static final Map<String, ResourceLocation> names = new HashMap<>();
     private static final String OFF = "未连接", EMPTY = "空泊位";
-    private static final ResourceLocation DRIVE_BLOCK = new ResourceLocation("appliedenergistics2:drive");
-    private static final ResourceLocation CPU_BLOCK = new ResourceLocation("appliedenergistics2:crafting_monitor");
     private static volatile String west = OFF, east = OFF, storage = OFF;
     private static volatile String drives = OFF, processors = OFF;
 
@@ -118,71 +116,93 @@ final class DisplayArt {
         Minecraft.getMinecraft().getTextureManager().bindTexture(a.key);
     }
 
-    // Only immutable text crosses to the render thread. No ticket or lookup of a remote world.
-    static void sample(WorldServer world) {
-        if (world.getTotalWorldTime() % 10 != 0) return;
-        west = bay(world, -38);
-        east = bay(world, 38);
-        if (world.getTotalWorldTime() % 20 == 0) {
+    /** Only the values visible on the panels cross the wire. No chunk tickets. */
+    public static final class Readings implements net.minecraftforge.fml.common.network.simpleimpl.IMessage {
+        private String west = OFF, east = OFF, storage = OFF, drives = OFF, processors = OFF;
+        @Override public void toBytes(io.netty.buffer.ByteBuf buf) {
+            for (String text : new String[]{west, east, storage, drives, processors})
+                net.minecraftforge.fml.common.network.ByteBufUtils.writeUTF8String(buf, text);
+        }
+        @Override public void fromBytes(io.netty.buffer.ByteBuf buf) {
+            west = net.minecraftforge.fml.common.network.ByteBufUtils.readUTF8String(buf);
+            east = net.minecraftforge.fml.common.network.ByteBufUtils.readUTF8String(buf);
+            storage = net.minecraftforge.fml.common.network.ByteBufUtils.readUTF8String(buf);
+            drives = net.minecraftforge.fml.common.network.ByteBufUtils.readUTF8String(buf);
+            processors = net.minecraftforge.fml.common.network.ByteBufUtils.readUTF8String(buf);
+        }
+
+        private static final ResourceLocation DRIVE_BLOCK = new ResourceLocation("appliedenergistics2:drive");
+        private static final ResourceLocation CPU_BLOCK = new ResourceLocation("appliedenergistics2:crafting_monitor");
+        void sample(WorldServer world) {
+            west = bay(world, -38);
+            east = bay(world, 38);
             drives = disks(world);
             processors = activeProcessors(world);
-        }
-        float sum = 0, capacity = 0;
-        for (int z : new int[]{-36, -26}) {
-            BlockPos p = new BlockPos(180, 147, z);
-            TileEntity te = world.isBlockLoaded(p) ? world.getTileEntity(p) : null;
-            if (!(te instanceof EnergyStorageTile)) { storage = OFF; return; }
-            sum += ((EnergyStorageTile)te).getEnergyStoredGC();
-            capacity += ((EnergyStorageTile)te).getMaxEnergyStoredGC();
-        }
-        storage = capacity <= 0 ? OFF : Math.round(sum * 100 / capacity) + "%";
-    }
-
-    private static String disks(WorldServer world) {
-        int installed = 0, total = 0;
-        for (int x = -3; x <= 3; x += 6) for (int z = -4; z <= 3; z++) {
-            if (z == -2 || z == 1) continue;
-            for (int y = 196; y <= 199; ++y) {
-                BlockPos p = new BlockPos(x, y, z);
-                if (!world.isBlockLoaded(p)) return OFF;
-                if (!DRIVE_BLOCK.equals(world.getBlockState(p).getBlock().getRegistryName())) continue;
-                TileEntity te = world.getTileEntity(p);
-                IItemHandler rack = te == null ? null : te.getCapability(CapabilityItemHandler.ITEM_HANDLER_CAPABILITY, null);
-                if (rack == null) continue;
-                total += rack.getSlots();
-                for (int i = 0; i < rack.getSlots(); ++i)
-                    if (!rack.getStackInSlot(i).isEmpty()) ++installed;
+            float sum = 0, capacity = 0;
+            for (int z : new int[]{-36, -26}) {
+                BlockPos p = new BlockPos(180, 147, z);
+                TileEntity te = world.isBlockLoaded(p) ? world.getTileEntity(p) : null;
+                if (!(te instanceof EnergyStorageTile)) { storage = OFF; return; }
+                sum += ((EnergyStorageTile)te).getEnergyStoredGC();
+                capacity += ((EnergyStorageTile)te).getMaxEnergyStoredGC();
             }
+            storage = capacity <= 0 ? OFF : Math.round(sum * 100 / capacity) + "%";
         }
-        return total == 0 ? OFF : installed + " / " + total;
+
+        private static String disks(WorldServer world) {
+            int installed = 0, total = 0;
+            for (int x = -3; x <= 3; x += 6) for (int z = -4; z <= 3; z++) {
+                if (z == -2 || z == 1) continue;
+                for (int y = 196; y <= 199; ++y) {
+                    BlockPos p = new BlockPos(x, y, z);
+                    if (!world.isBlockLoaded(p)) return OFF;
+                    if (!DRIVE_BLOCK.equals(world.getBlockState(p).getBlock().getRegistryName())) continue;
+                    TileEntity te = world.getTileEntity(p);
+                    IItemHandler rack = te == null ? null : te.getCapability(CapabilityItemHandler.ITEM_HANDLER_CAPABILITY, null);
+                    if (rack == null) continue;
+                    total += rack.getSlots();
+                    for (int i = 0; i < rack.getSlots(); ++i)
+                        if (!rack.getStackInSlot(i).isEmpty()) ++installed;
+                }
+            }
+            return total == 0 ? OFF : installed + " / " + total;
+        }
+
+        private static String activeProcessors(WorldServer world) {
+            int active = 0, present = 0;
+            for (int z = -179; z <= -171; z += 8) for (int x = 29; x <= 41; x += 6) {
+                BlockPos p = new BlockPos(x, 148, z);
+                if (!world.isBlockLoaded(p)) return OFF;
+                IBlockState state = world.getBlockState(p);
+                if (!CPU_BLOCK.equals(state.getBlock().getRegistryName())) continue;
+                ++present;
+                // AE2 UEL BlockCraftingUnit uses the low two bits for powered and formed.
+                if ((state.getBlock().getMetaFromState(state) & 3) == 3) ++active;
+            }
+            return present == 0 ? OFF : active + " / " + present;
+        }
+
+        private static String bay(WorldServer world, int x) {
+            if (!world.isAreaLoaded(new BlockPos(x, 146, 319), 10)) return OFF;
+            for (EntitySpaceshipBase r : world.getEntitiesWithinAABB(EntitySpaceshipBase.class,
+                    new AxisAlignedBB(x - 7, 139, 312, x + 8, 300, 327))) {
+                if (r.isDead) continue;
+                String phase = r.launchPhase == EntitySpaceshipBase.EnumLaunchPhase.IGNITED.ordinal()
+                        ? "T − " + (r.timeUntilLaunch + 19) / 20 + " s" : r.getLaunched() ? "离井" : "已停泊";
+                String type = r instanceof EntityTieredRocket ? "T" + ((EntityTieredRocket)r).getRocketTier() : "GC";
+                return phase + "/" + type + "   " + r.fuelTank.getFluidAmount() + " mB/Y " + (int) r.posY
+                        + "   " + Math.round(r.motionY * 20) + " m/s";
+            }
+            return EMPTY;
+        }
     }
 
-    private static String activeProcessors(WorldServer world) {
-        int active = 0, present = 0;
-        for (int z = -179; z <= -171; z += 8) for (int x = 29; x <= 41; x += 6) {
-            BlockPos p = new BlockPos(x, 148, z);
-            if (!world.isBlockLoaded(p)) return OFF;
-            IBlockState state = world.getBlockState(p);
-            if (!CPU_BLOCK.equals(state.getBlock().getRegistryName())) continue;
-            ++present;
-            // AE2 UEL BlockCraftingUnit uses the low two bits for powered and formed.
-            if ((state.getBlock().getMetaFromState(state) & 3) == 3) ++active;
-        }
-        return present == 0 ? OFF : active + " / " + present;
-    }
-
-    private static String bay(WorldServer world, int x) {
-        if (!world.isAreaLoaded(new BlockPos(x, 146, 319), 10)) return OFF;
-        for (EntitySpaceshipBase r : world.getEntitiesWithinAABB(EntitySpaceshipBase.class,
-                new AxisAlignedBB(x - 7, 139, 312, x + 8, 300, 327))) {
-            if (r.isDead) continue;
-            String phase = r.launchPhase == EntitySpaceshipBase.EnumLaunchPhase.IGNITED.ordinal()
-                    ? "T − " + (r.timeUntilLaunch + 19) / 20 + " s" : r.getLaunched() ? "离井" : "已停泊";
-            String type = r instanceof EntityTieredRocket ? "T" + ((EntityTieredRocket)r).getRocketTier() : "GC";
-            return phase + "/" + type + "   " + r.fuelTank.getFluidAmount() + " mB/Y " + (int) r.posY
-                    + "   " + Math.round(r.motionY * 20) + " m/s";
-        }
-        return EMPTY;
+    static void apply(Readings data) {
+        west = data.west;
+        east = data.east;
+        storage = data.storage;
+        drives = data.drives;
+        processors = data.processors;
     }
 
     private void fill(Color c, int x, int y, int w, int h) {

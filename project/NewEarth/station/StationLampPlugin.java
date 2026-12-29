@@ -21,13 +21,14 @@ import org.objectweb.asm.tree.MethodInsnNode;
 import org.objectweb.asm.tree.MethodNode;
 import org.objectweb.asm.tree.VarInsnNode;
 
-/** Only the isolated preview registers these hooks.
+/** Registered by the tour add-on or the integrated survival package.
  * Leave GC's tile tick, redstone, removal, NBT and wrench handling in place. */
 @IFMLLoadingPlugin.Name("NewEarthStationLamp")
 @IFMLLoadingPlugin.MCVersion("1.12.2")
 @IFMLLoadingPlugin.SortingIndex(1001)
 @IFMLLoadingPlugin.TransformerExclusions("newearth.preview.StationLampPlugin")
 public final class StationLampPlugin implements IFMLLoadingPlugin, IClassTransformer {
+    public static final boolean SURVIVAL = StationLampPlugin.class.getResource("/META-INF/newearth-station.tsv") != null;
     private static final String LAMP = "micdoodle8.mods.galacticraft.core.tile.TileEntityArclamp";
     private static final String HOOK = "newearth/preview/StationServices";
     private static final String RENDERER = "com.dhj.actinium.render.terrain.compile.pipeline.VintageBlockRenderer";
@@ -45,18 +46,24 @@ public final class StationLampPlugin implements IFMLLoadingPlugin, IClassTransfo
     @Override
     public byte[] transform(String name, String mapped, byte[] bytes) {
         if (bytes == null) return null;
-        if (Boolean.getBoolean("newearth.station.construction")
+        if ("micdoodle8.mods.galacticraft.core.dimension.WorldProviderOverworldOrbit".equals(mapped))
+            return homePlanet(bytes);
+        if ("micdoodle8.mods.galacticraft.core.fluid.ThreadFindSeal".equals(mapped))
+            return sealBoundary(bytes);
+        if ("micdoodle8.mods.galacticraft.core.fluid.OxygenPressureProtocol".equals(mapped))
+            return publicAir(bytes);
+        if ((SURVIVAL || Boolean.getBoolean("newearth.station.construction"))
                 && "micdoodle8.mods.galacticraft.core.util.OxygenUtil".equals(mapped)) return liftAir(bytes);
         if ("net.minecraft.block.state.BlockPistonStructureHelper".equals(mapped)) return pistonPlan(bytes);
         if ("micdoodle8.mods.galacticraft.core.tile.TileEntityScreen".equals(mapped)) return screenJoins(bytes);
-        if ("net.minecraft.world.chunk.Chunk".equals(mapped)) return columnStart(bytes);
-        if ("net.minecraft.server.management.PlayerChunkMapEntry".equals(mapped)) return initialSend(bytes);
+        if (!SURVIVAL && "net.minecraft.world.chunk.Chunk".equals(mapped)) return columnStart(bytes);
+        if (!SURVIVAL && "net.minecraft.server.management.PlayerChunkMapEntry".equals(mapped)) return initialSend(bytes);
         if ("net.minecraft.client.renderer.tileentity.TileEntityRendererDispatcher".equals(mapped))
             return padPass(bytes);
         if ("micdoodle8.mods.galacticraft.core.client.render.tile.TileEntityArclampRenderer".equals(mapped))
             return lampDisplay(bytes);
         if (RENDERER.equals(mapped)) return renderMaterials(bytes);
-        if (LOD_QUEUE.equals(mapped)) return deferredLod(bytes);
+        if (!SURVIVAL && LOD_QUEUE.equals(mapped)) return deferredLod(bytes);
         if (!LAMP.equals(mapped)) return bytes;
         ClassNode node = new ClassNode();
         new ClassReader(bytes).accept(node, 0);
@@ -143,12 +150,14 @@ public final class StationLampPlugin implements IFMLLoadingPlugin, IClassTransfo
     private static byte[] pistonPlan(byte[] bytes) {
         ClassNode node = new ClassNode();
         new ClassReader(bytes).accept(node, 0);
-        String world = "Lnet/minecraft/world/World;";
+        // Bundled core plugin runs before Forge remaps vanilla 1.12.2 names.
+        boolean raw = node.name.equals("awn");
+        String world = raw ? "Lamu;" : "Lnet/minecraft/world/World;";
         FieldNode field = node.fields.stream().filter(f -> f.desc.equals(world)).findFirst().orElse(null);
         if (field == null) return bytes;
         for (MethodNode method : node.methods) {
             if (!method.desc.equals("()Z") || !(method.name.equals("canMove")
-                    || method.name.equals("func_177253_a"))) continue;
+                    || method.name.equals("func_177253_a") || raw && method.name.equals("a"))) continue;
             for (AbstractInsnNode n : method.instructions.toArray()) {
                 if (n.getOpcode() != Opcodes.IRETURN) continue;
                 InsnList hook = new InsnList();
@@ -167,8 +176,79 @@ public final class StationLampPlugin implements IFMLLoadingPlugin, IClassTransfo
         return bytes;
     }
 
-    // The suit check in EP and the oxygen/thermal checks in GC share this single query.
-    // The moving car has no air blocks of its own. Preserve GC's original result everywhere else.
+    // Preserve the provider's original answer in every other orbit, including old private stations.
+    private static byte[] homePlanet(byte[] bytes) {
+        ClassNode node = new ClassNode();
+        new ClassReader(bytes).accept(node, 0);
+        for (MethodNode method : node.methods) {
+            if (!method.name.equals("getPlanetIdToOrbit") || !method.desc.equals("()I")) continue;
+            for (AbstractInsnNode insn : method.instructions.toArray()) {
+                if (insn.getOpcode() != Opcodes.IRETURN) continue;
+                InsnList redirect = new InsnList();
+                redirect.add(new VarInsnNode(Opcodes.ALOAD, 0));
+                redirect.add(new MethodInsnNode(Opcodes.INVOKESTATIC, "newearth/preview/OrbitalLift",
+                        "parent", "(ILnet/minecraft/world/WorldProvider;)I", false));
+                method.instructions.insertBefore(insn, redirect);
+            }
+            method.maxStack++;
+            ClassWriter writer = new ClassWriter(0);
+            node.accept(writer);
+            return writer.toByteArray();
+        }
+        return bytes;
+    }
+
+    private static byte[] sealBoundary(byte[] bytes) {
+        ClassNode node = new ClassNode();
+        new ClassReader(bytes).accept(node, 0);
+        int reads = 0;
+        for (MethodNode method : node.methods) {
+            for (AbstractInsnNode insn : method.instructions.toArray()) {
+                if (!(insn instanceof MethodInsnNode)) continue;
+                MethodInsnNode call = (MethodInsnNode)insn;
+                if (!call.owner.equals("micdoodle8/mods/galacticraft/api/vector/BlockVec3")
+                        || !call.desc.equals("(Lnet/minecraft/world/World;)Lnet/minecraft/block/state/IBlockState;")) continue;
+                boolean safe = call.name.equals("getBlockStateSafe_noChunkLoad");
+                if (!safe && !call.name.equals("getBlockState_noChunkLoad")) continue;
+                method.instructions.set(call, new MethodInsnNode(Opcodes.INVOKESTATIC, "newearth/preview/StationAir",
+                        safe ? "sampleSafe" : "sample", "(L" + call.owner + ";" + call.desc.substring(1), false));
+                reads++;
+            }
+        }
+        LogManager.getLogger("stationvisit").info("GC public air boundary: {} reads", reads);
+        ClassWriter out = new ClassWriter(0);
+        node.accept(out);
+        return out.toByteArray();
+    }
+
+    private static byte[] publicAir(byte[] bytes) {
+        ClassNode node = new ClassNode();
+        new ClassReader(bytes).accept(node, 0);
+        for (MethodNode method : node.methods) {
+            if (!method.name.equals("onEdgeBlockUpdated")
+                    || !method.desc.equals("(Lnet/minecraft/world/World;Lnet/minecraft/util/math/BlockPos;)V")
+                    || (method.access & Opcodes.ACC_STATIC) == 0) continue;
+            LabelNode normal = new LabelNode();
+            InsnList head = new InsnList();
+            head.add(new VarInsnNode(Opcodes.ALOAD, 0));
+            head.add(new VarInsnNode(Opcodes.ALOAD, 1));
+            head.add(new MethodInsnNode(Opcodes.INVOKESTATIC, "newearth/preview/StationAir", "supplied",
+                    "(Lnet/minecraft/world/World;Lnet/minecraft/util/math/BlockPos;)Z", false));
+            head.add(new JumpInsnNode(Opcodes.IFEQ, normal));
+            head.add(new InsnNode(Opcodes.RETURN));
+            head.add(normal);
+            head.add(new FrameNode(Opcodes.F_SAME, 0, null, 0, null));
+            method.instructions.insert(head);
+            method.maxStack = Math.max(2, method.maxStack);
+            ClassWriter out = new ClassWriter(0);
+            node.accept(out);
+            return out.toByteArray();
+        }
+        LogManager.getLogger("stationvisit").error("Missing GC edge callback, retaining native pressure checks");
+        return bytes;
+    }
+
+    // The moving cabin has no air blocks. EP suits and GC thermal checks use this query.
     private static byte[] liftAir(byte[] bytes) {
         ClassNode node = new ClassNode();
         new ClassReader(bytes).accept(node, 0);

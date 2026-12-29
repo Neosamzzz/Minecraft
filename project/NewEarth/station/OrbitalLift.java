@@ -74,6 +74,51 @@ public final class OrbitalLift extends WorldSavedData {
         for (EntityPlayerMP player : earth.getMinecraftServer().getPlayerList().getPlayers()) current.sync(player);
     }
 
+    public static int parent(int fallback, net.minecraft.world.WorldProvider provider) {
+        if (!StationPreview.constructing()) return fallback;
+        int dim = provider.getDimension();
+        if (current != null && dim == current.orbit) return current.site.dimension;
+        LiftLink.State view = LiftLink.view;
+        return view != null && dim == view.orbit ? view.site.dimension : fallback;
+    }
+
+    static boolean linked(LiftSite surface, int orbit) {
+        return current != null && current.orbit == orbit && current.site.dimension == surface.dimension
+                && current.site.centre.equals(surface.centre);
+    }
+
+    static boolean landing(MinecraftServer server, LiftSite site, int orbit) {
+        if (!net.minecraftforge.common.DimensionManager.isDimensionRegistered(site.dimension)
+                || !net.minecraftforge.common.DimensionManager.isDimensionRegistered(orbit)) return false;
+        OrbitalLift probe = new OrbitalLift(KEY);
+        probe.site = site;
+        probe.orbit = orbit;
+        WorldServer w = server.getWorld(site.dimension);
+        return w != null && w.provider.getDimension() == site.dimension
+                && w.getBlockState(site.terminal()).getBlock() == LiftBlocks.terminal
+                && w.getBlockState(site.freight()).getBlock() == LiftBlocks.freight
+                && probe.clearLanding(server, site.dimension) && probe.clearLanding(server, orbit);
+    }
+
+    // Let an occupied car finish. Return the empty car and its remaining
+    // freight to its own base before the station releases that shaft.
+    static boolean clearForDeparture(MinecraftServer server) {
+        if (current == null || current.direction != 0 || !current.passengers.isEmpty()) return false;
+        for (EntityPlayerMP p : server.getPlayerList().getPlayers()) {
+            if (p.dimension == current.site.dimension && !p.isSpectator() && p.isEntityAlive()
+                    && p.getDistanceSqToCenter(current.site.centre) < 42) return false;
+            if (p.dimension == current.orbit && !p.isSpectator() && p.isEntityAlive()
+                    && p.getDistanceSqToCenter(LiftSite.DOCK) < 42) return false;
+        }
+        if (current.step == 0) return true;
+        if (current.clearLanding(server, current.site.dimension)) current.direction = -1;
+        return false;
+    }
+
+    static boolean safeToSwitch(MinecraftServer server, LiftSite from, int orbit) {
+        return linked(from, orbit) && current.step == 0 && clearForDeparture(server);
+    }
+
     static boolean parked(int dim) {
         return current != null && current.direction == 0 && current.dimension() == dim;
     }
@@ -175,7 +220,7 @@ public final class OrbitalLift extends WorldSavedData {
         WorldServer w = server.getWorld(dim);
         if (w == null || w.provider.getDimension() != dim
                 || dim == orbit && !(w.provider instanceof WorldProviderOverworldOrbit)
-                || !button(w, callAt(dim))) return false;
+                || !StationDisplays.named(w.getTileEntity(callAt(dim)))) return false;
         BlockPos origin = anchor(dim);
         // GC breathable air also has no collision box. Check real support on the bridge.
         if (!supported(w, origin)) return false;
@@ -196,6 +241,10 @@ public final class OrbitalLift extends WorldSavedData {
                 || from != lift.site.dimension && from != lift.orbit || !player.isEntityAlive() || player.isSpectator()) return;
         if (action == LiftLink.READY) {
             if (from == lift.dimension()) lift.pending.remove(player.getUniqueID());
+            return;
+        }
+        if (StationProject.dispatching()) {
+            tell(player, "换泊中");
             return;
         }
         if (action == LiftLink.PRESS) {
@@ -246,6 +295,10 @@ public final class OrbitalLift extends WorldSavedData {
         for (EntityPlayerMP p : server.getPlayerList().getPlayers()) {
             if (group.contains(p.getUniqueID())) {
                 NBTTagCompound marker = new NBTTagCompound();
+                // The station may move while this rider is offline, including to a
+                // second shaft in the same dimension. Recover on the original side.
+                marker.setLong("SurfaceDoor", site.centre.toLong());
+                marker.setInteger("SurfaceDimension", site.dimension);
                 marker.setBoolean("Flying", p.capabilities.isFlying);
                 marker.setBoolean("Floating", p.hasNoGravity());
                 p.getEntityData().setTag(RIDING, marker);
@@ -282,6 +335,8 @@ public final class OrbitalLift extends WorldSavedData {
         p.fallDistance = 0;
         p.onGround = true;
         BlockPos at = current.anchor(p.dimension);
+        if (recovery && marker.hasKey("SurfaceDoor") && p.dimension == marker.getInteger("SurfaceDimension"))
+            at = BlockPos.fromLong(marker.getLong("SurfaceDoor"));
         p.connection.setPlayerLocation(recovery ? at.getX() + .5 : p.posX, at.getY(),
                 recovery ? at.getZ() + 8.5 : p.posZ, p.rotationYaw, p.rotationPitch);
         if (recovery) tell(p, "行程中断  ·  已返回候乘厅");
@@ -340,7 +395,9 @@ public final class OrbitalLift extends WorldSavedData {
     @SubscribeEvent public static void login(PlayerEvent.PlayerLoggedInEvent event) {
         if (current == null || !(event.player instanceof EntityPlayerMP)) return;
         EntityPlayerMP p = (EntityPlayerMP) event.player;
-        if (p.getEntityData().hasKey(RIDING) && (p.dimension == current.site.dimension || p.dimension == current.orbit))
+        NBTTagCompound marker = p.getEntityData().getCompoundTag(RIDING);
+        if (p.getEntityData().hasKey(RIDING) && (p.dimension == current.site.dimension || p.dimension == current.orbit
+                || marker.hasKey("SurfaceDoor") && marker.getInteger("SurfaceDimension") == p.dimension))
             release(p, true);
         current.sync(p);
     }

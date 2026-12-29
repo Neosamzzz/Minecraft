@@ -94,7 +94,7 @@ final class StationBill {
 
     static {
         try (BufferedReader in = new BufferedReader(new InputStreamReader(
-                StationBill.class.getResourceAsStream("/materials.tsv"), StandardCharsets.UTF_8))) {
+                StationBill.class.getResourceAsStream(StationLampPlugin.SURVIVAL ? "/META-INF/newearth-station.tsv" : "/materials.tsv"), StandardCharsets.UTF_8))) {
             System.arraycopy(in.readLine().split("\t"), 5, ZONE, 0, ZONES);
             Set<String> keys = new HashSet<>();
             String row;

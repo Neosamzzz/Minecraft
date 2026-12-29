@@ -217,9 +217,8 @@ public final class StationPlan {
     }
 
     public String install(WorldServer w) throws IOException {
-        if (!(w.provider instanceof WorldProviderOverworldOrbit)
-                || !StationPreview.SAVE.equals(w.getMinecraftServer().getFolderName())
-                || !w.getMinecraftServer().isSinglePlayer()) throw new IOException("Not the orbit sandbox");
+        if (!(w.provider instanceof WorldProviderOverworldOrbit) || !StationAir.installing(w))
+            throw new IOException("Refusing to overwrite an unreserved orbit");
         // Vanilla postpones terrain population until the east/south neighbours exist.
         // Without this border the first visitor triggers full column relighting on the
         // populated station, even though the template already contains light arrays.

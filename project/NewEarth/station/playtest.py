@@ -214,6 +214,8 @@ ROUTES = {
     "build-moon": BUILD_START.format(body="moon"),
     "build-finish": BUILD_FINISH,
     "build-ride": BUILD_TRAVEL,
+    "build-route": "frame moon\nblocked\nfocus\nswitch\nswitched",
+    "build-docked": "switched",
     "build-saved": "materials\nready\nfreight saved",
     "build-sample": BUILD_START.format(body="coast") + "sample\ncount 14974\nfocus\nopenbuild\nmanifest\nshot construction-sample\nclose",
     "build-submit": "partial\nremodel\nopenbuild\nmanifest\nshot construction-sample\npay drag 28 0\n"
@@ -533,7 +535,7 @@ shot warp-10
 }
 
 
-def init_profile(source):
+def init_profile(source, survival):
     if GAME.exists():
         if GAME.resolve() != GAME or not MARKER.is_file() or not (GAME / ".isolated").is_file():
             raise SystemExit(f"Refusing to use unmarked directory {GAME}")
@@ -548,7 +550,7 @@ def init_profile(source):
     for folder in ("config", "mods", "resourcepacks", "shaderpacks"):
         if (source / folder).is_dir():
             shutil.copytree(source / folder, GAME / folder, ignore=shutil.ignore_patterns(
-                "NewEarth-StationPreview-*.jar", "NewEarth-StationTest-*.jar", "qa-windows.jar"))
+                "NewEarth-Station*.jar", "qa-windows.jar", *(["NewEarth-[0-9]*.jar"] if survival else [])))
     shutil.copyfile(source / "options.txt", GAME / "options.txt")
     args = args.replace(old, str(GAME).replace("\\", "\\\\"))
     (GAME / "preview.args").write_text('"-Dnewearth.station.test=true"\n' + args, "utf8")
@@ -564,8 +566,8 @@ def launch(options):
     os.environ["NEWEARTH_JAVA_HOME"] = str(home)
     if not options.no_build:
         subprocess.run([str(ROOT / "dependencies/GalaxySpace/gradlew.bat"), "-p", "project/NewEarth",
-                        "stationPlaytest", "--console", "plain"], cwd=ROOT, check=True)
-    init_profile(options.source.resolve())
+                        "stationPlaytest", *(["stationSurvival"] if options.survival else []), "--console", "plain"], cwd=ROOT, check=True)
+    init_profile(options.source.resolve(), options.survival)
     args = (GAME / "preview.args").read_text("utf8").splitlines()
     home_arg = args.index('"--gameDir"') + 1
     if (args[home_arg] != '"' + str(GAME).replace("\\", "\\\\") + '"'
@@ -574,8 +576,16 @@ def launch(options):
     (GAME / "ready").unlink(missing_ok=True)
     if QUEUE.exists():
         raise SystemExit("Unprocessed steps in station-check. Check that instance before restarting.")
-    for path in (ROOT / f"build/libs/NewEarth-StationPreview-{VERSION}.jar",
+    artifact = "StationSurvival" if options.survival else "StationPreview"
+    for path in (ROOT / f"build/libs/NewEarth-{artifact}-{VERSION}.jar",
                  CHECK / f"NewEarth-StationTest-{VERSION}.jar"):
+        # A version bump must not load both old and new copies of the test mod.
+        if not path.is_file():
+            raise SystemExit(f"Missing test artifact {path}")
+        prefix = path.name.removesuffix(f"{VERSION}.jar")
+        for prev in (GAME / "mods").glob(prefix + "*.jar"):
+            if prev.name != path.name and prev.is_file() and prev.resolve() == prev:
+                prev.rename(prev.with_name(prev.name + ".disabled-" + datetime.now().strftime("%Y%m%d-%H%M%S")))
         shutil.copyfile(path, GAME / "mods" / path.name)
     construction = any(c.startswith("build-") for c in options.cases)
     sample = "build-submit" in options.cases
@@ -650,14 +660,23 @@ def run_steps(options):
 
 
 def main():
+    global GAME, MARKER, QUEUE
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("cases", nargs="*", help=" ".join(ROUTES))
     parser.add_argument("--source", type=Path, default=RENDER / "station-interior")
+    parser.add_argument("--survival", action="store_true", help="Run build routes on the bundled NewEarth candidate")
     parser.add_argument("--no-build", action="store_true", help="Use the existing stationPlaytest artifacts")
     parser.add_argument("--reopen", action="store_true", help="Use the last check save")
     parser.add_argument("--stay", action="store_true", help="Keep client open for more checks")
     parser.add_argument("--attach", action="store_true", help="Append cases to an open check instance, then quit unless --stay")
     options = parser.parse_args()
+    if options.survival:
+        if not options.cases or any(not c.startswith("build-") or c in ("build-sample", "build-submit")
+                                    for c in options.cases):
+            parser.error("The bundled mod uses ordinary survival construction routes")
+        GAME = RENDER / "station-survival-check"
+        MARKER = GAME / ".station-test"
+        QUEUE = GAME / "steps.txt"
     if not options.cases and not options.attach:
         options.cases = ["arrival", "screens"]
     if set(options.cases) - ROUTES.keys():

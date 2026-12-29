@@ -82,7 +82,7 @@ public final class StationPlaytest {
     private static boolean profile(Minecraft mc) {
         return Boolean.getBoolean("newearth.station.test")
                 && mc.gameDir.toPath().toAbsolutePath().normalize().equals(PROFILE)
-                && PROFILE.endsWith("station-check") && Files.isRegularFile(PROFILE.resolve(".station-test"))
+                && PROFILE.endsWith(StationPreview.SURVIVAL ? "station-survival-check" : "station-check") && Files.isRegularFile(PROFILE.resolve(".station-test"))
                 && Files.isRegularFile(PROFILE.resolve(".isolated"));
     }
 
@@ -94,7 +94,14 @@ public final class StationPlaytest {
             // Before the integrated server starts. Waiting for a station packet here
             // can deadlock the hidden game on the pause menu before assembly.
             mc.gameSettings.pauseOnLostFocus = false;
+            if (StationPreview.SURVIVAL && !(mc.currentScreen instanceof net.minecraft.client.gui.GuiMainMenu)) return;
             initialized = true;
+            if (StationPreview.SURVIVAL) {
+                net.minecraft.world.WorldSettings settings = new net.minecraft.world.WorldSettings(
+                        719940303L, net.minecraft.world.GameType.SURVIVAL, true, false, net.minecraft.world.WorldType.DEFAULT);
+                mc.launchIntegratedServer(StationPreview.SAVE, "NewEarth Survival Check", settings);
+                return;
+            }
         }
         if (!StationPreview.running() || mc.world == null || mc.player == null
                 || !(mc.world.provider instanceof WorldProviderOverworldOrbit
@@ -135,7 +142,7 @@ public final class StationPlaytest {
             if (step(mc, line.split(" "))) {
                 attempts = 0;
                 queue.removeFirst();
-            } else if (++attempts > (line.startsWith("walk") ? 420 : 140)) {
+            } else if (++attempts > (line.startsWith("walk") || line.startsWith("ride ") ? 420 : 140)) {
                 throw new IllegalStateException("Timeout at " + line + ", screen=" + mc.currentScreen
                         + ", dim=" + mc.player.dimension + ", pos=" + mc.player.getPositionVector()
                         + ", lift=" + (LiftLink.view == null ? "-" : LiftLink.view.step));
@@ -329,6 +336,19 @@ public final class StationPlaytest {
             case "finishbill":
                 server(mc, p -> ConstructionCheck.fill(p, true));
                 wait = 65;
+                break;
+            case "switch":
+            case "switched":
+                if (LiftLink.snapshot == null || LiftLink.snapshot.sites.size() != 2 || LiftLink.view == null)
+                    return false;
+                boolean switched = "switched".equals(a[0]);
+                if (switched && (LiftLink.snapshot.target > 0 || LiftLink.view.site.planet != OrbitSurface.MOON)) {
+                    wait = 10;
+                    return false;
+                }
+                int stationDim = LiftLink.view.orbit;
+                if (switched) require(LiftLink.snapshot.reserve == 2, "Expected one propulsion charge");
+                server(mc, p -> ConstructionCheck.route(p, switched, stationDim));
                 break;
             case "ready":
                 if (LiftLink.snapshot == null) return false;

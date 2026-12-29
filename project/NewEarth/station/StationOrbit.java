@@ -98,6 +98,17 @@ public final class StationOrbit extends WorldSavedData {
 
     static void dock(WorldServer world, LiftSite site) {
         StationOrbit station = data(world);
+        // GC uses this saved field for the rocket map, independently of the provider's fall route.
+        int orbit = world.provider.getDimension();
+        micdoodle8.mods.galacticraft.core.dimension.SpaceStationWorldData data =
+                micdoodle8.mods.galacticraft.core.dimension.SpaceStationWorldData.getStationData(world, orbit, null);
+        if (data == null) throw new IllegalStateException("Missing GC orbit " + orbit);
+        if (data.getHomePlanet() != site.dimension) {
+            NBTTagCompound state = data.writeToNBT(new NBTTagCompound());
+            state.setInteger("homePlanet", site.dimension);
+            data.readFromNBT(state);
+            data.markDirty();
+        }
         station.berth = site.planet;
         station.surface = site.dimension;
         station.pending = station.chartPending = true;

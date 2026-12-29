@@ -7,7 +7,6 @@ import java.util.IdentityHashMap;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
-import java.util.UUID;
 import micdoodle8.mods.galacticraft.api.GalacticraftRegistry;
 import micdoodle8.mods.galacticraft.api.client.IGameScreen;
 import micdoodle8.mods.galacticraft.api.client.IScreenManager;
@@ -26,7 +25,6 @@ import net.minecraft.client.renderer.tileentity.TileEntityRendererDispatcher;
 import net.minecraft.client.renderer.tileentity.TileEntitySpecialRenderer;
 import net.minecraft.client.renderer.vertex.DefaultVertexFormats;
 import net.minecraft.entity.player.EntityPlayerMP;
-import net.minecraft.server.integrated.IntegratedServer;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.EnumActionResult;
 import net.minecraft.util.EnumFacing;
@@ -251,36 +249,41 @@ enum StationDisplays implements IGameScreen {
         world.markBlockRangeForRenderUpdate(origin, origin.offset(axis, w - 1).up(h - 1));
     }
 
-    private static TileEntitySpecialRenderer<TileEntityScreen> original;
-    private static final TileEntityScreenRenderer ONCE = new TileEntityScreenRenderer() {
-        @Override public void render(TileEntityScreen tile, double x, double y, double z, float t, int damage, float alpha) {
-            if (damage < 0 && tile.imageType >= DECK.channel && tile.imageType <= AREA.channel) {
-                if (drawn.containsKey(tile.screen) || StationSky.shadowPass()) return;
-                // A rear view shows the GC casing. Never cull a whole joined
-                // screen just because one of its cells is behind a wall.
-                EnumFacing face = EnumFacing.byIndex(tile.getBlockMetadata() & 7);
-                if (face.getAxis().isHorizontal() && Minecraft.getMinecraft().gameSettings.thirdPersonView == 0
-                        && (x + .5) * face.getXOffset() + (z + .5) * face.getZOffset() > 1) return;
-                if (!tile.isMultiscreen && StationStrips.hidden(tile, t)) return;
+    private static final class ClientRenderer {
+        private static TileEntitySpecialRenderer<TileEntityScreen> original;
+        private static final TileEntityScreenRenderer ONCE = new TileEntityScreenRenderer() {
+            @Override public void render(TileEntityScreen tile, double x, double y, double z, float t, int damage, float alpha) {
+                if (damage < 0 && tile.imageType >= DECK.channel && tile.imageType <= AREA.channel) {
+                    if (drawn.containsKey(tile.screen) || StationSky.shadowPass()) return;
+                    // A rear view shows the GC casing. Never cull a whole joined
+                    // screen just because one of its cells is behind a wall.
+                    EnumFacing face = EnumFacing.byIndex(tile.getBlockMetadata() & 7);
+                    if (face.getAxis().isHorizontal() && Minecraft.getMinecraft().gameSettings.thirdPersonView == 0
+                            && (x + .5) * face.getXOffset() + (z + .5) * face.getZOffset() > 1) return;
+                    if (!tile.isMultiscreen && StationStrips.hidden(tile, t)) return;
+                }
+                super.render(tile, x, y, z, t, damage, alpha);
             }
-            super.render(tile, x, y, z, t, damage, alpha);
-        }
-    };
+        };
 
-    static void install(boolean orbit) {
-        if (!orbit) pending.clear();
-        if (orbit == (original != null)) return;
-        TileEntitySpecialRenderer<TileEntityScreen> current =
-                TileEntityRendererDispatcher.instance.getRenderer(TileEntityScreen.class);
-        if (orbit) {
-            if (current == null || current.getClass() != TileEntityScreenRenderer.class) return;
-            original = current;
-            ClientRegistry.bindTileEntitySpecialRenderer(TileEntityScreen.class, ONCE);
-        } else {
-            if (current == ONCE) ClientRegistry.bindTileEntitySpecialRenderer(TileEntityScreen.class, original);
-            original = null;
+        static void install(boolean orbit) {
+            if (!orbit) pending.clear();
+            if (orbit == (original != null)) return;
+            TileEntitySpecialRenderer<TileEntityScreen> current =
+                    TileEntityRendererDispatcher.instance.getRenderer(TileEntityScreen.class);
+            if (orbit) {
+                if (current == null || current.getClass() != TileEntityScreenRenderer.class) return;
+                original = current;
+                ClientRegistry.bindTileEntitySpecialRenderer(TileEntityScreen.class, ONCE);
+            } else {
+                if (current == ONCE) ClientRegistry.bindTileEntitySpecialRenderer(TileEntityScreen.class, original);
+                original = null;
+            }
         }
+
     }
+
+    static void install(boolean orbit) { ClientRenderer.install(orbit); }
 
     @Override public void setFrameSize(float size) { border = size; }
 
@@ -317,14 +320,14 @@ enum StationDisplays implements IGameScreen {
         return true;
     }
 
-    // Only the local, integrated preview can use this menu. Re-read the entire group on the
-    // server thread before changing anything: the player may have removed or rotated a tile.
-    private static void select(IntegratedServer server, UUID id, BlockPos pos, int page) {
-        if (!StationPreview.running() || !StationPreview.SAVE.equals(server.getFolderName())) return;
-        EntityPlayerMP p = server.getPlayerList().getPlayerByUUID(id);
-        if (p == null || !(p.world.provider instanceof WorldProviderOverworldOrbit)
-                || pos.distanceSqToCenter(p.posX, p.posY, p.posZ) > 64) return;
+    // The server resolves the entire group again, even for the local client.
+    static void select(EntityPlayerMP p, BlockPos pos, int page) {
         WorldServer world = p.getServerWorld();
+        if (!StationAir.station(world) || !world.isBlockLoaded(pos)
+                || pos.distanceSqToCenter(p.posX, p.posY, p.posZ) > 64) return;
+        boolean allowed = page == 0 || page == 1 || page == 2 || page == 5;
+        for (StationDisplays screen : values()) if (screen != AREA && page == screen.channel) allowed = true;
+        if (!allowed) return;
         TileEntity tile = world.getTileEntity(pos);
         if (!(tile instanceof TileEntityScreen) || !tile.getTileData().hasKey(PRESET)) return;
         TileEntityScreen g = (TileEntityScreen) tile;
@@ -402,11 +405,8 @@ enum StationDisplays implements IGameScreen {
         @Override protected void mouseClicked(int x, int y, int button) {
             int index = hit(x, y);
             if (button != 0 || index < 0) return;
-            IntegratedServer server = mc.getIntegratedServer();
-            if (server == null || mc.player == null) return;
-            UUID id = mc.player.getUniqueID();
-            int ch = channels.get(index);
-            server.addScheduledTask(() -> select(server, id, target, ch));
+            if (mc.player == null) return;
+            LiftLink.page(mc.player.dimension, target, channels.get(index));
             mc.displayGuiScreen(null);
         }
         @Override public boolean doesGuiPauseGame() { return false; }

@@ -37,6 +37,27 @@ public final class LiftLink {
         channel.registerMessage(Receive.class, State.class, 0, Side.CLIENT);
         channel.registerMessage(Handle.class, Action.class, 1, Side.SERVER);
         channel.registerMessage(ProjectClient.class, Project.class, 2, Side.CLIENT);
+        channel.registerMessage(SelectPage.class, Page.class, 3, Side.SERVER);
+        channel.registerMessage(Dispatch.class, Move.class, 4, Side.SERVER);
+        channel.registerMessage(Instruments.class, DisplayArt.Readings.class, 5, Side.CLIENT);
+    }
+
+    static void instruments(net.minecraft.world.WorldServer world) {
+        if (world.getTotalWorldTime() % 10 != 0 || world.playerEntities.isEmpty()) return;
+        DisplayArt.Readings data = new DisplayArt.Readings();
+        data.sample(world);
+        channel.sendToDimension(data, world.provider.getDimension());
+    }
+
+    public static final class Instruments implements IMessageHandler<DisplayArt.Readings, IMessage> {
+        @Override public IMessage onMessage(DisplayArt.Readings data, MessageContext ctx) {
+            Minecraft mc = Minecraft.getMinecraft();
+            mc.addScheduledTask(() -> {
+                if (mc.getConnection() == ctx.netHandler && mc.world != null && StationAir.station(mc.world))
+                    DisplayArt.apply(data);
+            });
+            return null;
+        }
     }
 
     static void reset() {
@@ -45,6 +66,7 @@ public final class LiftLink {
         reported = false;
     }
 
+    @net.minecraftforge.fml.relauncher.SideOnly(net.minecraftforge.fml.relauncher.Side.CLIENT)
     @SubscribeEvent public static void disconnected(FMLNetworkEvent.ClientDisconnectionFromServerEvent event) {
         Minecraft.getMinecraft().addScheduledTask(LiftLink::reset);
     }
@@ -61,9 +83,10 @@ public final class LiftLink {
         final java.util.List<LiftSite> sites = new java.util.ArrayList<>();
         final StationBill bill = new StationBill();
         boolean installed, paused;
-        int accepted;
+        int accepted, target, countdown, sailing, reserve;
         @Override public void toBytes(ByteBuf b) {
             b.writeInt(accepted).writeBoolean(installed).writeBoolean(paused).writeInt(sites.size());
+            b.writeInt(target).writeInt(countdown).writeInt(sailing).writeInt(reserve);
             for (LiftSite site : sites) writeSite(b, site);
             for (int n : bill.amounts) b.writeShort(n);
         }
@@ -72,6 +95,10 @@ public final class LiftLink {
             installed = b.readBoolean();
             paused = b.readBoolean();
             int count = b.readInt();
+            target = b.readInt();
+            countdown = b.readInt();
+            sailing = b.readInt();
+            reserve = b.readInt();
             if (count < 0 || count > (b.readableBytes() - bill.amounts.length * 2) / 13)
                 throw new IllegalArgumentException("Invalid station ledger");
             for (int i = 0; i < count; i++) sites.add(readSite(b));
@@ -80,9 +107,13 @@ public final class LiftLink {
     }
 
     static void project(EntityPlayerMP player, java.util.List<LiftSite> sites, int[] amounts,
-            boolean installed, boolean paused, int accepted) {
+            boolean installed, boolean paused, int accepted, int target, int countdown, int sailing, int reserve) {
         Project message = new Project();
         message.sites.addAll(sites);
+        message.target = target;
+        message.countdown = countdown;
+        message.sailing = sailing;
+        message.reserve = reserve;
         message.accepted = accepted;
         message.installed = installed;
         message.paused = paused;
@@ -145,6 +176,70 @@ public final class LiftLink {
                 if (view != null && view.aboard && !next.aboard && mc.player != null)
                     mc.player.setNoGravity(next.noGravity);
                 view = next;
+                if (StationPreview.SURVIVAL) StationOrbit.view = next.site.planet;
+            });
+            return null;
+        }
+    }
+
+    public static final class Move implements IMessage {
+        int dimension;
+        BlockPos centre;
+        boolean cancel;
+        @Override public void toBytes(ByteBuf b) { b.writeInt(dimension).writeLong(centre.toLong()).writeBoolean(cancel); }
+        @Override public void fromBytes(ByteBuf b) {
+            dimension = b.readInt();
+            centre = BlockPos.fromLong(b.readLong());
+            cancel = b.readBoolean();
+        }
+    }
+
+    static void dispatch(LiftSite site, boolean cancel) {
+        Move move = new Move();
+        move.dimension = site.dimension;
+        move.centre = site.centre;
+        move.cancel = cancel;
+        channel.sendToServer(move);
+    }
+
+    public static final class Dispatch implements IMessageHandler<Move, IMessage> {
+        @Override public IMessage onMessage(Move move, MessageContext context) {
+            EntityPlayerMP p = context.getServerHandler().player;
+            p.getServerWorld().addScheduledTask(() -> {
+                if (p.connection == context.getServerHandler() && p.connection.netManager.isChannelOpen()
+                        && StationAir.station(p.world))
+                    StationProject.dispatch(p, StationOrbit.PANEL, move.dimension, move.centre, move.cancel);
+            });
+            return null;
+        }
+    }
+
+    public static final class Page implements IMessage {
+        BlockPos target;
+        int page, dimension;
+        @Override public void toBytes(ByteBuf b) { b.writeInt(dimension).writeLong(target.toLong()).writeInt(page); }
+        @Override public void fromBytes(ByteBuf b) {
+            dimension = b.readInt();
+            target = BlockPos.fromLong(b.readLong());
+            page = b.readInt();
+        }
+    }
+
+    static void page(int dimension, BlockPos target, int page) {
+        Page request = new Page();
+        request.dimension = dimension;
+        request.target = target;
+        request.page = page;
+        channel.sendToServer(request);
+    }
+
+    public static final class SelectPage implements IMessageHandler<Page, IMessage> {
+        @Override public IMessage onMessage(Page message, MessageContext context) {
+            EntityPlayerMP p = context.getServerHandler().player;
+            p.getServerWorld().addScheduledTask(() -> {
+                if (p.connection == context.getServerHandler() && p.connection.netManager.isChannelOpen()
+                        && p.dimension == message.dimension && p.isEntityAlive() && !p.isSpectator())
+                    StationDisplays.select(p, message.target, message.page);
             });
             return null;
         }
@@ -174,6 +269,7 @@ public final class LiftLink {
         }
     }
 
+    @net.minecraftforge.fml.relauncher.SideOnly(net.minecraftforge.fml.relauncher.Side.CLIENT)
     @SubscribeEvent public static void client(TickEvent.ClientTickEvent event) {
         if (event.phase != TickEvent.Phase.END || view == null) return;
         Minecraft mc = Minecraft.getMinecraft();
@@ -207,6 +303,7 @@ public final class LiftLink {
 
     // GC normally looks at the block under the player's feet. The cabin floor is a
     // moving collision box, so it would otherwise switch to free flight on arrival.
+    @net.minecraftforge.fml.relauncher.SideOnly(net.minecraftforge.fml.relauncher.Side.CLIENT)
     @SubscribeEvent public static void deck(ZeroGravityEvent.InFreefall e) {
         if (view == null || !e.getEntity().world.isRemote || e.getEntity().dimension != view.orbit
                 || !view.here(view.orbit) || e.getEntity() != Minecraft.getMinecraft().player) return;
@@ -233,6 +330,7 @@ public final class LiftLink {
         return true;
     }
 
+    @net.minecraftforge.fml.relauncher.SideOnly(net.minecraftforge.fml.relauncher.Side.CLIENT)
     @SubscribeEvent public static void empty(PlayerInteractEvent.RightClickEmpty e) { press(e); }
 
     @SubscribeEvent(priority = EventPriority.HIGHEST)

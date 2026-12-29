@@ -74,6 +74,7 @@ public final class LiftBlocks extends Block {
         if (base != null) e.getRegistry().register(new ItemBlock(base).setRegistryName(base.getRegistryName()));
     }
 
+    @net.minecraftforge.fml.relauncher.SideOnly(net.minecraftforge.fml.relauncher.Side.CLIENT)
     @SubscribeEvent public static void models(ModelRegistryEvent e) {
         if (base != null) ModelLoader.setCustomModelResourceLocation(Item.getItemFromBlock(base), 0,
                 new ModelResourceLocation(base.getRegistryName(), "inventory"));

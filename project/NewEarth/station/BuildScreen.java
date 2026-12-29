@@ -131,7 +131,14 @@ final class BuildScreen extends GuiContainer {
         if (!display.sites.isEmpty())
             label(display.sites.get(0).planet.title + (display.installed ? "  /  已对接" : "  /  首梯"), 67, 14, DIM);
         int n = bill.delivered(-1), target = StationBill.TOTAL[StationBill.ZONES];
-        number(n + " / " + target, w - 32, 14, AQUA);
+        if (display.installed) {
+            int here = localSite();
+            String status = display.target > 0 ? display.sailing > 0 ? "航行 " + display.sailing / 20 + "s"
+                    : display.target == here ? "取消 " + display.countdown / 20 + "s" : "调度中"
+                    : here == 0 ? "本梯已接通" : "调至本梯";
+            rect(w - 105, 8, 76, 18, 0xff21545d);
+            center(status, w - 67, 14, AQUA);
+        } else number(n + " / " + target, w - 32, 14, AQUA);
         bar(10, 29, w - 20, n, target);
         rect(4, 34, rail - 4, h - 38, 0xff132737);
         for (int i = 0; i <= StationBill.ZONES; i++) {
@@ -245,10 +252,26 @@ final class BuildScreen extends GuiContainer {
         handleMouseClick(menu.getSlot(0), 0, button, ClickType.PICKUP);
     }
 
+    private int localSite() {
+        if (display == null) return -1;
+        for (int i = 0; i < display.sites.size(); i++) {
+            LiftSite site = display.sites.get(i);
+            if (site.dimension == mc.player.dimension && site.terminal().equals(menu.terminal())) return i;
+        }
+        return -1;
+    }
+
     @Override protected void mouseClicked(int x, int y, int button) throws IOException {
         int a = x - guiLeft, b = y - guiTop;
         handled = true;
         pickedUp = false;
+        if (button == 0 && display != null && display.installed && a >= xSize - 105 && a < xSize - 29
+                && b >= 8 && b < 26) {
+            int here = localSite();
+            if (here > 0 && (display.target < 0 || display.target == here && display.sailing == 0))
+                mc.playerController.sendEnchantPacket(menu.windowId, display.target == here ? 11 : 10);
+            return;
+        }
         if (button == 0 && a >= xSize - 27 && a < xSize && b > 3 && b < 32) {
             mc.player.closeScreen();
         } else if (button == 0 && a >= 5 && a < rail && b >= 38 && b < 38 + 9 * stride) {

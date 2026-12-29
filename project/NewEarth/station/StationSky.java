@@ -68,8 +68,7 @@ final class StationSky extends SkyProviderOrbit {
     }
 
     static void install(Minecraft mc) {
-        if (!(mc.world.provider instanceof WorldProviderOverworldOrbit) || !mc.isIntegratedServerRunning()
-                || !StationPreview.SAVE.equals(mc.getIntegratedServer().getFolderName())) return;
+        if (!StationAir.station(mc.world)) return;
         IRenderHandler current = mc.world.provider.getSkyRenderer();
         // Entering the world shows the saved berth at once. Only a later change is a voyage.
         if (!(current instanceof StationSky)) settled = System.nanoTime() + 2_000_000_000L;

@@ -37,20 +37,161 @@ public final class StationProject extends WorldSavedData {
     private boolean installed, paused, changed;
     private int startAfter;
 
-    // A single inventory travels with the car. There are no source/destination copies to reconcile.
-    private final InventoryBasic cargo = new InventoryBasic("随梯货舱", true, CAPACITY) {
-        @Override public boolean isUsableByPlayer(EntityPlayer player) {
-            if (current != StationProject.this || !player.isEntityAlive() || player.isSpectator()) return false;
-            BlockPos pos = port(player.dimension);
-            return pos != null && player.getDistanceSqToCenter(pos) <= 36
-                    && hold(player.world, pos) != null;
+    // Sites[0] is the connected shaft. All other cars are parked at their own bases.
+    private LiftSite destination;
+    private int countdown, sailing, reserve = 3, recovery;
+    private static final int CHARGE = 6000;
+
+    static boolean dispatching() { return current != null && current.destination != null; }
+
+    static void dispatch(EntityPlayerMP player, BlockPos control, int dimension, BlockPos centre, boolean cancel) {
+        StationProject project = current;
+        if (project == null || !project.installed || project.paused || player.isSpectator()
+                || !player.isEntityAlive() || player.getDistanceSqToCenter(control) > 64
+                || !player.world.isBlockLoaded(control)) return;
+        boolean bridge = player.dimension == project.orbit && StationOrbit.PANEL.equals(control)
+                && StationOrbit.panel(player.world.getTileEntity(control));
+        if (!bridge && !project.terminal(player.world, control)) return;
+        for (LiftSite s : project.sites) {
+            if (s.dimension != dimension || !s.centre.equals(centre)) continue;
+            if (!bridge && (s.dimension != player.dimension || !s.terminal().equals(control))) return;
+            if (cancel) {
+                if (project.destination == s && project.sailing == 0) project.stopVoyage(player.getServer(), "已取消换泊");
+                return;
+            }
+            if (dispatching()) { LiftSite.tell(player, "换泊中"); return; }
+            LiftSite origin = project.sites.get(0);
+            if (s == origin) { LiftSite.tell(player, "已对接"); return; }
+            if (s.dimension != origin.dimension && project.reserve < 1) {
+                LiftSite.tell(player, "推进储备不足"); return;
+            }
+            if (!OrbitalLift.linked(origin, project.orbit)
+                    || !OrbitalLift.landing(player.getServer(), s, project.orbit)) {
+                LiftSite.tell(player, "接驳口受阻"); return;
+            }
+            project.destination = s;
+            project.countdown = 0;
+            for (EntityPlayerMP p : player.getServer().getPlayerList().getPlayers())
+                if (p.dimension == project.orbit) project.countdown = 200;
+            project.announce(player.getServer(), "准备换泊  ·  " + s.planet.title + " " + s.centre.getX() + " / " + s.centre.getZ());
+            project.dirty();
+            return;
         }
+    }
+
+    private void announce(MinecraftServer server, String label) {
+        for (EntityPlayerMP p : server.getPlayerList().getPlayers())
+            if (p.dimension == orbit || destination != null && p.dimension == destination.dimension)
+                LiftSite.tell(p, label);
+    }
+
+    private void stopVoyage(MinecraftServer server, String reason) {
+        announce(server, reason);
+        destination = null;
+        sailing = countdown = 0;
+        dirty();
+    }
+
+    private void navigate(MinecraftServer server) {
+        if (!installed || paused || sites.isEmpty()) return;
+        if (reserve < 3) {
+            markDirty();
+            if (++recovery >= CHARGE) {
+                recovery = 0;
+                reserve++;
+                dirty();
+            }
+        }
+        if (destination == null) return;
+        markDirty();
+        LiftSite origin = sites.get(0);
+        if (countdown > 0) {
+            if (--countdown % 20 == 0) dirty();
+            return;
+        }
+        if (sailing > 0) {
+            if (--sailing % 20 == 0) dirty();
+            if (sailing > 0) return;
+            if (!OrbitalLift.safeToSwitch(server, origin, orbit)
+                    || !OrbitalLift.landing(server, destination, orbit)) {
+                stopVoyage(server, "对接中止  ·  保留原泊位");
+                return;
+            }
+            WorldServer station = server.getWorld(orbit);
+            StationOrbit.dock(station, destination);
+            if (origin.dimension != destination.dimension) reserve--;
+            sites.remove(destination);
+            sites.add(0, destination);
+            OrbitalLift.connect(server.getWorld(0), orbit, destination);
+            stopVoyage(server, "已对接  ·  " + destination.planet.title);
+            return;
+        }
+        if (server.getTickCounter() % 10 != 0) return;
+        if (!OrbitalLift.clearForDeparture(server)) {
+            if (server.getTickCounter() % 80 == 0) announce(server, "等待客梯回站或接驳口清空");
+            return;
+        }
+        if (!OrbitalLift.landing(server, destination, orbit)) {
+            stopVoyage(server, "目标接驳口受阻");
+            return;
+        }
+        for (net.minecraft.entity.Entity e : server.getWorld(orbit).loadedEntityList) {
+            if (e instanceof newearth.scout.Rover && !e.isDead && !e.onGround) {
+                announce(server, "等待飞行器停妥  ·  " + e.getPosition());
+                return;
+            }
+        }
+        sailing = origin.dimension == destination.dimension ? 160 :
+                destination.planet == OrbitSurface.TRARS9 ? 680 : 480;
+        announce(server, "航行中  ·  " + destination.planet.title);
+        dirty();
+    }
+
+    // Bind freight to the surface site, even when a different elevator is docked.
+    private final java.util.Map<LiftSite, Hold> holds = new java.util.IdentityHashMap<>();
+
+    private final class Hold extends InventoryBasic {
+        final LiftSite site;
+        final IItemHandler handler = new InvWrapper(this);
+
+        Hold(LiftSite site) {
+            super("随梯货舱", true, CAPACITY);
+            this.site = site;
+        }
+
+        @Override public boolean isUsableByPlayer(EntityPlayer player) {
+            if (!player.isEntityAlive() || player.isSpectator()) return false;
+            BlockPos pos = player.dimension == orbit ? LiftSite.ORBIT_FREIGHT : site.freight();
+            return player.getDistanceSqToCenter(pos) <= 36 && atPort(player.world, pos) == this;
+        }
+
         @Override public void markDirty() {
             super.markDirty();
             StationProject.this.markDirty();
         }
-    };
-    private final IItemHandler handler = new InvWrapper(cargo);
+
+        NBTTagList save() {
+            NBTTagList items = new NBTTagList();
+            for (int i = 0; i < CAPACITY; i++) {
+                ItemStack s = getStackInSlot(i);
+                if (s.isEmpty()) continue;
+                NBTTagCompound row = s.writeToNBT(new NBTTagCompound());
+                row.setByte("Slot", (byte)i);
+                items.appendTag(row);
+            }
+            return items;
+        }
+
+        void restore(NBTTagList items) {
+            for (int i = 0; i < items.tagCount(); i++) {
+                NBTTagCompound row = items.getCompoundTagAt(i);
+                int slot = row.getByte("Slot") & 255;
+                if (slot >= CAPACITY || !getStackInSlot(slot).isEmpty())
+                    throw new IllegalArgumentException("Invalid lift cargo slot " + slot);
+                setInventorySlotContents(slot, new ItemStack(row));
+            }
+        }
+    }
 
     public StationProject(String name) { super(name); }
 
@@ -66,43 +207,52 @@ public final class StationProject extends WorldSavedData {
 
     @Override public NBTTagCompound writeToNBT(NBTTagCompound tag) {
         NBTTagList stations = new NBTTagList();
-        for (LiftSite site : sites) stations.appendTag(site.save());
+        for (LiftSite site : sites) {
+            NBTTagCompound entry = site.save();
+            entry.setTag("Freight", holds.get(site).save());
+            stations.appendTag(entry);
+        }
         tag.setTag("Sites", stations);
         tag.setTag("Delivered", bill.save());
         tag.setInteger("Orbit", orbit);
         tag.setBoolean("Installed", installed);
-        NBTTagList manifest = new NBTTagList();
-        for (int i = 0; i < CAPACITY; i++) {
-            ItemStack s = cargo.getStackInSlot(i);
-            if (s.isEmpty()) continue;
-            NBTTagCompound row = s.writeToNBT(new NBTTagCompound());
-            row.setByte("Slot", (byte)i);
-            manifest.appendTag(row);
-        }
-        tag.setTag("Freight", manifest);
+        tag.removeTag("Freight");
+        tag.setInteger("Target", sites.indexOf(destination));
+        tag.setInteger("Countdown", countdown);
+        tag.setInteger("Sailing", sailing);
+        tag.setInteger("Reserve", reserve);
+        tag.setInteger("Recovery", recovery);
         return tag;
     }
 
     @Override public void readFromNBT(NBTTagCompound tag) {
         NBTTagList stations = tag.getTagList("Sites", 10);
         sites.clear();
-        for (int i = 0; i < stations.tagCount(); i++) sites.add(LiftSite.load(stations.getCompoundTagAt(i)));
+        holds.clear();
+        for (int i = 0; i < stations.tagCount(); i++) {
+            NBTTagCompound entry = stations.getCompoundTagAt(i);
+            LiftSite site = LiftSite.load(entry);
+            sites.add(site);
+            Hold cargo = new Hold(site);
+            // Older worlds stored only the first car's freight at the root.
+            NBTTagCompound source = i == 0 && !entry.hasKey("Freight", 9) ? tag : entry;
+            cargo.restore(source.getTagList("Freight", 10));
+            holds.put(site, cargo);
+        }
+        int target = tag.getInteger("Target");
+        destination = target > 0 && target < sites.size() ? sites.get(target) : null;
+        countdown = destination == null ? 0 : Math.max(0, Math.min(200, tag.getInteger("Countdown")));
+        sailing = destination == null ? 0 : Math.max(0, Math.min(680, tag.getInteger("Sailing")));
+        recovery = Math.max(0, Math.min(CHARGE - 1, tag.getInteger("Recovery")));
+        reserve = tag.hasKey("Reserve") ? Math.max(0, Math.min(3, tag.getInteger("Reserve"))) : 3;
         bill.load(tag.getCompoundTag("Delivered"));
         orbit = tag.getInteger("Orbit");
         installed = tag.getBoolean("Installed");
         // Never re-apply a chunk template to a dimension that might contain a player's buildings.
         paused = orbit != 0 && !installed;
         changed = true;
-        cargo.clear();
-        NBTTagList manifest = tag.getTagList("Freight", 10);
-        for (int i = 0; i < manifest.tagCount(); i++) {
-            NBTTagCompound row = manifest.getCompoundTagAt(i);
-            int slot = row.getByte("Slot") & 255;
-            if (slot < CAPACITY) cargo.setInventorySlotContents(slot, new ItemStack(row));
-        }
     }
 
-    // Uncommissioned and secondary terminals already have a call screen, but cannot dispatch the car.
     static boolean callSite(World world, BlockPos pos) {
         if (!StationPreview.constructing()) return false;
         if (world.isRemote ? LiftLink.snapshot == null : current == null) return false;
@@ -148,6 +298,7 @@ public final class StationProject extends WorldSavedData {
     static void addSite(WorldServer world, LiftSite site) {
         if (current == null || site.dimension != world.provider.getDimension()) throw new IllegalStateException();
         current.sites.add(site);
+        current.holds.put(site, current.new Hold(site));
         current.dirty();
     }
 
@@ -188,28 +339,37 @@ public final class StationProject extends WorldSavedData {
         return rest;
     }
 
-    private BlockPos port(int dim) {
-        if (!installed || sites.isEmpty()) return null;
-        if (dim == orbit) return LiftSite.ORBIT_FREIGHT;
-        LiftSite first = sites.get(0);
-        return first.dimension == dim ? first.freight() : null;
+    private static Hold atPort(World world, BlockPos pos) {
+        StationProject project = current;
+        if (project == null || !project.installed || project.paused || project.sites.isEmpty()
+                || !(world instanceof WorldServer) || !world.isBlockLoaded(pos)
+                || world.getBlockState(pos).getBlock() != LiftBlocks.freight) return null;
+        int dim = world.provider.getDimension();
+        LiftSite docked = project.sites.get(0);
+        if (dim == project.orbit) {
+            return LiftSite.ORBIT_FREIGHT.equals(pos) && OrbitalLift.parked(dim)
+                    ? project.holds.get(docked) : null;
+        }
+        for (LiftSite site : project.sites) {
+            if (site.dimension != dim || !site.freight().equals(pos)) continue;
+            return site != docked || OrbitalLift.parked(dim) ? project.holds.get(site) : null;
+        }
+        return null;
     }
 
     static IItemHandler hold(World world, BlockPos pos) {
-        if (current == null || !(world instanceof WorldServer) || !world.isBlockLoaded(pos)) return null;
-        int dim = world.provider.getDimension();
-        if (!pos.equals(current.port(dim)) || !OrbitalLift.parked(dim)
-                || world.getBlockState(pos).getBlock() != LiftBlocks.freight) return null;
-        return current.handler;
+        Hold cargo = atPort(world, pos);
+        return cargo == null ? null : cargo.handler;
     }
 
     static void openFreight(EntityPlayerMP p, BlockPos pos) {
-        if (hold(p.world, pos) != null && current.cargo.isUsableByPlayer(p)) p.displayGUIChest(current.cargo);
+        Hold cargo = atPort(p.world, pos);
+        if (cargo != null && cargo.isUsableByPlayer(p)) p.displayGUIChest(cargo);
         else LiftSite.tell(p, "货舱未停靠");
     }
 
     private void sync(EntityPlayerMP player, int accepted) {
-        LiftLink.project(player, sites, bill.amounts, installed, paused, accepted);
+        LiftLink.project(player, sites, bill.amounts, installed, paused, accepted, sites.indexOf(destination), countdown, sailing, reserve);
     }
 
     @SubscribeEvent public static void login(PlayerEvent.PlayerLoggedInEvent e) {
@@ -223,22 +383,32 @@ public final class StationProject extends WorldSavedData {
             placements.clear();
             queued.forEach(Runnable::run);
         }
-        if (!current.changed && current.startAfter == 0) return;
         MinecraftServer server = FMLCommonHandler.instance().getMinecraftServerInstance();
+        current.navigate(server);
+        if (!current.changed && current.startAfter == 0) return;
         List<EntityPlayerMP> players = server.getPlayerList().getPlayers();
         if (current.changed) {
             current.changed = false;
             for (EntityPlayerMP p : players) current.sync(p, -1);
             if (!current.installed && !current.paused && current.bill.complete()) current.startAfter = 25;
         }
-        if (current.startAfter > 0 && !players.isEmpty() && --current.startAfter == 0)
-            current.assemble(server, players.get(0));
+        if (current.startAfter > 0 && !players.isEmpty() && --current.startAfter == 0) {
+            for (EntityPlayerMP player : players) {
+                if (player.isSpectator() || !player.isEntityAlive()
+                        || GCPlayerStats.get(player).getSpaceStationDimensionData().containsKey(0)) continue;
+                current.assemble(server, player);
+                return;
+            }
+            // Do not replace a legacy owner's Earth station, or permanently
+            // suspend a completed project just because that player joined first.
+            current.startAfter = 100;
+        }
     }
 
     private void assemble(MinecraftServer server, EntityPlayerMP player) {
         if (installed || paused || orbit != 0 || sites.isEmpty() || !bill.complete()) return;
         try {
-            if (!GCPlayerStats.get(player).getSpaceStationDimensionData().isEmpty())
+            if (GCPlayerStats.get(player).getSpaceStationDimensionData().containsKey(0))
                 throw new IOException("Refusing to change an existing GC station");
             LiftSite first = sites.get(0);
             StationPlan plan = new StationPlan(StationProject.class.getResourceAsStream("/station.orb"));
@@ -249,7 +419,7 @@ public final class StationProject extends WorldSavedData {
             markDirty();
             server.getPlayerList().saveAllPlayerData();
             server.saveAllWorlds(true);
-            LogManager.getLogger(StationPreview.ID).info("Constructed orbit {}: {}", orbit, plan.install(station));
+            LogManager.getLogger(StationPreview.ID).info("Constructed orbit {}: {}", orbit, StationPreview.installOrbit(plan, station));
             station.setBlockState(LiftSite.ORBIT_FREIGHT, LiftBlocks.freight.getDefaultState(), 2);
             StationOrbit.dock(station, first);
             OrbitalLift.connect(earth, orbit, first);

@@ -34,7 +34,47 @@ final class OrbitScreen extends GuiScreen {
         return i < options.size() ? i : -1;
     }
 
+    private int offset;
+
+    private int row(int x, int y) {
+        x -= (width - W) / 2;
+        y -= (height - H) / 2 + 34;
+        return x >= 9 && x < W - 9 && y >= 0 && y < 180 && y % 20 < 19 ? offset + y / 20 : -1;
+    }
+
+    @Override public void handleMouseInput() throws java.io.IOException {
+        super.handleMouseInput();
+        LiftLink.Project project = LiftLink.snapshot;
+        if (project == null) return;
+        offset = Math.max(0, Math.min(project.sites.size() - 9,
+                offset - Integer.signum(org.lwjgl.input.Mouse.getEventDWheel())));
+    }
+
+    private void docks(int x, int y) {
+        LiftLink.Project p = LiftLink.snapshot;
+        if (p == null || !p.installed) return;
+        int u = (width - W) / 2, v = (height - H) / 2;
+        drawDefaultBackground();
+        drawRect(u, v, u + W, v + H, INK);
+        fontRenderer.drawString("轨道调度", u + 12, v + 13, WHITE);
+        fontRenderer.drawString("推进储备   " + p.reserve + " / 3", u + W - 95, v + 13, AQUA);
+        for (int i = offset; i < Math.min(offset + 9, p.sites.size()); i++) {
+            LiftSite site = p.sites.get(i);
+            int top = v + 34 + (i - offset) * 20;
+            drawRect(u + 9, top, u + W - 9, top + 19, i == row(x,y) ? 0xff315674 : 0xff182f3f);
+            String tag = i == p.target ? p.sailing > 0 ? "航行 " + p.sailing / 20 + "s" :
+                    "取消 " + p.countdown / 20 + "s" : i == 0 ? (p.sailing > 0 ? "出发地" : "已对接") :
+                    p.target > 0 ? "占用" : "调度";
+            fontRenderer.drawString(site.planet.title + "   " + site.dimension + "   /   " + site.centre.getX()
+                    + "   " + site.centre.getY() + "   " + site.centre.getZ(), u + 14, top + 5, WHITE);
+            fontRenderer.drawString(tag, u + W - 15 - fontRenderer.getStringWidth(tag), top + 5, AQUA);
+        }
+        fontRenderer.drawString((offset + 1) + " – " + Math.min(offset + 9, p.sites.size()) + " / " + p.sites.size(),
+                u + 12, v + H - 14, MUTED);
+    }
+
     @Override public void drawScreen(int x, int y, float time) {
+        if (StationPreview.CONSTRUCTION) { docks(x,y); return; }
         int hover = cell(x, y);
         drawDefaultBackground();
         GlStateManager.pushMatrix();
@@ -69,6 +109,14 @@ final class OrbitScreen extends GuiScreen {
     }
 
     @Override protected void mouseClicked(int x, int y, int button) {
+        if (StationPreview.CONSTRUCTION) {
+            LiftLink.Project p = LiftLink.snapshot;
+            int r = row(x, y);
+            if (button == 0 && p != null && r > 0 && r < p.sites.size()
+                    && (p.target < 0 || p.target == r && p.sailing == 0))
+                LiftLink.dispatch(p.sites.get(r), p.target == r);
+            return;
+        }
         int i = cell(x, y);
         if (button != 0 || i < 0) return;
         mc.player.sendChatMessage("/neorbit " + options.get(i).key);
