@@ -19,6 +19,8 @@ import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.world.WorldServer;
 import net.minecraft.world.storage.WorldSavedData;
+import net.minecraftforge.client.IClientCommand;
+import newearth.client.WarpTravel;
 import newearth.outpost.PlanetProjector;
 
 /**
@@ -148,6 +150,23 @@ public final class StationOrbit extends WorldSavedData {
         IBlockState state = world.getBlockState(p);
         world.notifyBlockUpdate(p, state, state, 2);
         return true;
+    }
+
+    /** Looks at the jump of one ship. It only plays a picture on this client. */
+    static final class Jump extends CommandBase implements IClientCommand {
+        @Override public String getName() { return "nejump"; }
+        @Override public String getUsage(ICommandSender sender) { return "/nejump <7|9|10>"; }
+        @Override public int getRequiredPermissionLevel() { return 0; }
+        @Override public boolean allowUsageWithoutPrefix(ICommandSender sender, String message) { return false; }
+        @Override public List<String> getTabCompletions(MinecraftServer server, ICommandSender sender, String[] args,
+                BlockPos target) {
+            return args.length == 1 ? getListOfStringsMatchingLastWord(args, "7", "9", "10") : new ArrayList<>();
+        }
+        @Override public void execute(MinecraftServer server, ICommandSender sender, String[] args)
+                throws CommandException {
+            if (args.length != 1 || !args[0].matches("7|9|10")) throw new WrongUsageException(getUsage(sender));
+            if (!WarpTravel.preview(Integer.parseInt(args[0]))) throw new CommandException("跃迁正在播放，或显卡不支持该效果");
+        }
     }
 
     static final class Select extends CommandBase {

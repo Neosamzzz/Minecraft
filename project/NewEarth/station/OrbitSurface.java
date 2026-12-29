@@ -63,6 +63,18 @@ enum OrbitSurface {
         key = name().toLowerCase(Locale.ROOT);
     }
 
+    /** Worlds with the same number go round the same star. */
+    int star() {
+        switch (this) {
+            case PROXIMA_B: return 1;
+            case BARNARDA_C: case BARNARDA_C1: return 2;
+            case TAUCETI_F: return 3;
+            case KEPLER22B: return 4;
+            case TRARS9: return 5;
+            default: return 0;
+        }
+    }
+
     /** Loose rocks around the station instead of one body underneath. */
     boolean belt() { return this == ASTEROIDS || this == KUIPERBELT; }
 

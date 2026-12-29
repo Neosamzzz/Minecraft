@@ -43,6 +43,7 @@ public final class SolarSystemProbe {
             unbound.setDimension(0);
             check(newearth.dimension.EndDimension.mapDimensionName(unbound).equals(micdoodle8.mods.galacticraft.core.util.WorldUtil.getDimensionName(unbound)), "Other dimensions retain GC dimension names");
         } finally { providerField.set(null, previousProvider); }
+        jumpTiming();
         List<Planet> gs = new ArrayList<>(), ep = new ArrayList<>();
         for (String name : new String[] {"jupiter", "saturn", "uranus", "neptune", "pluto"}) {
             gs.add(new Planet(name));
@@ -134,6 +135,25 @@ public final class SolarSystemProbe {
                 && ((MethodInsnNode) instruction).name.equals("addAe2Feature")).count();
         check(hooks == 2, "Both paths into AE2's in-memory feature set are filtered");
         System.out.println("Verified installed AE2 feature initialization: " + jar.getName());
+    }
+
+    /** Loading time varies, so the picture must hold for any wait and then always reveal the destination. */
+    private static void jumpTiming() {
+        for (double wait : new double[] {0, 9}) {
+            newearth.client.WarpCurve curve = new newearth.client.WarpCurve();
+            double leaving = -1, travelled = 0, opacity = 1;
+            boolean covered = true, forward = true, fades = true;
+            for (double t = 0; !newearth.client.WarpCurve.finished(leaving); t += .05) {
+                if (leaving >= 0) leaving += .05;
+                else if (t >= newearth.client.WarpCurve.READY + wait) leaving = 0;
+                curve.advance(t, leaving, .05);
+                if (leaving < 0) covered &= curve.opacity == 1;
+                forward &= curve.travel >= travelled;
+                fades &= curve.opacity <= opacity;
+                travelled = curve.travel; opacity = curve.opacity;
+            }
+            check(covered && forward && fades && opacity == 0, "Jump covers loading and clears after " + wait + " s of waiting");
+        }
     }
 
     private static Moon moon(String name, Planet parent, int tier) {

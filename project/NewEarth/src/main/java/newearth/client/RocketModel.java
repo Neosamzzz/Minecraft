@@ -83,6 +83,7 @@ public class RocketModel extends ItemModelRocket {
     @Override public TextureAtlasSprite getParticleTexture() { return particle; }
 
     float worldReach() { return height * worldScale + 1; }
+    float length() { return height; }
 
     @Override protected Matrix4f getTransformForPerspective(TransformType type) {
         switch (type) {

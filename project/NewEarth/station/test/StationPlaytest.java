@@ -535,6 +535,12 @@ public final class StationPlaytest {
                 break;
             case "arrived":
                 return !StationSky.travelling() && StationOrbit.view == OrbitSurface.parse(a[1]);
+            case "cruising":
+                return StationSky.cruising();
+            case "jump":
+                if (!newearth.client.WarpTravel.preview(Integer.parseInt(a[1]))) return false;
+                wait = 90;
+                break;
             case "bench":
                 bench = a[1];
                 frames = 0;

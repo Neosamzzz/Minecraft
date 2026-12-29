@@ -104,6 +104,7 @@ public final class StationPreview {
         if (Boolean.getBoolean("newearth.station") && new File(Minecraft.getMinecraft().gameDir, ".isolated").isFile()) {
             StationDisplays.register();
             LiftLink.install();
+            net.minecraftforge.client.ClientCommandHandler.instance.registerCommand(new StationOrbit.Jump());
             if (CONSTRUCTION)
                 net.minecraftforge.fml.common.network.NetworkRegistry.INSTANCE.registerGuiHandler(this, new BuildMenu.Handler());
         }

@@ -68,6 +68,24 @@ public final class ShuttleExhaust {
         }
     }
 
+    /** The starship has no jets of its own. Six long ice-blue plumes appear only while it jumps. */
+    static void starship(BufferBuilder b, float power, float time) {
+        float pulse = power * (1 + .05F * MathHelper.sin(time * .84F) + .03F * MathHelper.sin(time * 2.37F));
+        for (int i = 0; i < 3; i++) {
+            float a = TAU * i / 3 + TAU / 4;
+            plume(b, 1.51F * MathHelper.cos(a), 1.51F * MathHelper.sin(a), .60F, 11 * pulse, power);
+            plume(b, -.56F * MathHelper.cos(a), -.56F * MathHelper.sin(a), .29F, 6.5F * pulse, power);
+        }
+    }
+
+    private static void plume(BufferBuilder b, float x, float z, float r, float length, float power) {
+        int glow = (int) (150 * power) << 24, core = (int) (250 * power) << 24;
+        band(b,x,z,-.05F,r*1.15F,glow | 0x3f9dff,length*.35F,r*.95F,(int) (80 * power) << 24 | 0x3a86ff);
+        band(b,x,z,length*.35F,r*.95F,(int) (80 * power) << 24 | 0x3a86ff,length,0,0x002b62ff);
+        band(b,x,z,-.05F,r*.72F,core | 0xeafaff,length*.22F,r*.50F,core | 0xb5e6ff);
+        band(b,x,z,length*.22F,r*.50F,core | 0xb5e6ff,length*.80F,0,0x0068b9ff);
+    }
+
     // Three short luminous arcs orbit the motor even when viewed edge-on from the pad.
     private static void orbit(BufferBuilder b, float phase, float radius, float height, float tilt, int color) {
         for (int i = 0; i < 3; i++) {

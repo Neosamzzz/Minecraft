@@ -488,6 +488,29 @@ shot mars
 sky earth
 arrived earth
 """,
+    "warp": """
+go 160 @北窗 · 母星
+sky proxima_b
+cruising
+shot warp-ahead
+arrived proxima_b
+go 160 @南窗 · 行星环
+sky kepler22b
+cruising
+shot warp-astern
+arrived kepler22b
+go 160 @西侧外景
+sky earth
+cruising
+shot warp-abeam
+arrived earth
+jump 7
+shot warp-7
+jump 9
+shot warp-9
+jump 10
+shot warp-10
+""",
 }
 
 

@@ -16,6 +16,8 @@ import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.client.renderer.tileentity.TileEntityRendererDispatcher;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraftforge.client.IRenderHandler;
+import newearth.client.WarpCurve;
+import newearth.client.WarpField;
 import org.lwjgl.opengl.GL14;
 import static org.lwjgl.opengl.GL11.*;
 
@@ -51,11 +53,17 @@ final class StationSky extends SkyProviderOrbit {
     private static OrbitSurface loaded;
     /** Seconds for one planet to recede, and again for the next one to approach. The last world comes in slowly. */
     private static final double LEG = 12, HOMECOMING = 22;
+    /** Between two stars both legs are cut short, so that the jump fits into the same 24 or 34 seconds. */
+    private static final double CROSSING = 8, CROSSING_HOME = 18;
     /** The planet in the windows. It follows the berth only once the old one is out of sight. */
     private static OrbitSurface shown;
     /** 0 at a berth, 1 when the planet is a distant point. */
     private static double away;
     private static long clock, settled;
+    /** The jump between two stars, or null. It starts once the old planet is out of sight. */
+    private static WarpCurve jump;
+    private static double jumping, leaving;
+    private static boolean crossing;
     /** At this many radii the planet is about one degree wide. */
     private static final double DISTANT = 110;
     private static OrbitSurface fetching;
@@ -78,6 +86,8 @@ final class StationSky extends SkyProviderOrbit {
         if (shown == null || System.nanoTime() - settled < 0) {
             shown = StationOrbit.view;
             away = 0;
+            jump = null;
+            crossing = false;
         }
         boolean earth = shown == OrbitSurface.EARTH;
         if (current instanceof StationSky && ((StationSky)current).earth == earth) return;
@@ -92,21 +102,54 @@ final class StationSky extends SkyProviderOrbit {
         mc.world.provider.setSkyRenderer(sky);
     }
 
-    static boolean travelling() { return shown != null && (shown != StationOrbit.view || away > 0); }
+    static boolean travelling() { return shown != null && (shown != StationOrbit.view || away > 0 || jump != null); }
+
+    /** True while the light is fully drawn out. */
+    static boolean cruising() {
+        return jump != null && leaving < 0 && jumping > WarpCurve.CHARGE + WarpCurve.SURGE + .4;
+    }
 
     /** Leave, change planets out of sight, then arrive. Another choice on the way simply turns back. */
     private static void voyage() {
         long now = System.nanoTime();
-        boolean arriving = shown == StationOrbit.view;
-        double step = Math.min(.1, (now - clock) / 1e9) / (arriving && shown == OrbitSurface.TRARS9 ? HOMECOMING : LEG);
+        double seconds = Math.min(.1, (now - clock) / 1e9);
         clock = now;
+        if (jump != null) {
+            jump(seconds);
+            return;
+        }
+        boolean arriving = shown == StationOrbit.view;
+        boolean home = arriving && shown == OrbitSurface.TRARS9;
+        if (away == 0) crossing = false;
+        if (!arriving) crossing = shown.star() != StationOrbit.view.star() && WarpField.ready();
+        double step = seconds / (crossing ? home ? CROSSING_HOME : CROSSING : home ? HOMECOMING : LEG);
         if (arriving) {
             away = Math.max(0, away - step);
             return;
         }
         fetch(StationOrbit.view);
         away = Math.min(1, away + step);
-        if (away == 1 && next.isDone()) shown = StationOrbit.view;
+        if (away < 1) return;
+        if (crossing) {
+            jump = new WarpCurve();
+            jumping = 0;
+            leaving = -1;
+        } else if (next.isDone()) shown = StationOrbit.view;
+    }
+
+    /** The destination may still change under way. The jump ends at whichever world is chosen by then. */
+    private static void jump(double seconds) {
+        jumping += seconds;
+        if (leaving >= 0) leaving += seconds;
+        else if (jumping >= WarpCurve.READY) {
+            fetch(StationOrbit.view);
+            if (next.isDone()) {
+                shown = StationOrbit.view;
+                leaving = 0;
+            }
+        }
+        jump.advance(jumping, leaving, seconds);
+        if (WarpCurve.finished(leaving)) jump = null;
     }
 
     private static final class Panorama {
@@ -324,6 +367,11 @@ final class StationSky extends SkyProviderOrbit {
 
     private void planet() {
         voyage();
+        if (jump != null) {
+            // North is the heading in every window, whatever the spin of the sky.
+            WarpField.STATION.draw(jump, jumping, Math.min(1, jumping / .6) * jump.opacity);
+            if (leaving < 0) return;
+        }
         OrbitSurface body = shown == null ? StationOrbit.view : shown;
         select(body);
         glPushAttrib(GL_LIGHTING_BIT | GL_ENABLE_BIT | GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_CURRENT_BIT);

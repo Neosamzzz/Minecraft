@@ -22,6 +22,7 @@ public final class ArrivalClient extends ArrivalNetwork.ClientBridge {
     private static BlockPos landing;
     private static boolean regionSent;
     private static int serverLevel, syncTicks;
+    private static final GuiScreen CURTAIN = new Cover();
 
     @SubscribeEvent public static void travelSound(PlaySoundEvent event) {
         Minecraft mc = Minecraft.getMinecraft();
@@ -90,7 +91,9 @@ public final class ArrivalClient extends ArrivalNetwork.ClientBridge {
         if (stage >= ArrivalNetwork.POEM && stage < ArrivalNetwork.LANDED && mc.world != null) ArrivalDistantLoading.tick(serverLevel);
         if (stage < ArrivalNetwork.POEM && mc.world != null && screen == null) screen = new Cover();
         if (screen != null && mc.world != null) {
-            if (mc.currentScreen != screen) mc.displayGuiScreen(screen);
+            // The poem starts scrolling when it is first drawn, so it waits for the jump to end.
+            GuiScreen shown = WarpTravel.covering() && screen instanceof ArrivalPoem ? CURTAIN : screen;
+            if (mc.currentScreen != shown) mc.displayGuiScreen(shown);
         }
     }
 
