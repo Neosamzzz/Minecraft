@@ -147,17 +147,28 @@ public final class OrbitalLift extends WorldSavedData {
 
     static boolean button(World w, BlockPos pos) {
         BlockPos at = anchor(w);
-        return at != null && at.add(-2, 1, 6).equals(pos) && StationDisplays.named(w.getTileEntity(pos));
+        return at != null && LiftSite.call(at).equals(pos) && StationDisplays.named(w.getTileEntity(pos));
+    }
+
+    static boolean callScreen(World w, BlockPos pos) {
+        return button(w, pos) || StationProject.callSite(w, pos) && StationDisplays.named(w.getTileEntity(pos));
     }
 
     private BlockPos callAt(int dim) {
-        return anchor(dim).add(-2, 1, 6);
+        return LiftSite.call(anchor(dim));
     }
 
     static boolean operating(EntityPlayer player, boolean holdingGuide) {
         return current != null && player.dimension == current.dimension()
                 && (holdingGuide && current.passengers.contains(player.getUniqueID())
                     || current.direction == 0 && LiftPanel.ray(player) >= 0);
+    }
+
+    // A remodel may use e.g. a top slab. Check the walking surface, not the original floor material.
+    static boolean supported(World world, BlockPos origin) {
+        BlockPos floor = origin.add(0, -1, 8);
+        AxisAlignedBB box = world.getBlockState(floor).getCollisionBoundingBox(world, floor);
+        return box != null && box.maxY == 1 && box.minX <= 0 && box.maxX >= 1 && box.minZ <= 0 && box.maxZ >= 1;
     }
 
     private boolean clearLanding(MinecraftServer server, int dim) {
@@ -167,7 +178,7 @@ public final class OrbitalLift extends WorldSavedData {
                 || !button(w, callAt(dim))) return false;
         BlockPos origin = anchor(dim);
         // GC breathable air also has no collision box. Check real support on the bridge.
-        if (!w.getBlockState(origin.add(0, -1, 8)).isFullCube()) return false;
+        if (!supported(w, origin)) return false;
         for (AxisAlignedBB space : new AxisAlignedBB[]{new AxisAlignedBB(-1, 0, 6, 2, 3, 9).offset(origin),
                 new AxisAlignedBB(-4, 0, -4, 5, 3, 5).offset(origin)}) {
             java.util.List<AxisAlignedBB> obstacles = w.getCollisionBoxes(null, space);
@@ -295,7 +306,7 @@ public final class OrbitalLift extends WorldSavedData {
 
     private void move(MinecraftServer server) {
         int before = dimension();
-        // Only advance once every passenger sees the destination floor. Disconnects
+        // Only advance once every passenger has loaded the landing. Disconnects
         // leave the pending set immediately; a slow renderer keeps its shutters closed.
         if (pending.isEmpty()) step += direction;
         boolean crossing = dimension() != before;

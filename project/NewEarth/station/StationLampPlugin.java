@@ -10,6 +10,7 @@ import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.tree.AbstractInsnNode;
 import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.FieldInsnNode;
+import org.objectweb.asm.tree.FieldNode;
 import org.objectweb.asm.tree.FrameNode;
 import org.objectweb.asm.tree.InsnList;
 import org.objectweb.asm.tree.InsnNode;
@@ -20,7 +21,7 @@ import org.objectweb.asm.tree.MethodInsnNode;
 import org.objectweb.asm.tree.MethodNode;
 import org.objectweb.asm.tree.VarInsnNode;
 
-/** Only the isolated preview registers the lighting and chunk render hooks.
+/** Only the isolated preview registers these hooks.
  * Leave GC's tile tick, redstone, removal, NBT and wrench handling in place. */
 @IFMLLoadingPlugin.Name("NewEarthStationLamp")
 @IFMLLoadingPlugin.MCVersion("1.12.2")
@@ -46,6 +47,8 @@ public final class StationLampPlugin implements IFMLLoadingPlugin, IClassTransfo
         if (bytes == null) return null;
         if (Boolean.getBoolean("newearth.station.construction")
                 && "micdoodle8.mods.galacticraft.core.util.OxygenUtil".equals(mapped)) return liftAir(bytes);
+        if ("net.minecraft.block.state.BlockPistonStructureHelper".equals(mapped)) return pistonPlan(bytes);
+        if ("micdoodle8.mods.galacticraft.core.tile.TileEntityScreen".equals(mapped)) return screenJoins(bytes);
         if ("net.minecraft.world.chunk.Chunk".equals(mapped)) return columnStart(bytes);
         if ("net.minecraft.server.management.PlayerChunkMapEntry".equals(mapped)) return initialSend(bytes);
         if ("net.minecraft.client.renderer.tileentity.TileEntityRendererDispatcher".equals(mapped))
@@ -114,6 +117,54 @@ public final class StationLampPlugin implements IFMLLoadingPlugin, IClassTransfo
         ClassWriter writer = new ClassWriter(0);
         node.accept(writer);
         return writer.toByteArray();
+    }
+
+    // GC tries to join a neighbouring screen in each of four directions when changing channels.
+    private static byte[] screenJoins(byte[] bytes) {
+        ClassNode node = new ClassNode();
+        new ClassReader(bytes).accept(node, 0);
+        String tile = "Lnet/minecraft/tileentity/TileEntity;";
+        for (MethodNode method : node.methods) {
+            if (!method.name.startsWith("canJoin") || !method.desc.equals("()Z")) continue;
+            for (AbstractInsnNode n : method.instructions.toArray()) {
+                if (!(n instanceof MethodInsnNode)) continue;
+                MethodInsnNode call = (MethodInsnNode)n;
+                if (call.name.equals("getTileEntityOnSide") && call.desc.endsWith(")" + tile))
+                    method.instructions.insert(n, new MethodInsnNode(Opcodes.INVOKESTATIC, "newearth/preview/LiftBlocks",
+                            "joinCandidate", "(" + tile + ")" + tile, false));
+            }
+        }
+        ClassWriter out = new ClassWriter(0);
+        node.accept(out);
+        return out.toByteArray();
+    }
+
+    // Forge 1.12 has no piston event. Check the finished destruction list before any block drops.
+    private static byte[] pistonPlan(byte[] bytes) {
+        ClassNode node = new ClassNode();
+        new ClassReader(bytes).accept(node, 0);
+        String world = "Lnet/minecraft/world/World;";
+        FieldNode field = node.fields.stream().filter(f -> f.desc.equals(world)).findFirst().orElse(null);
+        if (field == null) return bytes;
+        for (MethodNode method : node.methods) {
+            if (!method.desc.equals("()Z") || !(method.name.equals("canMove")
+                    || method.name.equals("func_177253_a"))) continue;
+            for (AbstractInsnNode n : method.instructions.toArray()) {
+                if (n.getOpcode() != Opcodes.IRETURN) continue;
+                InsnList hook = new InsnList();
+                hook.add(new VarInsnNode(Opcodes.ALOAD, 0));
+                hook.add(new VarInsnNode(Opcodes.ALOAD, 0));
+                hook.add(new FieldInsnNode(Opcodes.GETFIELD, node.name, field.name, world));
+                hook.add(new MethodInsnNode(Opcodes.INVOKESTATIC, "newearth/preview/LiftBlocks", "allowPiston",
+                        "(ZL" + node.name + ";" + world + ")Z", false));
+                method.instructions.insertBefore(n, hook);
+            }
+            method.maxStack = Math.max(3, method.maxStack);
+            ClassWriter out = new ClassWriter(0);
+            node.accept(out);
+            return out.toByteArray();
+        }
+        return bytes;
     }
 
     // The suit check in EP and the oxygen/thermal checks in GC share this single query.

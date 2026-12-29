@@ -10,6 +10,9 @@ import galaxyspace.systems.SolarSystem.planets.overworld.recipes.AssemblyRecipes
 import micdoodle8.mods.galacticraft.api.recipe.CircuitFabricatorRecipes;
 import micdoodle8.mods.galacticraft.api.recipe.CompressorRecipes;
 import micdoodle8.mods.galacticraft.core.entities.player.GCPlayerStats;
+import micdoodle8.mods.galacticraft.core.tile.TileEntityScreen;
+import net.minecraft.block.state.BlockPistonStructureHelper;
+import net.minecraft.block.state.IBlockState;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.init.Blocks;
 import net.minecraft.init.Items;
@@ -22,7 +25,10 @@ import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.EnumFacing;
 import net.minecraft.util.EnumHand;
 import net.minecraft.util.math.BlockPos;
+import net.minecraft.world.Explosion;
 import net.minecraft.world.WorldServer;
+import net.minecraftforge.common.MinecraftForge;
+import net.minecraftforge.event.world.ExplosionEvent;
 import net.minecraftforge.fml.common.registry.ForgeRegistries;
 import net.minecraftforge.items.CapabilityItemHandler;
 import net.minecraftforge.items.IItemHandler;
@@ -185,6 +191,73 @@ final class ConstructionCheck {
     static void focus(EntityPlayerMP p) {
         p.connection.setPlayerLocation(36.48, centre.getY(), -20.45, -158, -5);
     }
+
+    static void remodel(EntityPlayerMP p, boolean orbit) {
+        WorldServer w = p.getServerWorld();
+        BlockPos at = orbit ? LiftSite.DOCK : centre;
+        BlockPos call = LiftSite.call(at), label = at.add(2, 1, 6);
+        check(StationPreview.constructing() && OrbitalLift.callScreen(w, call)
+                && OrbitalLift.button(w, call) == orbit && StationDisplays.named(w.getTileEntity(label)),
+                "Expected registered call screen and separate nameplate");
+        List<BlockPos> fixed = orbit ? Arrays.asList(call, LiftSite.ORBIT_FREIGHT)
+                : Arrays.asList(call, at.add(5, 0, 8), at.add(-5, 1, 7));
+        for (BlockPos pos : fixed) {
+            TileEntity original = w.getTileEntity(pos);
+            check(original != null && !p.interactionManager.tryHarvestBlock(pos) && w.getTileEntity(pos) == original,
+                    "Lost lift control at " + pos);
+        }
+        Explosion blast = new Explosion(w, null, call.getX(), call.getY(), call.getZ(), 1, false, true);
+        blast.getAffectedBlockPositions().addAll(fixed);
+        blast.getAffectedBlockPositions().add(label);
+        MinecraftForge.EVENT_BUS.post(new ExplosionEvent.Detonate(w, blast, new ArrayList<>()));
+        check(blast.getAffectedBlockPositions().equals(Arrays.asList(label)), "Blast protection scope");
+        check(!new BlockPistonStructureHelper(w, call.south(), EnumFacing.NORTH, true).canMove()
+                && new BlockPistonStructureHelper(w, label.south(), EnumFacing.NORTH, true).canMove(),
+                "Piston did not distinguish call screen from nameplate");
+        LOG.info("PROTECTED {} in dim {} · mining, blast list, piston", fixed, p.dimension);
+        if (orbit) return;
+
+        IBlockState screen = w.getBlockState(label);
+        check(p.interactionManager.tryHarvestBlock(label) && w.setBlockState(label, screen)
+                && !StationDisplays.named(w.getTileEntity(label)) && p.interactionManager.tryHarvestBlock(label),
+                "Nameplate or player screen locked");
+        TileEntityScreen button = (TileEntityScreen) w.getTileEntity(call);
+        int channel = button.imageType;
+        w.setBlockState(call.up(), screen);
+        TileEntityScreen adjacent = (TileEntityScreen) w.getTileEntity(call.up());
+        adjacent.changeChannel();
+        check(!button.isMultiscreen && !adjacent.isMultiscreen && button.imageType == channel,
+                "Call screen joined a custom display");
+        w.setBlockState(call.up(2), screen);
+        adjacent.changeChannel();
+        check(adjacent.isMultiscreen && adjacent.connectedUp && !adjacent.connectedDown
+                && !button.isMultiscreen && button.imageType == channel, "Cannot join ordinary screens above button");
+        LOG.info("SCREEN independent call channel, adjacent player screens joined");
+        BlockPos floor = at.add(0, -1, 8), wall = at.add(9, 1, 11);
+        check(p.interactionManager.tryHarvestBlock(wall) && w.setBlockState(wall, Blocks.GLASS.getDefaultState()),
+                "Cannot remodel wall");
+        check(p.interactionManager.tryHarvestBlock(floor) && !OrbitalLift.supported(w, at)
+                && w.setBlockState(floor, Blocks.STONE_SLAB.getStateFromMeta(8)) && OrbitalLift.supported(w, at),
+                "Expected unsupported gap and supported top slab");
+        LOG.info("REMODEL replaced wall, landing floor and adjacent GC screen");
+    }
+
+    static void transitFloor(EntityPlayerMP p, boolean restore) {
+        // Only the disposable copy of the eight-item handoff has the replacement top slab.
+        if (!StationPreview.SAMPLE) return;
+        WorldServer w = p.getServer().getWorld(0);
+        BlockPos floor = centre.add(0, -1, 8);
+        if (restore) {
+            check(p.dimension == 0 && w.isAirBlock(floor) && w.setBlockState(floor, Blocks.STONE_SLAB.getStateFromMeta(8)),
+                    "Return crossing stalled or remodel overwritten");
+        } else {
+            check(p.dimension != 0 && !OrbitalLift.parked(p.dimension)
+                    && w.getBlockState(floor).getBlock() == Blocks.STONE_SLAB && w.setBlockToAir(floor),
+                    "Expected the remodelled floor after departure");
+        }
+        LOG.info("TRANSIT landing floor {} during descent", restore ? "restored" : "removed");
+    }
+
     static void board(EntityPlayerMP p) {
         cached = handler(p.getServerWorld(), centre.add(-5, 1, 7));
         check(cached.getStackInSlot(0).getCount() == 16, "Missing ground freight on boarding");

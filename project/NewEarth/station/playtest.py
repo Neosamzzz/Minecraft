@@ -187,6 +187,7 @@ shot construction-approach
 ride 820
 land orbit
 walk 9.5
+remodel
 open 4 45 9 WEST
 checkhold
 shot construction-hold
@@ -198,8 +199,10 @@ walkx 1.35
 aim
 depart
 look 170 25
+transitfloor remove
 ride 345
 ride 628
+transitfloor restore
 shot construction-descent
 ride 844
 land surface
@@ -213,7 +216,7 @@ ROUTES = {
     "build-ride": BUILD_TRAVEL,
     "build-saved": "materials\nready\nfreight saved",
     "build-sample": BUILD_START.format(body="coast") + "sample\ncount 14974\nfocus\nopenbuild\nmanifest\nshot construction-sample\nclose",
-    "build-submit": "partial\nopenbuild\nmanifest\nshot construction-sample\npay drag 28 0\n"
+    "build-submit": "partial\nremodel\nopenbuild\nmanifest\nshot construction-sample\npay drag 28 0\n"
                     + "".join(f"pay shift {i} 0\n" for i in range(29, 36))
                     + "ready\nshot construction-ready\npay pick 8 16\npay place 0 16\nclose\nreturned\nfreight ground",
     "transit": """

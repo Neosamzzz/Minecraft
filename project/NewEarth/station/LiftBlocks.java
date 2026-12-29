@@ -4,6 +4,7 @@ import java.util.List;
 import net.minecraft.block.Block;
 import net.minecraft.block.SoundType;
 import net.minecraft.block.material.Material;
+import net.minecraft.block.state.BlockPistonStructureHelper;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.client.renderer.block.model.ModelResourceLocation;
 import net.minecraft.client.util.ITooltipFlag;
@@ -26,7 +27,12 @@ import net.minecraftforge.client.event.ModelRegistryEvent;
 import net.minecraftforge.client.model.ModelLoader;
 import net.minecraftforge.common.capabilities.Capability;
 import net.minecraftforge.event.RegistryEvent;
+import net.minecraftforge.event.entity.living.LivingDestroyBlockEvent;
+import net.minecraftforge.event.entity.player.PlayerInteractEvent;
+import net.minecraftforge.event.world.BlockEvent;
+import net.minecraftforge.event.world.ExplosionEvent;
 import net.minecraftforge.fml.common.Mod;
+import net.minecraftforge.fml.common.eventhandler.EventPriority;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 import net.minecraftforge.fml.common.registry.ForgeRegistries;
 import net.minecraftforge.fml.common.registry.GameRegistry;
@@ -34,7 +40,7 @@ import net.minecraftforge.items.CapabilityItemHandler;
 import net.minecraftforge.items.IItemHandler;
 import net.minecraftforge.oredict.ShapedOreRecipe;
 
-/** Isolated survival profile only. Plain tours neither register these blocks nor change old saves. */
+/** Only the construction profile registers machines. Both profiles use native GC call screens. */
 @Mod.EventBusSubscriber(modid = StationPreview.ID)
 public final class LiftBlocks extends Block {
     static Block base, terminal, freight;
@@ -71,6 +77,46 @@ public final class LiftBlocks extends Block {
     @SubscribeEvent public static void models(ModelRegistryEvent e) {
         if (base != null) ModelLoader.setCustomModelResourceLocation(Item.getItemFromBlock(base), 0,
                 new ModelResourceLocation(base.getRegistryName(), "inventory"));
+    }
+
+    // No protected building volume. The car, doors and shaft have their own geometry.
+    private static boolean fixed(World world, BlockPos pos) {
+        if (!StationPreview.running() || !world.isBlockLoaded(pos)) return false;
+        IBlockState state = world.getBlockState(pos);
+        Block block = state.getBlock();
+        return block == terminal || block == freight
+                || block.hasTileEntity(state) && OrbitalLift.callScreen(world, pos);
+    }
+
+    @SubscribeEvent(priority = EventPriority.HIGHEST)
+    public static void mining(PlayerInteractEvent.LeftClickBlock e) {
+        if (fixed(e.getWorld(), e.getPos())) e.setCanceled(true);
+    }
+
+    @SubscribeEvent(priority = EventPriority.HIGHEST)
+    public static void breaking(BlockEvent.BreakEvent e) {
+        if (fixed(e.getWorld(), e.getPos())) e.setCanceled(true);
+    }
+
+    @SubscribeEvent public static void destroy(LivingDestroyBlockEvent e) {
+        if (fixed(e.getEntityLiving().world, e.getPos())) e.setCanceled(true);
+    }
+
+    @SubscribeEvent public static void blast(ExplosionEvent.Detonate e) {
+        if (StationPreview.running()) e.getAffectedBlocks().removeIf(pos -> fixed(e.getWorld(), pos));
+    }
+
+    // GC screens have a DESTROY piston reaction, which bypasses Forge's mining events.
+    public static boolean allowPiston(boolean allowed, BlockPistonStructureHelper plan, World world) {
+        if (allowed && StationPreview.running())
+            for (BlockPos pos : plan.getBlocksToDestroy()) if (fixed(world, pos)) return false;
+        return allowed;
+    }
+
+    // Changing the channel of a neighbouring GC screen must not reassign the call screen's channel.
+    public static TileEntity joinCandidate(TileEntity tile) {
+        return StationPreview.running() && StationDisplays.named(tile)
+                && OrbitalLift.callScreen(tile.getWorld(), tile.getPos()) ? null : tile;
     }
 
     private static ItemStack part(String id, int meta) {

@@ -43,6 +43,7 @@ final class LiftSite {
 
     BlockPos terminal() { return centre.add(5, 0, 8); }
     BlockPos freight() { return centre.add(-5, 1, 7); }
+    static BlockPos call(BlockPos centre) { return centre.add(-2, 1, 6); }
 
     NBTTagCompound save() {
         NBTTagCompound tag = new NBTTagCompound();

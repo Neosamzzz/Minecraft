@@ -102,6 +102,16 @@ public final class StationProject extends WorldSavedData {
         }
     }
 
+    // Uncommissioned and secondary terminals already have a call screen, but cannot dispatch the car.
+    static boolean callSite(World world, BlockPos pos) {
+        if (!StationPreview.constructing()) return false;
+        if (world.isRemote ? LiftLink.snapshot == null : current == null) return false;
+        for (LiftSite site : world.isRemote ? LiftLink.snapshot.sites : current.sites)
+            if (site.dimension == world.provider.getDimension() && LiftSite.call(site.centre).equals(pos))
+                return true;
+        return false;
+    }
+
     static void lockedDoors(net.minecraftforge.event.world.GetCollisionBoxesEvent e) {
         if (!StationPreview.constructing()) return;
         World world = e.getWorld();

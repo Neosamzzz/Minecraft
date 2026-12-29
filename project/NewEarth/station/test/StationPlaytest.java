@@ -339,6 +339,16 @@ public final class StationPlaytest {
                 LOG.info("BUILT {} at {} -> orbit {}", LiftLink.view.site.planet,
                         LiftLink.view.site.centre, LiftLink.view.orbit);
                 break;
+            case "remodel":
+                boolean dock = mc.world.provider instanceof WorldProviderOverworldOrbit;
+                BlockPos call = LiftSite.call(dock ? LiftSite.DOCK : LiftLink.snapshot.sites.get(0).centre);
+                if (!OrbitalLift.callScreen(mc.world, call)) return false;
+                server(mc, p -> ConstructionCheck.remodel(p, dock));
+                wait = 12;
+                break;
+            case "transitfloor":
+                server(mc, p -> ConstructionCheck.transitFloor(p, a[1].equals("restore")));
+                break;
             case "board":
                 server(mc, ConstructionCheck::board);
                 wait = 40;

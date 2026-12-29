@@ -194,11 +194,12 @@ public final class LiftLink {
         OrbitalLift.constrain(mc.player, view.step);
         boolean crossing = view.step == (view.direction > 0 ? OrbitalLift.CROSS : OrbitalLift.CROSS - 1);
         if (!crossing) reported = false;
-        if (crossing && !reported && mc.currentScreen == null
-                && mc.world.provider.getDimension() == mc.player.dimension
-                && mc.world.isBlockLoaded(new BlockPos(mc.player))
-                && OrbitalLift.anchor(mc.world) != null
-                && mc.world.getBlockState(OrbitalLift.anchor(mc.world).add(0, -1, 8)).isFullCube()) {
+        // Another player may be refitting the hall after departure. Wait for destination chunks,
+        // not for a particular floor block to reappear underneath a moving car.
+        if (!crossing || reported || mc.currentScreen != null
+                || mc.world.provider.getDimension() != mc.player.dimension) return;
+        BlockPos at = OrbitalLift.anchor(mc.world);
+        if (at != null && mc.world.isAreaLoaded(at, 9)) {
             reported = true;
             request(READY, mc.player);
         }
@@ -236,11 +237,10 @@ public final class LiftLink {
 
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public static void block(PlayerInteractEvent.RightClickBlock e) {
-        if (e.getHand() != EnumHand.MAIN_HAND) return;
         if (!press(e)) {
-            if ((e.getWorld().isRemote ? view == null : !StationPreview.running())
-                    || !OrbitalLift.button(e.getWorld(), e.getPos())) return;
-            if (e.getWorld().isRemote) request(CALL, e.getEntityPlayer());
+            if (!StationPreview.running() || !OrbitalLift.callScreen(e.getWorld(), e.getPos())) return;
+            if (e.getWorld().isRemote && e.getHand() == EnumHand.MAIN_HAND
+                    && OrbitalLift.button(e.getWorld(), e.getPos())) request(CALL, e.getEntityPlayer());
         }
         e.setCancellationResult(EnumActionResult.SUCCESS);
         e.setCanceled(true);

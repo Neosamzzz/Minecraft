@@ -20,7 +20,7 @@ import net.minecraftforge.fml.common.registry.ForgeRegistries;
 final class LiftTerminal {
     static final Map<BlockPos, String> NAMES = new LinkedHashMap<>();
     static {
-        NAMES.put(new BlockPos(-2, G + 1, 6), "太空电梯");
+        NAMES.put(LiftSite.call(LiftSite.ISLAND.centre), "太空电梯");
         NAMES.put(new BlockPos(2, G + 1, 6), "双环空间站");
         NAMES.put(new BlockPos(5, G + 1, 7), "地球地面站");
     }
