@@ -97,6 +97,8 @@ item.newearth.blueprint_sublight.detail=可在阋神星地牢中获得，用于�
 item.newearth.rocket_engine.name=七阶推进器
 item.newearth.rocket_engine.detail=在元件装配机中制造，组装七阶火箭需要 1 件，也用于制造九阶推进器。
 
+item.newearth.bitumen_glue.name=沥青胶
+item.newearth.bitumen_glue.detail=在工作台中放入 1 桶或 1 满罐石油，可制成 8 个，空容器会退回。可代替粘液球合成粘性活塞、拴绳、粘液块等物品，不能代替巴纳德C树脂制造紫晶材料。
 item.newearth.amethyst_fragment.name=紫晶碎片
 item.newearth.amethyst_fragment.detail=用熔炉烧制巴纳德C的紫树原木获得，用于制造特殊紫晶锭。
 item.newearth.amethyst_ingot.name=特殊紫晶锭

@@ -102,6 +102,8 @@ item.newearth.blueprint_sublight.detail=Found in the Eris dungeon. Upgrades the 
 item.newearth.rocket_engine.name=Tier 7 Rocket Engine
 item.newearth.rocket_engine.detail=Made in the assembly machine. A Tier 7 rocket needs 1. Also used for the Tier 9 rocket engine.
 
+item.newearth.bitumen_glue.name=Bitumen Glue
+item.newearth.bitumen_glue.detail=Craft 1 bucket or 1 full canister of oil into 8. The empty container is returned. Replaces slimeballs in sticky pistons, leads, slime blocks and similar recipes, but not Barnarda C resin in amethyst materials.
 item.newearth.amethyst_fragment.name=Amethyst Fragment
 item.newearth.amethyst_fragment.detail=Smelted from violet logs from Barnard C. Used for amethyst composite ingots.
 item.newearth.amethyst_ingot.name=Amethyst Composite Ingot

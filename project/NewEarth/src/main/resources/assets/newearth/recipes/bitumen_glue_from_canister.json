@@ -1,0 +1,8 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "group": "newearth:bitumen_glue",
+  "ingredients": [
+    {"item": "galacticraftcore:oil_canister_partial", "data": 1}
+  ],
+  "result": {"item": "newearth:bitumen_glue", "count": 8}
+}

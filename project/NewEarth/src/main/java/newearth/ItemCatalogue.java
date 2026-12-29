@@ -22,7 +22,7 @@ public final class ItemCatalogue {
             "storage_pipe", "sealed_storage_pipe", "pipe_import_bus", "pipe_export_bus",
             "airlock_interlock", "environment_monitor", "safety_winch", "power_panel", "order_filler",
             "dock_beacon", "vehicle_loader", "sample_case", "planet_projector",
-            "blueprint_material_station", "blueprint_engine_station",
+            "bitumen_glue", "blueprint_material_station", "blueprint_engine_station",
             "composite_plate", "thermal_liner", "avionics", "connector",
             "blueprint_t7", "blueprint_sublight", "nose_cone", "rocket_body", "rocket_engine", "booster", "fin", "tier7_rocket",
             "amethyst_fragment", "amethyst_ingot", "amethyst_plate", "amethyst_component", "control_panel", "blueprint_plasma",

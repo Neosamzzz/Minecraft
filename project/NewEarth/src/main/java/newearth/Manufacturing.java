@@ -35,7 +35,7 @@ public final class Manufacturing {
             "nose_cone", "rocket_body", "rocket_engine", "booster", "fin",
             "blueprint_engine_station", "blueprint_material_station", "blueprint_t7", "blueprint_sublight",
             "amethyst_fragment", "amethyst_ingot", "amethyst_plate", "amethyst_component",
-            "tier9_nose_cone", "tier9_body", "tier9_engine", "tier9_booster", "tier9_fin", "control_panel", "blueprint_plasma", "final_energy_core" };
+            "tier9_nose_cone", "tier9_body", "tier9_engine", "tier9_booster", "tier9_fin", "control_panel", "blueprint_plasma", "final_energy_core", "bitumen_glue" };
     private Manufacturing() { }
 
     @SubscribeEvent public static void blocks(RegistryEvent.Register<Block> event) {
@@ -74,6 +74,8 @@ public final class Manufacturing {
     @SubscribeEvent public static void items(RegistryEvent.Register<Item> event) {
         for (String id : PARTS) register(event, id, id.equals("control_panel") ? new ControlPanelItem() : new Item());
         for (Map.Entry<String, Block> block : BLOCKS.entrySet()) register(event, block.getKey(), new ItemBlock(block.getValue()));
+        // Same ore name as the vanilla ball and Barnarda C resin, so every slimeball recipe accepts it.
+        net.minecraftforge.oredict.OreDictionary.registerOre("slimeball", ITEMS.get("bitumen_glue"));
         register(event, PipePort.INPUT.id, new PipeInteraction.PortItem());
         register(event, PipePort.OUTPUT.id, new PipeInteraction.PortItem());
         // GS's item hardcodes its tab. Override only that choice for NewEarth's own rocket.

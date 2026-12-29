@@ -35,6 +35,7 @@ final class OilWoolProbe {
             GCItems.oilCanister = new ItemOilCanister("oil_canister_partial");
             GCItems.bucketOil = new Item();
             containers();
+            glue();
             machine(oil);
         } finally { GCItems.oilCanister = canister; GCItems.bucketOil = bucket; mods.set(net.minecraftforge.fml.common.Loader.instance(), loaded); }
         return checks;
@@ -107,6 +108,31 @@ final class OilWoolProbe {
         check(!OilPump.store(bag) && bag.get(0).getCount() == 5, "Stacked buckets need a free slot");
         bag = bag(new ItemStack(Items.BUCKET, 5), ItemStack.EMPTY);
         check(OilPump.store(bag) && bag.get(0).getCount() == 4 && bag.get(1).getItem() == GCItems.bucketOil, "A stacked bucket moves to the free slot");
+    }
+
+    private static void glue() throws IOException {
+        for (String source : new String[] {"bucket", "canister"}) try (Reader in = new InputStreamReader(
+                OilWoolProbe.class.getResourceAsStream("/assets/newearth/recipes/bitumen_glue_from_" + source + ".json"))) {
+            com.google.gson.JsonObject recipe = new com.google.gson.JsonParser().parse(in).getAsJsonObject();
+            com.google.gson.JsonObject input = recipe.getAsJsonArray("ingredients").get(0).getAsJsonObject(), result = recipe.getAsJsonObject("result");
+            check(recipe.getAsJsonArray("ingredients").size() == 1 && result.get("count").getAsInt() == 8
+                    && result.get("item").getAsString().equals("newearth:bitumen_glue"), "One " + source + " of oil makes eight glue");
+            if (!source.equals("canister")) continue;
+            net.minecraft.item.crafting.ShapelessRecipes craft = new net.minecraft.item.crafting.ShapelessRecipes("", new ItemStack(Items.SLIME_BALL, 8),
+                    NonNullList.from(net.minecraft.item.crafting.Ingredient.EMPTY,
+                            net.minecraft.item.crafting.Ingredient.fromStacks(canister(input.get("data").getAsInt()))));
+            net.minecraft.inventory.InventoryCrafting grid = new net.minecraft.inventory.InventoryCrafting(new net.minecraft.inventory.Container() {
+                @Override public boolean canInteractWith(net.minecraft.entity.player.EntityPlayer player) { return true; }
+            }, 2, 2);
+            for (int damage : new int[] {2, 401, ItemCanisterGeneric.EMPTY}) {
+                grid.setInventorySlotContents(0, canister(damage));
+                check(!craft.matches(grid, null), "A canister short of one bucket makes no glue: " + damage);
+            }
+            grid.setInventorySlotContents(0, canister(1));
+            ItemStack left = craft.getRemainingItems(grid).get(0);
+            check(craft.matches(grid, null) && left.getItem() == GCItems.oilCanister && left.getItemDamage() == ItemCanisterGeneric.EMPTY,
+                    "A full canister comes back empty");
+        }
     }
 
     private static void run(Tile tile, int ticks) { for (int i = 0; i < ticks; i++) tile.work(); }
