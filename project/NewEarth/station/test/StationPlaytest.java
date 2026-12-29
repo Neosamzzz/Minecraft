@@ -86,6 +86,36 @@ public final class StationPlaytest {
                 && Files.isRegularFile(PROFILE.resolve(".isolated"));
     }
 
+    private static String crossingScreen;
+    private static GuiScreen simulatedScreen;
+
+    // Exercise the normal client readiness check, including the missing-ack fallback.
+    @SubscribeEvent(priority = net.minecraftforge.fml.common.eventhandler.EventPriority.HIGHEST)
+    public static void crossing(TickEvent.ClientTickEvent event) {
+        if (event.phase != TickEvent.Phase.END || crossingScreen == null) return;
+        Minecraft mc = Minecraft.getMinecraft();
+        LiftLink.State state = LiftLink.view;
+        if (mc.player == null || mc.getConnection() == null || state == null
+                || !new java.net.InetSocketAddress("127.0.0.1", 34726).equals(mc.getConnection().getNetworkManager().getRemoteAddress())) {
+            crossingScreen = null;
+            simulatedScreen = null;
+            return;
+        }
+        if (state.aboard && state.here(mc.player.dimension)
+                && state.step == (state.direction > 0 ? OrbitalLift.CROSS : OrbitalLift.CROSS - 1)) {
+            if (simulatedScreen == null) {
+                simulatedScreen = "loading".equals(crossingScreen)
+                        ? new net.minecraft.client.gui.GuiDownloadTerrain() : new net.minecraft.client.gui.GuiChat();
+                LOG.info("CREW crossing with {}", crossingScreen);
+            }
+            if (mc.currentScreen != simulatedScreen) mc.displayGuiScreen(simulatedScreen);
+        } else if (simulatedScreen != null) {
+            if (mc.currentScreen == simulatedScreen) mc.displayGuiScreen(null);
+            crossingScreen = null;
+            simulatedScreen = null;
+        }
+    }
+
     // Two isolated clients use the same controls as the integrated playtest.
     private static void crew(Minecraft mc) {
         wait = 5;
@@ -102,6 +132,9 @@ public final class StationPlaytest {
             net.minecraft.inventory.Container menu = mc.player.openContainer;
             switch (args[0]) {
                 case "status": break;
+                case "loading": case "chat":
+                    crossingScreen = args[0];
+                    break;
                 case "aim": case "depart": case "open": case "close":
                     mc.player.inventory.currentItem = 8;
                     require(step(mc, args), "Control unavailable");

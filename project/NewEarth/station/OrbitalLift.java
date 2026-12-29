@@ -29,10 +29,11 @@ import org.apache.logging.log4j.Logger;
 public final class OrbitalLift extends WorldSavedData {
     private static final Logger LOG = LogManager.getLogger(StationPreview.ID);
     static final int G = 69, O = 44, TRIP = 900, CROSS = 550;
+    private static final int MAX_LANDING_WAIT = 15 * 20;
     private static final String KEY = "newearth_preview_lift", RIDING = "NewEarthPreviewPassenger";
     private static OrbitalLift current;
     private LiftSite site = LiftSite.ISLAND;
-    private int orbit, step, direction;
+    private int orbit, step, direction, landingWait;
     private final Set<UUID> passengers = new HashSet<>(), pending = new HashSet<>();
 
     public OrbitalLift(String name) { super(name); }
@@ -361,9 +362,16 @@ public final class OrbitalLift extends WorldSavedData {
 
     private void move(MinecraftServer server) {
         int before = dimension();
-        // Only advance once every passenger has loaded the landing. Disconnects
-        // leave the pending set immediately; a slow renderer keeps its shutters closed.
-        if (pending.isEmpty()) step += direction;
+        // All riders have already changed dimension. Bound the shared pause without
+        // releasing a slow client in midair or unlocking the hold before arrival.
+        if (!pending.isEmpty() && ++landingWait >= MAX_LANDING_WAIT) {
+            LOG.warn("Resuming lift with {} outstanding landing confirmations", pending.size());
+            pending.clear();
+        }
+        if (pending.isEmpty()) {
+            landingWait = 0;
+            step += direction;
+        }
         boolean crossing = dimension() != before;
         if (crossing) markDirty();
         boolean arrive = step == 0 || step == TRIP;

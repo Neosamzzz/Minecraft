@@ -300,7 +300,8 @@ public final class LiftLink {
         if (!crossing) reported = false;
         // Another player may be refitting the hall after departure. Wait for destination chunks,
         // not for a particular floor block to reappear underneath a moving car.
-        if (!crossing || reported || mc.currentScreen != null
+        if (!crossing || reported || mc.currentScreen instanceof net.minecraft.client.gui.GuiDownloadTerrain
+                || mc.currentScreen instanceof micdoodle8.mods.galacticraft.core.client.gui.screen.GuiTeleporting
                 || mc.world.provider.getDimension() != mc.player.dimension) return;
         BlockPos at = OrbitalLift.anchor(mc.world);
         if (at != null && mc.world.isAreaLoaded(at, 9)) {
