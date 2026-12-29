@@ -1,0 +1,184 @@
+package newearth.preview;
+
+import java.awt.Graphics2D;
+import java.awt.RenderingHints;
+import java.awt.image.BufferedImage;
+import java.io.IOException;
+import java.io.InputStream;
+import java.util.EnumMap;
+import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import javax.imageio.ImageIO;
+import net.minecraft.client.renderer.BufferBuilder;
+import org.apache.logging.log4j.LogManager;
+
+/** A small solid world for the projections, coloured from the same panorama as the windows. */
+final class Globe {
+    private static final int LON = 64, LAT = 32;
+    /** Every globe leans to the south, where the crew stands, so that northern sites stay in view. */
+    static final double LEAN = Math.toRadians(28);
+    private static final double[] LIGHT = {-.42, .74, .52};
+    private static final Map<OrbitSurface, CompletableFuture<int[]>> loaded = new EnumMap<>(OrbitSurface.class);
+
+    private Globe() { }
+
+    /** Decoded away from the render thread. Until then the globe is a plain sphere. */
+    private static int[] colours(OrbitSurface body) {
+        return loaded.computeIfAbsent(body, b -> CompletableFuture.supplyAsync(() -> sample(b))).getNow(null);
+    }
+
+    static void await(OrbitSurface body) {
+        colours(body);
+        loaded.get(body).join();
+    }
+
+    private static int[] sample(OrbitSurface body) {
+        int[] rgb = new int[(LAT + 1) * LON];
+        BufferedImage small = null;
+        if (!body.belt()) try (InputStream in = Globe.class.getResourceAsStream(StationSky.panorama(body))) {
+            if (in == null) throw new IOException("Missing panorama");
+            small = new BufferedImage(512, 128, BufferedImage.TYPE_INT_RGB);
+            Graphics2D g = small.createGraphics();
+            g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+            g.drawImage(ImageIO.read(in).getScaledInstance(512, 128, java.awt.Image.SCALE_AREA_AVERAGING), 0, 0, null);
+            g.dispose();
+        } catch (IOException | RuntimeException error) {
+            LogManager.getLogger(StationPreview.ID).warn("Plain projection for {}", body, error);
+            small = null;
+        }
+        // The panorama looks down from the station. Lay the ground out evenly from the pole to the equator,
+        // stopping short of the horizon, so that its features keep their proportions.
+        double reach = Math.tan(Math.min(Math.toRadians(74), (1 - body.limb) * Math.PI / 2 - .12));
+        for (int j = 0; j <= LAT; j++) {
+            double polar = Math.PI * j / LAT, half = Math.min(polar, Math.PI - polar) / (Math.PI / 2);
+            double down = Math.atan(reach * half);
+            // The other half repeats it with a twist, or the equator would look like a mirror.
+            int twist = (int)Math.round(Math.max(0, polar - Math.PI / 2) / Math.PI * 1.2 * 512);
+            int row = (int)Math.min(127, Math.max(0, 128 * (1 - down / (Math.PI / 2))));
+            for (int i = 0; i < LON; i++) {
+                if (small != null) rgb[j * LON + i] = small.getRGB((i * 8 + 4 + twist) % 512, row) & 0xffffff;
+                else {
+                    double a = 2 * Math.PI * i / LON;
+                    double grain = .5 + .28 * Math.sin(3 * a + 5 * polar) * Math.sin(polar) + .2 * Math.cos(5 * a - 9 * polar) * Math.sin(polar);
+                    rgb[j * LON + i] = body == OrbitSurface.KUIPERBELT ? mix(0x5b7083, 0xc3d6df, grain)
+                            : body.belt() ? mix(0x54463c, 0xa48b74, grain) : mix(0x4c6472, 0x9bb7c2, grain);
+                }
+            }
+        }
+        return rgb;
+    }
+
+    static int mix(int from, int to, double t) {
+        t = Math.max(0, Math.min(1, t));
+        int rgb = 0;
+        for (int shift = 0; shift <= 16; shift += 8) {
+            int a = from >> shift & 255, b = to >> shift & 255;
+            rgb |= (int)(a + (b - a) * t) << shift;
+        }
+        return rgb;
+    }
+
+    static void vertex(BufferBuilder b, double x, double y, double z, int rgb, double k, double alpha) {
+        b.pos(x, y, z).color((int)Math.min(255, (rgb >> 16 & 255) * k), (int)Math.min(255, (rgb >> 8 & 255) * k),
+                (int)Math.min(255, (rgb & 255) * k), (int)(255 * Math.max(0, Math.min(1, alpha)))).endVertex();
+    }
+
+    /** Turns a direction with +Y as the pole of the globe into the leaning frame of the projection. */
+    static double[] lean(double x, double y, double z) {
+        double s = Math.sin(LEAN), c = Math.cos(LEAN);
+        return new double[]{x, y * c - z * s, y * s + z * c};
+    }
+
+    static double light(double[] n) {
+        return .62 + .50 * Math.max(-.6, n[0] * LIGHT[0] + n[1] * LIGHT[1] + n[2] * LIGHT[2]);
+    }
+
+    /** A belt has no planet. One uneven rock carries its elevators. */
+    private static double lump(OrbitSurface body, double a, double polar) {
+        if (!body.belt()) return 1;
+        double s = Math.sin(polar);
+        return .87 + .07 * s * Math.sin(2 * a + 1) + .06 * s * Math.cos(3 * a - 4 * polar);
+    }
+
+    static void draw(BufferBuilder b, OrbitSurface body, double x, double y, double z, double r, boolean near) {
+        int[] rgb = colours(body);
+        int step = near ? 1 : 2;
+        double[][] ring = new double[2][LON / step * 5 + 5];
+        for (int j = 0; j <= LAT; j += step) {
+            double[] row = ring[j / step & 1], last = ring[(j / step & 1) ^ 1];
+            double polar = Math.PI * j / LAT;
+            for (int i = 0; i <= LON; i += step) {
+                double a = 2 * Math.PI * i / LON;
+                // The middle of the panorama is north.
+                double[] n = lean(-Math.sin(a) * Math.sin(polar), Math.cos(polar), Math.cos(a) * Math.sin(polar));
+                double k = r * lump(body, a, polar);
+                int p = i / step * 5;
+                row[p] = x + n[0] * k;
+                row[p + 1] = y + n[1] * k;
+                row[p + 2] = z + n[2] * k;
+                row[p + 3] = rgb == null ? 0x4f7f95 : rgb[j * LON + i % LON];
+                row[p + 4] = light(n);
+            }
+            if (j == 0) continue;
+            for (int i = 0; i < LON / step; i++) {
+                corner(b, last, i);
+                corner(b, last, i + 1);
+                corner(b, row, i + 1);
+                corner(b, row, i);
+            }
+        }
+        if (body.belt()) rocks(b, body, x, y, z, r);
+        if (body == OrbitSurface.SATURN) rings(b, x, y, z, r);
+    }
+
+    private static void corner(BufferBuilder b, double[] row, int i) {
+        vertex(b, row[i * 5], row[i * 5 + 1], row[i * 5 + 2], (int)row[i * 5 + 3], row[i * 5 + 4], 1);
+    }
+
+    private static void rocks(BufferBuilder b, OrbitSurface body, double x, double y, double z, double r) {
+        for (int i = 0; i < 46; i++) {
+            double a = i * 2.39996, far = r * (1.18 + .5 * (i * .618 % 1)), size = r * (.018 + .045 * (i * .377 % 1));
+            double[] p = lean(Math.sin(a) * far, r * .16 * Math.sin(i * 1.7), Math.cos(a) * far);
+            int rgb = body == OrbitSurface.KUIPERBELT ? 0x9db4c2 : 0x8d7763;
+            for (int f = 0; f < 4; f++) {
+                double u = f * Math.PI / 2 + i, w = u + Math.PI / 2;
+                for (int s = -1; s <= 1; s += 2) {
+                    vertex(b, x + p[0], y + p[1] + s * size, z + p[2], rgb, s > 0 ? 1 : .5, 1);
+                    vertex(b, x + p[0], y + p[1] + s * size, z + p[2], rgb, s > 0 ? 1 : .5, 1);
+                    vertex(b, x + p[0] + Math.sin(u) * size, y + p[1], z + p[2] + Math.cos(u) * size, rgb, .8, 1);
+                    vertex(b, x + p[0] + Math.sin(w) * size, y + p[1], z + p[2] + Math.cos(w) * size, rgb, .65, 1);
+                }
+            }
+        }
+    }
+
+    private static void rings(BufferBuilder b, double x, double y, double z, double r) {
+        double[][] bands = {{1.24, 1.42, .62}, {1.43, 1.60, 1}, {1.65, 1.80, .78}};
+        for (double[] band : bands) for (int i = 0; i < LON; i++) for (int k = 0; k < 4; k++) {
+            double a = 2 * Math.PI * (i + (k == 1 || k == 2 ? 1 : 0)) / LON, far = r * band[k < 2 ? 0 : 1];
+            double[] p = lean(Math.sin(a) * far, 0, Math.cos(a) * far);
+            vertex(b, x + p[0], y + p[1], z + p[2], 0xd9c39b, band[2], 1);
+        }
+    }
+
+    /** Thin air around the outline, drawn with additive blending and facing the viewer. */
+    static void halo(BufferBuilder b, OrbitSurface body, double x, double y, double z, double r, double[] eye) {
+        if (body.belt()) return;
+        double[] n = {eye[0] - x, eye[1] - y, eye[2] - z};
+        double d = Math.sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
+        if (d < r * 1.1) return;
+        for (int i = 0; i < 3; i++) n[i] /= d;
+        double flat = Math.hypot(n[0], n[2]);
+        double[] u = flat < 1e-4 ? new double[]{1, 0, 0} : new double[]{n[2] / flat, 0, -n[0] / flat};
+        double[] v = {n[1] * u[2] - n[2] * u[1], n[2] * u[0] - n[0] * u[2], n[0] * u[1] - n[1] * u[0]};
+        // The outline of a near sphere lies in front of its centre and is a little smaller.
+        double shift = r * r / d, edge = r * Math.sqrt(1 - r * r / (d * d));
+        double wide = body.air ? 1.13 : 1.045, alpha = body.air ? .55 : .3;
+        for (int i = 0; i < LON; i++) for (int k = 0; k < 4; k++) {
+            double a = 2 * Math.PI * (i + (k == 1 || k == 2 ? 1 : 0)) / LON, far = edge * (k < 2 ? .99 : wide);
+            double p = Math.sin(a) * far, q = Math.cos(a) * far;
+            vertex(b, x + n[0] * shift + u[0] * p + v[0] * q, y + n[1] * shift + u[1] * p + v[1] * q,
+                    z + n[2] * shift + u[2] * p + v[2] * q, 0x5fc4ff, 1, k < 2 ? alpha : 0);
+        }
+    }
+}

@@ -320,10 +320,14 @@ public final class LiftRenderer {
                 BlockPos p = site.centre;
                 double dx = x - p.getX(), dy = y - p.getY() + G, dz = z - p.getZ();
                 if (Math.abs(dx - 5) < 22 && Math.abs(dz - 8) < 22 && Math.abs(dy - G) < 12)
-                    BuildProjection.draw(project, dx, dy - G, dz, mc.world.getTotalWorldTime() + t);
+                    if (!RouteProjection.show(project, site, dx, dy - G, dz, camera.getEyeHeight()))
+                        BuildProjection.draw(project, dx, dy - G, dz, mc.world.getTotalWorldTime() + t);
                 if (i != 0 || !project.installed) renderSite(null, false, false, dx, dy, dz);
             }
         }
+        LiftSite hall = project == null ? RouteProjection.previewing() : null;
+        if (hall != null && hall.dimension == dim && hall.centre.distanceSqToCenter(x + .5, y, z + .5) < 24 * 24)
+            RouteProjection.show(null, hall, x - hall.centre.getX(), y - hall.centre.getY(), z - hall.centre.getZ(), camera.getEyeHeight());
         LiftLink.State trip = LiftLink.view;
         Voyage voyage = StationSky.showing(mc) && !StationSky.shadowPass() ? StationSky.voyage : null;
         if (voyage != null) VoyageRenderer.draw(voyage, trip != null && trip.orbit == dim && trip.site.planet == voyage.shown,

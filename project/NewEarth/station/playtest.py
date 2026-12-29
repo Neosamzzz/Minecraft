@@ -214,7 +214,8 @@ ROUTES = {
     "build-moon": BUILD_START.format(body="moon"),
     "build-finish": BUILD_FINISH,
     "build-ride": BUILD_TRAVEL,
-    "build-route": "frame moon\nblocked\nfocus\nswitch\nswitched",
+    "build-route": "frame moon\nblocked\nfocus\nswitch\nprojected DEPART\nshot construction-route\nprojected CAPTURE\n"
+                   "shot construction-berth\nswitched",
     "build-docked": "switched",
     "build-saved": "materials\nready\nfreight saved",
     "build-sample": BUILD_START.format(body="coast") + "sample\ncount 14974\nfocus\nopenbuild\nmanifest\nshot construction-sample\nclose",
@@ -508,6 +509,27 @@ sky earth
 stage DEPART .4
 shot voyage-plume
 arrived earth
+""",
+    "projection": """
+ground
+go 60 6.5 69.0 11.3 163 -12
+hologram
+projected DOCKED
+shot projection-docked
+projected WAITING
+shot projection-waiting
+projected DEPART
+shot projection-shift
+projected CAPTURE
+shot projection-capture
+projected DOCKED
+projected WAITING
+shot projection-route
+projected DEPART
+projected APPROACH
+shot projection-approach
+projected CAPTURE
+shot projection-arrival
 """,
     "warp": """
 go 160 @北窗 · 母星

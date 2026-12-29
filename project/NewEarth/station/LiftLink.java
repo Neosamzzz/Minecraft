@@ -73,7 +73,10 @@ public final class LiftLink {
 
     @net.minecraftforge.fml.relauncher.SideOnly(net.minecraftforge.fml.relauncher.Side.CLIENT)
     @SubscribeEvent public static void disconnected(FMLNetworkEvent.ClientDisconnectionFromServerEvent event) {
-        Minecraft.getMinecraft().addScheduledTask(LiftLink::reset);
+        Minecraft.getMinecraft().addScheduledTask(() -> {
+            reset();
+            RouteProjection.stop();
+        });
     }
 
     private static void writeSite(ByteBuf buf, LiftSite site) {

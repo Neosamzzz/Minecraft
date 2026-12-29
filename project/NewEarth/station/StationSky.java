@@ -146,12 +146,16 @@ final class StationSky extends SkyProviderOrbit {
         }
     }
 
+    static String panorama(OrbitSurface body) {
+        return body == OrbitSurface.EARTH ? "/earth-limb.jpg" : "/newearth/station/" + body.key + ".jpg";
+    }
+
     /** Decode away from the render thread, so that the windows keep moving. */
     private static void fetch(OrbitSurface body) {
         if (fetching == body) return;
         fetching = body;
         next = CompletableFuture.supplyAsync(() -> {
-            Panorama img = read(body == OrbitSurface.EARTH ? "/earth-limb.jpg" : "/newearth/station/" + body.key + ".jpg");
+            Panorama img = read(panorama(body));
             if (body.parent != null) img.companion = read("/newearth/station/" + body.key + "-parent.png");
             return img;
         });

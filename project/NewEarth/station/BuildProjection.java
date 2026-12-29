@@ -10,7 +10,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 
-/** World-space optical model above the assembly terminal. The outer ring is 435 template blocks. */
+/** World-space optical model above the assembly terminal until the station is complete. {@link RouteProjection} follows. The outer ring is 435 template blocks. */
 final class BuildProjection {
     private static final int BLUE = 0x388fbf, ICE = 0xb1eeff, SEA = 0x47ddd8, LIVE = 0xffbb67;
     private static final List<int[]> ROOMS = new ArrayList<>();
@@ -149,14 +149,14 @@ final class BuildProjection {
         glPopMatrix();
     }
 
-    private static void wings(StationBill bill, double opening) {
+    private static void wings(StationBill bill) {
         if (!bill.trusses()) return;
         double fraction = (double)bill.delivered(3) / StationBill.TOTAL[3];
         if (fraction <= 0) return;
         for (int s = -1; s <= 1; s += 2) {
             glPushMatrix();
             glTranslated(215 * s, 18, 0);
-            glRotated(s * (1 - opening) * 79, 0, 0, 1);
+            glRotated(s * 79, 0, 0, 1);
             for (int i = 0; i < 8 * fraction; i++)
                 unit(58 * s, 0, i * 25 - 88, 97, 5, 20, fraction == 1 ? 0x74b5ff : BLUE, true);
             glPopMatrix();
@@ -173,7 +173,7 @@ final class BuildProjection {
             glTranslated(5 - x, 1.015 - y, 8.24 - z);
             ring(.44, 0, 56, SEA, 170, 1);
             ring(.32, .012, 56, ICE, 220, 1);
-            ring(.395, .024, 56, project.installed ? SEA : LIVE, 228,
+            ring(.395, .024, 56, LIVE, 228,
                     (double)project.bill.delivered(-1) / StationBill.TOTAL[8]);
             glBegin(GL_TRIANGLE_STRIP);
             for (int i = 0; i <= 64; i++) {
@@ -195,7 +195,7 @@ final class BuildProjection {
                 built = project;
             }
             glCallList(geometry);
-            wings(project.bill, project.installed ? 1 : 0);
+            wings(project.bill);
         } finally {
             LiftRenderer.leave();
         }

@@ -607,6 +607,12 @@ public final class StationPlaytest {
             case "stage":
                 return StationSky.voyage.stage == Voyage.Stage.valueOf(a[1])
                         && StationSky.voyage.part >= Double.parseDouble(a[2]);
+            case "hologram":
+                return RouteProjection.preview(mc.player);
+            case "projected":
+                if (!RouteProjection.state().equals(a[1])) return false;
+                wait = 25;
+                break;
             case "cruising":
                 return StationSky.cruising();
             case "jump":

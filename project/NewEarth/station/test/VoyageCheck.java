@@ -1,6 +1,10 @@
 package newearth.preview;
 
-/** Timing contract of a voyage: fixed totals, no jumps in the picture, and a safe way back at any moment. */
+import java.util.Arrays;
+import java.util.List;
+import net.minecraft.util.math.BlockPos;
+
+/** Timing contract of a voyage and of its projection: fixed totals, no jumps in the picture, and a safe way back at any moment. */
 public final class VoyageCheck {
     private static final double STEP = .05;
     private static int checks;
@@ -40,6 +44,59 @@ public final class VoyageCheck {
         check(Math.abs(time - expected) < .5, from + " to " + to + " took " + time);
     }
 
+    /** The picture in a ground hall, fed with one report per second as the server sends them. */
+    private static void projection() {
+        LiftSite a = new LiftSite(0, new BlockPos(32, 154, -32), OrbitSurface.EARTH);
+        LiftSite b = new LiftSite(0, new BlockPos(1832, 70, 1068), OrbitSurface.EARTH);
+        LiftSite moon = new LiftSite(-28, new BlockPos(5, 64, 6), OrbitSurface.MOON);
+        LiftSite far = new LiftSite(-60, new BlockPos(5, 64, 6), OrbitSurface.KEPLER22B);
+        double now = 100;
+        for (LiftSite own : new LiftSite[]{a, b, moon, far}) for (LiftSite to : new LiftSite[]{b, moon, far}) {
+            RouteProjection.forget();
+            List<LiftSite> sites = Arrays.asList(a, b, moon, far);
+            String name = "Projection in " + own.planet + " of a move to " + to.planet;
+            RouteProjection.follow(new Object(), sites, -1, 0, 0, own, now);
+            check(RouteProjection.state().equals("DOCKED") && RouteProjection.along() == 0, name + " starts elsewhere");
+            RouteProjection.follow(new Object(), sites, sites.indexOf(to), 200, 0, own, now += 5);
+            check(RouteProjection.state().equals("WAITING") && RouteProjection.along() == 0, name + " leaves early");
+            now += 5;
+            double[] last = RouteProjection.station(now);
+            int total = StationProject.duration(a, to);
+            double step = 0;
+            for (int left = total; left > 0; left -= 20) {
+                Object report = new Object();
+                // A late report holds the picture back. It must not lock on by itself.
+                for (double t = 0; t < (left == 20 ? 6 : 1); t += STEP) {
+                    RouteProjection.follow(report, sites, sites.indexOf(to), 0, left, own, now += STEP);
+                    double[] at = RouteProjection.station(now);
+                    step = Math.max(step, Math.sqrt(Math.pow(at[0] - last[0], 2) + Math.pow(at[1] - last[1], 2) + Math.pow(at[2] - last[2], 2)));
+                    last = at;
+                    check(at[1] > .3 && at[1] < 2.6 && Math.hypot(at[0], at[2]) < 1.25, name + " leaves the bay");
+                    check(!RouteProjection.state().equals("DOCKED"), name + " docks without the server");
+                }
+            }
+            check(step < .09, name + " skips " + step);
+            check(RouteProjection.along() == 1, name + " stops short");
+            // A crew member who loads the hall on the way sees the same place.
+            double[] early = null;
+            for (int pass = 0; pass < 2; pass++) {
+                RouteProjection.forget();
+                if (pass == 0) for (int left = total; left > total / 2; left -= 20) {
+                    Object report = new Object();
+                    for (int i = 0; i < 20; i++) RouteProjection.follow(report, sites, sites.indexOf(to), 0, left, own, now += STEP);
+                }
+                RouteProjection.follow(new Object(), sites, sites.indexOf(to), 0, total / 2, own, now += 1e-6);
+                double[] at = RouteProjection.station(now + 9);
+                if (early != null) check(Math.hypot(at[0] - early[0], at[1] - early[1]) < .03, name + " differs after joining");
+                early = at;
+            }
+            // Cancelled or refused: back to the berth the server still reports.
+            RouteProjection.follow(new Object(), sites, -1, 0, 0, own, now);
+            check(RouteProjection.state().equals("DOCKED") && RouteProjection.along() == 0, name + " keeps a cancelled route");
+        }
+        RouteProjection.forget();
+    }
+
     public static void main(String[] args) {
         OrbitSurface earth = OrbitSurface.EARTH, mars = OrbitSurface.MARS;
         total(earth, earth, 8);
@@ -70,6 +127,7 @@ public final class VoyageCheck {
         for (int i = 0; i < 1200; i++) slow.advance(STEP, false);
         check(slow.shown == earth && slow.away() == 1, "Did not wait for the destination");
         run(slow, "late picture", picture(slow));
+        projection();
         System.out.println("Station voyage: " + checks + " checks passed (isolated; no world or server route)");
     }
 }
