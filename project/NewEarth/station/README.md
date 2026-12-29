@@ -126,7 +126,7 @@ py -3 -B project/NewEarth/station/build.py
 .\dependencies\GalaxySpace\gradlew.bat -p project/NewEarth stationPreview
 ```
 
-第一条可单独检查选材、布局、气密边界、步行可达性、换乘距离、导览位置、建造和飞行净空，生成 `build/checks/newearth/station/station.orb`。第二条也会生成布局，输出 `build/libs/NewEarth-StationPreview-3.2.jar`。[earth-limb.jpg](earth-limb.jpg) 是电梯原型生成的海洋地球下半球全景，随独立预览包分发。其余天体按各自的地平线、表面与大气生成独立全景，沿用 GC 星空、太阳和旋转方向。停靠土星时的环另用倾斜环面绘制，卫星天空中的母星为单独生成的带透明底圆盘。所有天体都只表现轨道景观，不读取地表存档。
+第一条可单独检查选材、布局、气密边界、步行可达性、换乘距离、导览位置、建造和飞行净空，生成 `build/checks/newearth/station/station.orb`。第二条也会生成布局，输出 `build/libs/NewEarth-StationPreview-3.2.1.jar`。[earth-limb.jpg](earth-limb.jpg) 是电梯原型生成的海洋地球下半球全景，随独立预览包分发。其余天体按各自的地平线、表面与大气生成独立全景，沿用 GC 星空、太阳和旋转方向。停靠土星时的环另用倾斜环面绘制，卫星天空中的母星为单独生成的带透明底圆盘。所有天体都只表现轨道景观，不读取地表存档。
 
 [lift.mesh](lift.mesh) 取自地面电梯原型，内含 15 张材质和 12 组客梯、井体及舱门网格。[地面站](LiftTerminal.java)使用游戏内方块生成，[轿厢与井体](LiftRenderer.java)随站点和行程绘制。预览包不注册额外维度。旧版预览档没有电梯记录，加载时不会补建地面站或替换井下结构。
 
