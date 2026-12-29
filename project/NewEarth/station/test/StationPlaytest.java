@@ -286,13 +286,26 @@ public final class StationPlaytest {
                 break;
             case "manifest":
                 return mc.currentScreen instanceof BuildScreen;
-            case "submit":
-                require(mc.currentScreen instanceof BuildScreen, "No construction console");
-                GuiScreen ui = mc.currentScreen;
-                int cw = Math.min(430, ui.width - 10);
-                int ch = 93 + Math.max(5, Math.min(10, (ui.height - 103) / 21)) * 21;
-                click(ui, (ui.width - cw) / 2 + cw - 50, (ui.height - ch) / 2 + ch - 20);
-                wait = 22;
+            case "pay":
+                if (!(mc.currentScreen instanceof BuildScreen)) return false;
+                payment(mc, (BuildScreen)mc.currentScreen, a);
+                wait = 9;
+                break;
+            case "hopper":
+                server(mc, p -> ConstructionCheck.hopper(p, a[1].equals("check")));
+                wait = 38;
+                break;
+            case "returned":
+                server(mc, p -> {
+                    int bread = 0, diamonds = 0;
+                    for (ItemStack stack : p.inventory.mainInventory) {
+                        if (stack.getItem() == Items.BREAD) bread += stack.getCount();
+                        if (stack.getItem() == Items.DIAMOND) diamonds += stack.getCount();
+                    }
+                    require(bread == 16 && diamonds == 16 && p.inventory.getItemStack().isEmpty(),
+                            "Closing terminal did not restore cursor items");
+                    LOG.info("RETURNED {} bread, {} diamonds, cursor clear", bread, diamonds);
+                });
                 break;
             case "count":
                 return LiftLink.snapshot.bill.delivered(-1) == Integer.parseInt(a[1]);
@@ -737,6 +750,34 @@ public final class StationPlaytest {
         Method click = GuiScreen.class.getDeclaredMethod("func_73864_a", int.class, int.class, int.class);
         click.setAccessible(true);
         click.invoke(menu, x, y, 0);
+    }
+
+    private static void payment(Minecraft mc, BuildScreen screen, String[] args) throws Exception {
+        int id = Integer.parseInt(args[2]);
+        int cursor = Integer.parseInt(args[3]);
+        if (args[1].equals("shift")) {
+            mc.playerController.windowClick(mc.player.openContainer.windowId, id, 0, ClickType.QUICK_MOVE, mc.player);
+        } else {
+            Slot slot = mc.player.openContainer.getSlot(id), input = mc.player.openContainer.getSlot(0);
+            int x = screen.getGuiLeft() + slot.xPos + 8, y = screen.getGuiTop() + slot.yPos + 8;
+            if (args[1].equals("zone")) {
+                x = screen.getGuiLeft() + 23;
+                y = screen.getGuiTop() + 40 + id * ((screen.getYSize() - 43) / 9);
+            }
+            int button = args[1].equals("one") ? 1 : 0;
+            Method press = GuiScreen.class.getDeclaredMethod("func_73864_a", int.class, int.class, int.class);
+            Method release = GuiScreen.class.getDeclaredMethod("func_146286_b", int.class, int.class, int.class);
+            press.setAccessible(true);
+            release.setAccessible(true);
+            press.invoke(screen, x, y, button);
+            if (args[1].equals("drag")) {
+                x = screen.getGuiLeft() + input.xPos + 8;
+                y = screen.getGuiTop() + input.yPos + 8;
+            }
+            release.invoke(screen, x, y, button);
+        }
+        require(mc.player.inventory.getItemStack().getCount() == cursor,
+                "Wrong carried stack after " + args[1] + " " + id + ": " + mc.player.inventory.getItemStack());
     }
 
     private static void rocket(EntityPlayerMP player) {

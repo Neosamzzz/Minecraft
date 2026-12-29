@@ -128,11 +128,31 @@ shot construction-empty
 openbuild
 manifest
 shot construction-bill
-submit
+pay drag 7 0
 count 64
-close
 feed
+count 4089
+pay pick 10 10
+pay one 0 9
+count 4090
+pay place 0 3
 count 4096
+pay place 10 0
+pay shift 8 0
+pay shift 9 0
+pay zone 1 0
+pay shift 11 0
+count 4096
+pay zone 3 0
+pay shift 11 0
+count 4159
+pay shift 12 0
+count 4175
+pay zone 1 0
+hopper start
+count 4176
+hopper check
+close
 framefill
 partial
 shot construction-section
@@ -193,7 +213,9 @@ ROUTES = {
     "build-ride": BUILD_TRAVEL,
     "build-saved": "materials\nready\nfreight saved",
     "build-sample": BUILD_START.format(body="coast") + "sample\ncount 14974\nfocus\nopenbuild\nmanifest\nshot construction-sample\nclose",
-    "build-submit": "partial\nopenbuild\nmanifest\nsubmit\nready\nshot construction-ready\nclose\nfreight ground",
+    "build-submit": "partial\nopenbuild\nmanifest\nshot construction-sample\npay drag 28 0\n"
+                    + "".join(f"pay shift {i} 0\n" for i in range(29, 36))
+                    + "ready\nshot construction-ready\npay pick 8 16\npay place 0 16\nclose\nreturned\nfreight ground",
     "transit": """
 go 100 0.5 44.0 9.5 0 0
 stand

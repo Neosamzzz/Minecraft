@@ -171,6 +171,9 @@ final class ConstructionCheck {
         p.inventory.setInventorySlotContents(15, new ItemStack(Blocks.STONE, 64));
         p.inventory.setInventorySlotContents(16, new ItemStack(Blocks.STONE, 3).setStackDisplayName("保留"));
         p.inventory.setInventorySlotContents(17, new ItemStack(Items.DIAMOND, 4));
+        p.inventory.setInventorySlotContents(18, new ItemStack(Blocks.STONE, 10));
+        p.inventory.setInventorySlotContents(19, new ItemStack(Items.REDSTONE, 63));
+        p.inventory.setInventorySlotContents(20, new ItemStack(Items.GOLD_INGOT, 19));
         LOG.info("FRAME at {} in {} protected chest, retry successful", centre, p.dimension);
     }
 
@@ -201,11 +204,37 @@ final class ConstructionCheck {
         for (int i = 0; i < 62; i++)
             check(input.insertItem(0, new ItemStack(Blocks.STONE, 64), false).isEmpty(), "Bulk stone");
         input.insertItem(0, new ItemStack(Blocks.STONE, 57), false);
-        ItemStack batch = new ItemStack(Blocks.STONE, 5);
-        check(input.insertItem(0, batch, true).isEmpty() && input.insertItem(0, batch, false).isEmpty()
-                && input.insertItem(0, batch, false).getCount() == 3
-                && input.insertItem(0, batch, false).getCount() == 5 && batch.getCount() == 5, "Surplus not returned");
-        LOG.info("PAYMENT 7 remaining, 5 + 5 offered, 3 returned; named stacks and unrelated items intact");
+        ItemStack batch = new ItemStack(Blocks.STONE, 10);
+        check(input.insertItem(0, batch, true).getCount() == 3 && batch.getCount() == 10,
+                "Pipe simulation changed the source or overestimated the remaining capacity");
+    }
+
+    static void hopper(EntityPlayerMP p, boolean inspect) {
+        BlockPos at = centre.add(5, 0, 9);
+        WorldServer world = p.getServerWorld();
+        if (!inspect) {
+            check(world.isAirBlock(at), "Hopper test position occupied");
+            world.setBlockState(at, Blocks.HOPPER.getDefaultState()
+                    .withProperty(net.minecraft.block.BlockHopper.FACING, EnumFacing.NORTH), 3);
+        }
+        IInventory funnel = (IInventory)world.getTileEntity(at);
+        if (!inspect) {
+            funnel.setInventorySlotContents(0, new ItemStack(Items.DIAMOND, 4));
+            funnel.setInventorySlotContents(1, new ItemStack(Items.REDSTONE, 4));
+            funnel.markDirty();
+            return;
+        }
+        check(funnel.getStackInSlot(0).getCount() == 4 && funnel.getStackInSlot(1).getCount() == 3,
+                "Hopper took rejected items or exceeded the remaining requirement");
+        check(p.inventory.getItemStack().isEmpty() && p.inventory.getStackInSlot(16).getCount() == 3
+                && p.inventory.getStackInSlot(17).getCount() == 4 && p.inventory.getStackInSlot(18).getCount() == 3
+                && p.inventory.getStackInSlot(19).isEmpty() && p.inventory.getStackInSlot(20).getCount() == 3,
+                "Manual delivery did not conserve inventory");
+        LOG.info("PAYMENT drag 64, right-click 1, cursor surplus 3, shift surplus 3, hopper paid 1 and retained 3 + 4 rejected");
+        funnel.clear();
+        world.setBlockToAir(at);
+        for (int i = 18; i <= 20; i++) p.inventory.setInventorySlotContents(i, ItemStack.EMPTY);
+        p.inventory.markDirty();
     }
 
     static void fill(EntityPlayerMP p, boolean finish) {

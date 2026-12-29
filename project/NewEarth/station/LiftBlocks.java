@@ -5,7 +5,6 @@ import net.minecraft.block.Block;
 import net.minecraft.block.SoundType;
 import net.minecraft.block.material.Material;
 import net.minecraft.block.state.IBlockState;
-import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.block.model.ModelResourceLocation;
 import net.minecraft.client.util.ITooltipFlag;
 import net.minecraft.creativetab.CreativeTabs;
@@ -111,11 +110,11 @@ public final class LiftBlocks extends Block {
         if (!StationPreview.constructing() || hand != EnumHand.MAIN_HAND || player.isSneaking()
                 || player.isSpectator()) return false;
         if (this == base && !player.getHeldItem(hand).isEmpty()) return false;
-        if (w.isRemote) {
-            if (this == terminal) Minecraft.getMinecraft().displayGuiScreen(new BuildScreen(pos));
-        } else if (player instanceof EntityPlayerMP) {
+        if (!w.isRemote && player instanceof EntityPlayerMP) {
             EntityPlayerMP p = (EntityPlayerMP) player;
             if (this == base) LiftSite.tryForm((WorldServer) w, pos, p, true);
+            else if (this == terminal)
+                p.openGui(StationPreview.instance, BuildMenu.ID, w, pos.getX(), pos.getY(), pos.getZ());
             else if (this == freight) StationProject.openFreight(p, pos);
         }
         return true;

@@ -154,31 +154,24 @@ public final class StationProject extends WorldSavedData {
         return false;
     }
 
-    static void submit(EntityPlayerMP p, BlockPos pos, int zone) {
-        if (current == null || current.installed || current.paused || !p.isEntityAlive() || p.isSpectator()
-                || p.getDistanceSqToCenter(pos) > 36 || !current.terminal(p.world, pos)
-                || zone < StationBill.ALL || zone >= StationBill.ZONES) return;
-        int total = 0;
-        for (ItemStack stack : p.inventory.mainInventory) {
-            int accepted = current.bill.accept(stack, zone, false);
-            if (accepted > 0) {
-                stack.shrink(accepted);
-                total += accepted;
-            }
-        }
-        if (total > 0) {
-            current.dirty();
-            p.inventory.markDirty();
-            p.inventoryContainer.detectAndSendChanges();
-        }
-        current.sync(p, total);
+    static boolean registered(World w, BlockPos pos) {
+        return current != null && current.terminal(w, pos);
+    }
+
+    static int offer(World w, BlockPos pos, ItemStack stack, int zone, boolean simulate) {
+        if (!registered(w, pos) || current.installed || current.paused) return 0;
+        int n = current.bill.accept(stack, zone, simulate);
+        if (!simulate && n > 0) current.dirty();
+        return n;
+    }
+
+    static void receipt(EntityPlayerMP player, int accepted) {
+        if (current != null) current.sync(player, accepted);
     }
 
     static ItemStack feed(World w, BlockPos pos, ItemStack stack, boolean simulate) {
-        if (current == null || current.installed || current.paused || !current.terminal(w, pos)) return stack;
-        int n = current.bill.accept(stack, StationBill.ALL, simulate);
+        int n = offer(w, pos, stack, StationBill.ALL, simulate);
         if (n == 0) return stack;
-        if (!simulate) current.dirty();
         if (n == stack.getCount()) return ItemStack.EMPTY;
         ItemStack rest = stack.copy();
         rest.shrink(n);

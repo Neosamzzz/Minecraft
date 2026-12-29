@@ -57,6 +57,7 @@ import org.apache.logging.log4j.Logger;
 @Mod.EventBusSubscriber(modid = StationPreview.ID)
 public final class StationPreview {
     public static final String ID = "stationvisit";
+    @Mod.Instance(ID) public static StationPreview instance;
     static final boolean CONSTRUCTION = Boolean.getBoolean("newearth.station")
             && Boolean.getBoolean("newearth.station.construction")
             && new File(Minecraft.getMinecraft().gameDir, ".isolated").isFile();
@@ -103,6 +104,8 @@ public final class StationPreview {
         if (Boolean.getBoolean("newearth.station") && new File(Minecraft.getMinecraft().gameDir, ".isolated").isFile()) {
             StationDisplays.register();
             LiftLink.install();
+            if (CONSTRUCTION)
+                net.minecraftforge.fml.common.network.NetworkRegistry.INSTANCE.registerGuiHandler(this, new BuildMenu.Handler());
         }
     }
 

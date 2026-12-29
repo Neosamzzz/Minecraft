@@ -37,7 +37,6 @@ public final class LiftLink {
         channel.registerMessage(Receive.class, State.class, 0, Side.CLIENT);
         channel.registerMessage(Handle.class, Action.class, 1, Side.SERVER);
         channel.registerMessage(ProjectClient.class, Project.class, 2, Side.CLIENT);
-        channel.registerMessage(SubmitServer.class, Submit.class, 3, Side.SERVER);
     }
 
     static void reset() {
@@ -99,31 +98,6 @@ public final class LiftLink {
                 snapshot = next;
                 if (mc.currentScreen instanceof BuildScreen)
                     ((BuildScreen)mc.currentScreen).updated(next.accepted);
-            });
-            return null;
-        }
-    }
-
-    public static final class Submit implements IMessage {
-        BlockPos pos;
-        int zone;
-        @Override public void toBytes(ByteBuf b) { b.writeLong(pos.toLong()).writeByte(zone); }
-        @Override public void fromBytes(ByteBuf b) { pos = BlockPos.fromLong(b.readLong()); zone = b.readByte(); }
-    }
-
-    static void submit(BlockPos pos, int zone) {
-        Submit req = new Submit();
-        req.pos = pos;
-        req.zone = zone;
-        channel.sendToServer(req);
-    }
-
-    public static final class SubmitServer implements IMessageHandler<Submit, IMessage> {
-        @Override public IMessage onMessage(Submit request, MessageContext context) {
-            EntityPlayerMP p = context.getServerHandler().player;
-            p.getServerWorld().addScheduledTask(() -> {
-                if (p.connection == context.getServerHandler() && p.connection.netManager.isChannelOpen())
-                    StationProject.submit(p, request.pos, request.zone);
             });
             return null;
         }
