@@ -85,6 +85,7 @@ shot causeway
 walk 17.5
 area 2 45 22 102  中央大厅
 shot bridge-pad
+padview 0 44 22
 bench bridge-pad
 walk 22.4
 pad 103 -8.5 145 11.5 -116
@@ -97,6 +98,7 @@ shot hall-axis
 look 90 0
 area -13 146 11 103  太空电梯
 shot hall-pad
+padview -11 145 11
 walkx -10.5
 pad 102 0.5 44 20.5 180
 exits 0 44 22
@@ -127,12 +129,24 @@ bench transfer-stable
 shot hall-west
 go 50 -2.5 145.0 11.5 90 0
 shot hall-pad
+padview -11 145 11
 bench hall-pad
 look 180 -6
 shot hall-axis
 bench hall-axis
 """,
     "shaft-view": SHAFT_VIEW,
+    "pad-views": """
+go 100 0.5 44.0 17.5 0 0
+shot bridge-pad
+padview 0 44 22
+padview 0 44 22 bridge-recovery
+go 60 -2.5 145.0 11.5 90 0
+shot hall-pad
+padview -11 145 11
+padview -11 145 11 hall-recovery
+go 65 0.5 177.05 -2.9 180 -12
+""",
     "walkway": """
 go 100 0.5 44.0 10.5 90 0
 stand

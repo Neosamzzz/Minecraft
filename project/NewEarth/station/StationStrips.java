@@ -1,7 +1,9 @@
 package newearth.preview;
 
+import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.Map;
+import java.util.Set;
 import newearth.outpost.PlanetProjector;
 import micdoodle8.mods.galacticraft.core.blocks.BlockPanelLighting;
 import micdoodle8.mods.galacticraft.core.client.render.tile.TileEntityArclampRenderer;
@@ -14,6 +16,7 @@ import micdoodle8.mods.galacticraft.planets.asteroids.tile.TileEntityShortRangeT
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.BufferBuilder;
+import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.client.renderer.OpenGlHelper;
 import net.minecraft.client.renderer.Tessellator;
@@ -45,19 +48,57 @@ final class StationStrips extends TileEntityPanelLightRenderer {
     // Lift only the block-light component for the installed pads, including
     // existing saves. No invisible light blocks or per-tick chunk updates.
     private static TileEntitySpecialRenderer<TileEntityShortRangeTelepad> originalPad;
+    private static final Set<BlockPos> drawnPads = new HashSet<>();
     private static final TileEntityShortRangeTelepadRenderer PAD = new TileEntityShortRangeTelepadRenderer() {
         @Override public void render(TileEntityShortRangeTelepad tile, double x, double y, double z,
                                      float partial, int damage, float alpha) {
             float u = OpenGlHelper.lastBrightnessX, v = OpenGlHelper.lastBrightnessY;
-            boolean fill = damage < 0 && u < 208 && StationServices.original(tile) && !StationSky.shadowPass();
+            boolean visiblePass = damage < 0 && !StationSky.shadowPass();
+            boolean fill = visiblePass && u < 208 && StationServices.original(tile);
             if (fill) OpenGlHelper.setLightmapTextureCoords(OpenGlHelper.lightmapTexUnit, 208, v);
             try {
                 super.render(tile, x, y, z, partial, damage, alpha);
+                if (visiblePass) drawnPads.add(tile.getPos());
             } finally {
                 if (fill) OpenGlHelper.setLightmapTextureCoords(OpenGlHelper.lightmapTexUnit, u, v);
             }
         }
     };
+
+    static void beginFrame() {
+        drawnPads.clear();
+    }
+
+    // The tile can already be ticking (and emitting particles) while a
+    // section's render list still omits it. Keep GC in charge of the model.
+    // No second pass for a pad drawn normally, no chunk loads or light edits.
+    static void missingPads(World world, float partial, double x, double y, double z) {
+        if (originalPad == null || StationSky.shadowPass()) return;
+        Frustum frustum = null;
+        for (BlockPos p : StationPlan.Directory.arrivals.keySet()) {
+            if (p.distanceSqToCenter(x, y, z) > 32 * 32 || drawnPads.contains(p)
+                    || !world.isBlockLoaded(p)) continue;
+            TileEntity te = world.getTileEntity(p);
+            if (!(te instanceof TileEntityShortRangeTelepad) || te.isInvalid() || !StationServices.original(te)) continue;
+            if (frustum == null) {
+                frustum = new Frustum();
+                frustum.setPosition(x, y, z);
+            }
+            if (!frustum.isBoundingBoxInFrustum(te.getRenderBoundingBox()) || hidden(te, partial, 1.5, 1.65)) continue;
+            float u = OpenGlHelper.lastBrightnessX, v = OpenGlHelper.lastBrightnessY;
+            GL11.glPushAttrib(GL11.GL_ALL_ATTRIB_BITS);
+            try {
+                GlStateManager.enableDepth();
+                GlStateManager.depthFunc(GL11.GL_LEQUAL);
+                GlStateManager.enableTexture2D();
+                GlStateManager.color(1, 1, 1, 1);
+                TileEntityRendererDispatcher.instance.render(te, partial, -1);
+            } finally {
+                OpenGlHelper.setLightmapTextureCoords(OpenGlHelper.lightmapTexUnit, u, v);
+                GL11.glPopAttrib();
+            }
+        }
+    }
     private final Map<TileEntityPanelLight, Boolean> enabled = new IdentityHashMap<>();
     private static final Map<TileEntity, Boolean> occlusion = new IdentityHashMap<>();
     private static double eyeX, eyeY, eyeZ;

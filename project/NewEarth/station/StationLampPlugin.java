@@ -45,6 +45,8 @@ public final class StationLampPlugin implements IFMLLoadingPlugin, IClassTransfo
         if (bytes == null) return null;
         if ("net.minecraft.world.chunk.Chunk".equals(mapped)) return columnStart(bytes);
         if ("net.minecraft.server.management.PlayerChunkMapEntry".equals(mapped)) return initialSend(bytes);
+        if ("net.minecraft.client.renderer.tileentity.TileEntityRendererDispatcher".equals(mapped))
+            return padPass(bytes);
         if (RENDERER.equals(mapped)) return renderMaterials(bytes);
         if (LOD_QUEUE.equals(mapped)) return deferredLod(bytes);
         if (!LAMP.equals(mapped)) return bytes;
@@ -298,6 +300,27 @@ public final class StationLampPlugin implements IFMLLoadingPlugin, IClassTransfo
                     return writer.toByteArray();
                 }
             }
+        }
+        return bytes;
+    }
+
+    // Both Forge and Actinium finish their block-entity pass here. This is
+    // still inside the shader pipeline, before post-processing changes colour.
+    private static byte[] padPass(byte[] bytes) {
+        ClassNode node = new ClassNode();
+        new ClassReader(bytes).accept(node, 0);
+        for (MethodNode method : node.methods) {
+            if (!method.name.equals("drawBatch") || !method.desc.equals("(I)V")
+                    || (method.access & Opcodes.ACC_STATIC) != 0) continue;
+            InsnList check = new InsnList();
+            check.add(new VarInsnNode(Opcodes.ILOAD, 1));
+            check.add(new MethodInsnNode(Opcodes.INVOKESTATIC, "newearth/preview/StationPreview",
+                    "finishPads", "(I)V", false));
+            method.instructions.insert(check);
+            method.maxStack = Math.max(method.maxStack, 1);
+            ClassWriter writer = new ClassWriter(0);
+            node.accept(writer);
+            return writer.toByteArray();
         }
         return bytes;
     }

@@ -16,7 +16,10 @@ import micdoodle8.mods.galacticraft.core.dimension.WorldProviderOverworldOrbit;
 import micdoodle8.mods.galacticraft.core.entities.player.GCPlayerStatsClient;
 import micdoodle8.mods.galacticraft.core.tile.TileEntityScreen;
 import micdoodle8.mods.galacticraft.core.util.WorldUtil;
+import micdoodle8.mods.galacticraft.planets.asteroids.tile.TileEntityShortRangeTelepad;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.tileentity.TileEntityRendererDispatcher;
+import net.minecraft.client.renderer.tileentity.TileEntitySpecialRenderer;
 import net.minecraft.client.settings.KeyBinding;
 import net.minecraft.client.gui.GuiButton;
 import net.minecraft.client.gui.GuiScreen;
@@ -42,11 +45,15 @@ import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.util.text.ITextComponent;
 import net.minecraft.world.WorldServer;
+import net.minecraftforge.client.event.RenderWorldLastEvent;
+import net.minecraftforge.fml.client.registry.ClientRegistry;
 import net.minecraftforge.fml.common.Mod;
+import net.minecraftforge.fml.common.eventhandler.EventPriority;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 import net.minecraftforge.fml.common.gameevent.TickEvent;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.lwjgl.opengl.GL15;
 
 /** Only loaded in the disposable, offline station test profile. No desktop input or window capture. */
 @Mod(modid = "stationtest", name = "NewEarth Station Playtest", version = "1.0",
@@ -70,6 +77,7 @@ public final class StationPlaytest {
     private static boolean ascending;
     private static double previousY;
     private static int platformTicks;
+    private static PadProbe probe;
 
     private static boolean profile(Minecraft mc) {
         return Boolean.getBoolean("newearth.station.test")
@@ -141,6 +149,11 @@ public final class StationPlaytest {
     }
 
     @SubscribeEvent public static void frame(TickEvent.RenderTickEvent event) {
+        if (probe != null && event.phase == TickEvent.Phase.START) {
+            probe.endOfWorld = false;
+            probe.skipped = false;
+            probe.submitted = false;
+        }
         if (bench == null || event.phase != TickEvent.Phase.END) return;
         long now = System.nanoTime();
         if (last != 0 && frames < times.length) times[frames++] = (now - last) / 1e6;
@@ -192,6 +205,60 @@ public final class StationPlaytest {
             LOG.info("EXITS {} first={} adjacent=2 alternate={}", pad, first, alternate);
         } finally {
             for (EntityArmorStand stand : occupied) if (stand != null) world.removeEntity(stand);
+        }
+    }
+
+    @SubscribeEvent(priority = EventPriority.HIGHEST)
+    public static void afterGeometry(RenderWorldLastEvent event) {
+        if (probe != null) probe.endOfWorld = true;
+    }
+
+    // A working GC pad can still show only particles. In the disposable
+    // client, check the actual model draw in a fixed, unobstructed view.
+    private static final class PadProbe extends TileEntitySpecialRenderer<TileEntityShortRangeTelepad> {
+        final TileEntitySpecialRenderer<TileEntityShortRangeTelepad> delegate =
+                TileEntityRendererDispatcher.instance.getRenderer(TileEntityShortRangeTelepad.class);
+        final BlockPos target;
+        final boolean omit;
+        int samples = -1, omitted, recovered, duplicates, late;
+        boolean endOfWorld, submitted, skipped;
+
+        PadProbe(BlockPos target, boolean omit) {
+            this.target = target;
+            this.omit = omit;
+        }
+
+        @Override public void render(TileEntityShortRangeTelepad tile, double x, double y, double z,
+                                     float t, int damage, float alpha) {
+            if (!target.equals(tile.getPos()) || damage >= 0 || StationSky.shadowPass()) {
+                delegate.render(tile, x, y, z, t, damage, alpha);
+                return;
+            }
+            if (omit && !skipped) {
+                skipped = true;
+                ++omitted;
+                return;
+            }
+            if (endOfWorld) ++late;
+            if (skipped) ++recovered;
+            if (submitted) ++duplicates;
+            submitted = true;
+            if (samples >= 0 || GL15.glGetQueryi(GL15.GL_SAMPLES_PASSED, GL15.GL_CURRENT_QUERY) != 0) {
+                delegate.render(tile, x, y, z, t, damage, alpha);
+                return;
+            }
+            int query = GL15.glGenQueries();
+            try {
+                GL15.glBeginQuery(GL15.GL_SAMPLES_PASSED, query);
+                try {
+                    delegate.render(tile, x, y, z, t, damage, alpha);
+                } finally {
+                    GL15.glEndQuery(GL15.GL_SAMPLES_PASSED);
+                }
+                samples = GL15.glGetQueryObjecti(query, GL15.GL_QUERY_RESULT);
+            } finally {
+                GL15.glDeleteQueries(query);
+            }
         }
     }
 
@@ -323,6 +390,29 @@ public final class StationPlaytest {
                 break;
             case "exits":
                 server(mc, player -> exits(player, pos(a)));
+                break;
+            case "padview":
+                if (probe == null) {
+                    probe = new PadProbe(pos(a), a.length == 5);
+                    require(probe.delegate != null, "No GC pad renderer");
+                    ClientRegistry.bindTileEntitySpecialRenderer(TileEntityShortRangeTelepad.class, probe);
+                    wait = 10;
+                    return false;
+                }
+                ClientRegistry.bindTileEntitySpecialRenderer(TileEntityShortRangeTelepad.class, probe.delegate);
+                LOG.info("MODEL {} samples={} omitted={} recovered={} duplicates={} late={}",
+                        probe.target, probe.samples, probe.omitted, probe.recovered, probe.duplicates, probe.late);
+                if (probe.omit) {
+                    require(a[4].matches("[a-z0-9_-]+"), "Unsafe screenshot name");
+                    ImageIO.write(ScreenShotHelper.createScreenshot(mc.displayWidth, mc.displayHeight, mc.getFramebuffer()),
+                            "png", OUTPUT.resolve(a[4] + ".png").toFile());
+                    require(probe.omitted > 0 && probe.recovered == probe.omitted,
+                            "Not every omitted pad draw was recovered");
+                    require(probe.late == 0, "Pad drawn after the shader pass");
+                }
+                require(probe.duplicates == 0, "Pad submitted twice in one frame");
+                require(probe.samples > 64, "No visible GC pad at " + probe.target + ": " + probe.samples);
+                probe = null;
                 break;
             case "pad":
                 if (mc.player.getDistanceSq(Double.parseDouble(a[2]), Double.parseDouble(a[3]),

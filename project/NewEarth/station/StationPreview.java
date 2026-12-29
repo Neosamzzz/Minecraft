@@ -12,6 +12,7 @@ import micdoodle8.mods.galacticraft.core.util.WorldUtil;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiMainMenu;
 import net.minecraft.client.renderer.GlStateManager;
+import net.minecraft.client.renderer.tileentity.TileEntityRendererDispatcher;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.server.MinecraftServer;
@@ -69,9 +70,27 @@ public final class StationPreview {
 
     static boolean running() { return active; }
 
+    private static float frameTime;
+    private static boolean checkedPads;
+
     @SubscribeEvent
     public static void screens(TickEvent.RenderTickEvent e) {
-        if (e.phase == TickEvent.Phase.START) StationDisplays.beginFrame();
+        if (e.phase == TickEvent.Phase.START) {
+            checkedPads = false;
+            frameTime = e.renderTickTime;
+            StationDisplays.beginFrame();
+            StationStrips.beginFrame();
+        }
+    }
+
+    public static void finishPads(int pass) {
+        if (!active || checkedPads || pass != 0) return;
+        Minecraft mc = Minecraft.getMinecraft();
+        if (mc.world == null || TileEntityRendererDispatcher.instance.world != mc.world
+                || !(mc.world.provider instanceof WorldProviderOverworldOrbit) || StationSky.shadowPass()) return;
+        checkedPads = true;
+        StationStrips.missingPads(mc.world, frameTime, TileEntityRendererDispatcher.staticPlayerX,
+                TileEntityRendererDispatcher.staticPlayerY, TileEntityRendererDispatcher.staticPlayerZ);
     }
 
     @Mod.EventHandler
@@ -238,6 +257,8 @@ public final class StationPreview {
         double x = camera.lastTickPosX + (camera.posX - camera.lastTickPosX) * t;
         double y = camera.lastTickPosY + (camera.posY - camera.lastTickPosY) * t;
         double z = camera.lastTickPosZ + (camera.posZ - camera.lastTickPosZ) * t;
+        if (!checkedPads && mc.world.provider instanceof WorldProviderOverworldOrbit)
+            StationStrips.missingPads(mc.world, t, x, y, z);
         // Legacy overlays can only occur at original sign locations. Avoid
         // traversing every loaded machine and lamp on every rendered frame.
         int dimension = mc.world.provider.getDimension();
