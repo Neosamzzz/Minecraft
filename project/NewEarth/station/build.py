@@ -312,6 +312,20 @@ def check_services():
                 pos = x + col * dx, y + row, z + col * dz
                 if fittings.get(pos) != (state, f"screen\t{page}\t{col}\t{row}\t{w}\t{h}"):
                     raise ValueError(f"Missing {page} screen at {pos}")
+    base, farm = block("gs:hydroponic_base"), block("gs:hydroponic_farm")
+    stacks = []
+    farms = 0
+    for (a, c, b), cells in sections.items():
+        for index, m in enumerate(cells):
+            if m == base:
+                x, y, z = a * 16 + (index & 15), b * 16 + (index >> 8), c * 16 + (index >> 4 & 15)
+                height = 0
+                while at(x, y + height + 1, z) == farm:
+                    height += 1
+                stacks.append(height)
+            farms += m == farm
+    if stacks != [2] * 4 or farms != 8:
+        raise ValueError(f"Hydroponic farms must stand on their bases: {stacks}, {farms} farms")
     if len(sources) != 7 or len(targets) != 4:
         raise ValueError("Missing freight connections")
     for p in sources:

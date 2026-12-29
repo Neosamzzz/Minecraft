@@ -1,5 +1,6 @@
 package newearth.preview;
 
+import galaxyspace.systems.SolarSystem.planets.overworld.tile.TileEntityHydroponicBase;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.Iterator;
@@ -35,6 +36,8 @@ import net.minecraft.world.chunk.Chunk;
 import net.minecraft.world.chunk.storage.ExtendedBlockStorage;
 import net.minecraftforge.energy.CapabilityEnergy;
 import net.minecraftforge.energy.IEnergyStorage;
+import net.minecraftforge.fluids.FluidRegistry;
+import net.minecraftforge.fluids.FluidStack;
 import newearth.outpost.PowerPanel;
 
 /**
@@ -45,7 +48,7 @@ import newearth.outpost.PowerPanel;
  */
 public final class StationServices {
     private static final String MARKER = "NewEarthPreviewSocket";
-    private static final int POWER = 1, OXYGEN = 2, PANEL = 4;
+    private static final int POWER = 1, OXYGEN = 2, PANEL = 4, WATER = 8;
     private static final int SEND_BUDGET = 72;
     private static int remainingSend = SEND_BUDGET;
 
@@ -253,6 +256,9 @@ public final class StationServices {
             case "newearth:power_panel":
                 mode = PANEL;
                 break;
+            case "galaxyspace:hydroponic_base":
+                mode = POWER | WATER;
+                break;
             case "galacticraftplanets:telepad_short":
             case "extraplanets:vehicle_charger":
             case "extraplanets:advanced_refinery":
@@ -263,7 +269,7 @@ public final class StationServices {
             case "galaxyspace:universal_recycler":
             case "galaxyspace:liquid_separator":
             case "galaxyspace:modern_storage_module":
-            case "galaxyspace:hydroponic_base":
+            case "galaxyspace:gravitation_module":
             case "galacticraftcore:machine_tiered":
             case "galacticraftcore:cargo":
             case "galacticraftcore:machine4":
@@ -434,6 +440,9 @@ public final class StationServices {
                 if (gas.getOxygenStored() < gas.getMaxOxygenStored())
                     gas.setOxygenStored(Math.min(gas.getOxygenStored()+24, gas.getMaxOxygenStored()));
             }
+            // A running base drinks 1 mB a tick.
+            if ((mode & WATER) != 0 && tile instanceof TileEntityHydroponicBase)
+                ((TileEntityHydroponicBase) tile).waterTank.fill(new FluidStack(FluidRegistry.WATER, 4), true);
             if ((mode & PANEL) != 0 && tile instanceof PowerPanel) {
                 EnumFacing socket = EnumFacing.byHorizontalIndex(tile.getBlockMetadata()).getOpposite();
                 IEnergyStorage input = tile.getCapability(CapabilityEnergy.ENERGY, socket);

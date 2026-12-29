@@ -137,8 +137,10 @@ def dome():
         box(GRAPHITE, i - 2, 154, -365, i + 2, 154, -361)
         box(ALLOY, i - 2, 155, -365, i + 2, 155, -361)
         put(block("gs:hydroponic_base"), i, 155, -361)
-        for k in (-363, -364):
-            put(block("gs:hydroponic_farm"), i, 156, k)
+        # GS only finds farms stacked directly on top of their base.
+        for h in (156, 157):
+            put(block("gs:hydroponic_farm"), i, h, -361)
+        box(LEAF, i, 156, -364, i, 156, -362)
         for s in SIDES:
             box(TIN, i + 2 * s, 155, -365, i + 2 * s, 159, -365)
             box(LEAF, i + s, 156, -364, i + s, 156, -362)
