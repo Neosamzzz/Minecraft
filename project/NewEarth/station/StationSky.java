@@ -72,7 +72,26 @@ final class StationSky extends SkyProviderOrbit {
         IRenderHandler current = mc.world.provider.getSkyRenderer();
         // Entering the world shows the saved berth at once. Only a later change is a voyage.
         if (!(current instanceof StationSky)) settled = System.nanoTime() + 2_000_000_000L;
-        if (voyage == null || System.nanoTime() - settled < 0) voyage = new Voyage(StationOrbit.view);
+        if (StationPreview.CONSTRUCTION) {
+            // Only the server starts and completes a move. Joining mid-flight resumes
+            // the current leg instead of playing a second voyage after docking.
+            LiftLink.Project state = LiftLink.snapshot;
+            if (state == null || state.sites.isEmpty()) return;
+            LiftSite from = state.sites.get(0);
+            if (state.sailing > 0 && state.target > 0 && state.target < state.sites.size()) {
+                LiftSite to = state.sites.get(state.target);
+                if (flight != state || !(current instanceof StationSky)) {
+                    double elapsed = (StationProject.duration(from, to) - state.sailing) / 20.;
+                    voyage = Voyage.resume(from.planet, to.planet, WarpField.ready(), elapsed);
+                    flight = state;
+                    clock = System.nanoTime();
+                }
+            } else {
+                if (flight != null || voyage == null || voyage.shown != from.planet)
+                    voyage = new Voyage(from.planet);
+                flight = null;
+            }
+        } else if (voyage == null || System.nanoTime() - settled < 0) voyage = new Voyage(StationOrbit.view);
         boolean earth = voyage.shown == OrbitSurface.EARTH;
         if (current instanceof StationSky && ((StationSky)current).earth == earth) return;
         // GC enables the vanilla Moon in its constructor. Don't show it a second time under a lunar station.
@@ -85,6 +104,8 @@ final class StationSky extends SkyProviderOrbit {
         }
         mc.world.provider.setSkyRenderer(sky);
     }
+
+    private static LiftLink.Project flight;
 
     static boolean travelling() { return voyage != null && (voyage.moving() || voyage.shown != StationOrbit.view); }
 
@@ -104,7 +125,7 @@ final class StationSky extends SkyProviderOrbit {
         long now = System.nanoTime();
         double seconds = Math.min(.1, (now - clock) / 1e9);
         clock = now;
-        voyage.follow(StationOrbit.view, WarpField.ready());
+        if (!StationPreview.CONSTRUCTION) voyage.follow(StationOrbit.view, WarpField.ready());
         boolean ready = voyage.target == voyage.shown;
         if (!ready) {
             fetch(voyage.target);

@@ -141,10 +141,13 @@ public final class StationProject extends WorldSavedData {
                 return;
             }
         }
-        sailing = origin.dimension == destination.dimension ? 160 :
-                destination.planet == OrbitSurface.TRARS9 ? 680 : 480;
+        sailing = duration(origin, destination);
         announce(server, "航行中  ·  " + destination.planet.title);
         dirty();
+    }
+
+    static int duration(LiftSite from, LiftSite to) {
+        return from.dimension == to.dimension ? 160 : to.planet == OrbitSurface.TRARS9 ? 680 : 480;
     }
 
     // Bind freight to the surface site, even when a different elevator is docked.
