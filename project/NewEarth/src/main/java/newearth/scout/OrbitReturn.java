@@ -11,6 +11,7 @@ import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.nbt.NBTTagDouble;
 import net.minecraft.nbt.NBTTagList;
+import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.MathHelper;
 import net.minecraft.world.World;
 import net.minecraft.world.WorldProvider;
@@ -31,15 +32,14 @@ public final class OrbitReturn {
     public interface Route { boolean handle(WorldServer world); }
     public static Route route;
 
-    // GC's zero-gravity path can put sneak back after the normal input event.
+    // GC and the first movement packet after a dimension change can both restore sneak.
     // On a flying craft Shift is a descent request, never an EVA command.
     @SubscribeEvent(priority=EventPriority.HIGHEST)
     public static void descent(net.minecraftforge.event.entity.EntityMountEvent event){
         if(!event.isDismounting()||!(event.getEntityBeingMounted() instanceof Rover))return;
         Rover car=(Rover)event.getEntityBeingMounted();
         Entity rider=event.getEntityMounting();
-        if(car.isDead||!car.airborne()||!rider.isEntityAlive()||!rider.isSneaking()
-                ||!(car.world.provider instanceof IOrbitDimension))return;
+        if(car.isDead||!car.airborne()||!rider.isEntityAlive()||!rider.isSneaking())return;
         if(rider instanceof EntityPlayerMP&&!((EntityPlayerMP)rider).connection.netManager.isChannelOpen())return;
         event.setCanceled(true);
     }
@@ -67,7 +67,8 @@ public final class OrbitReturn {
     }
 
     /** Run before either world's entity update, outside the vehicle tick. */
-    public static Rover fly(Rover car,WorldServer target,double x,double y,double z,boolean up){
+    public static Rover fly(Rover car,WorldServer target,double x,double y,double z,boolean up,
+                            BlockPos sourceBridge,BlockPos targetBridge){
         WorldServer from=(WorldServer)car.world;
         if(car.isDead||from==target||target.getEntityFromUuid(car.getUniqueID())!=null)return null;
         List<EntityPlayerMP> crew=new ArrayList<>();
@@ -78,6 +79,7 @@ public final class OrbitReturn {
                     ||!net.minecraftforge.common.ForgeHooks.onTravelToDimension(player,target.provider.getDimension()))return null;
             crew.add(player);
         }
+        crew.sort(java.util.Comparator.comparingInt(car::seat));
         for(EntityPlayerMP player:crew)player.closeScreen();
         Rover next=copy(car,target,x,y,z);
         next.transferDelay=40;
@@ -88,22 +90,45 @@ public final class OrbitReturn {
         if(!target.spawnEntity(next))return null;
         for(EntityPlayerMP p:crew)p.setSneaking(false);
         car.removePassengers();
-        from.removeEntityDangerously(car);
+        if(car.isBeingRidden()){
+            target.removeEntityDangerously(next);
+            for(EntityPlayerMP p:crew)if(!p.isRiding())rescue(p,sourceBridge);
+            return null;
+        }
+        // The real dimension change may still be vetoed after preflight. Keep
+        // the original craft until the first rider actually crosses.
         for(EntityPlayerMP p:crew){
             float yaw=p.rotationYaw,pitch=p.rotationPitch;
-            p.changeDimension(target.provider.getDimension(),(world,e,a)->e.setPositionAndRotation(x,y,z,yaw,pitch));
+            if(p.connection.netManager.isChannelOpen())
+                p.changeDimension(target.provider.getDimension(),(world,e,a)->e.setPositionAndRotation(x,y,z,yaw,pitch));
             if(p.world!=target){
-                // A late dimension veto must never mount a rider across worlds.
-                p.connection.setPlayerLocation(car.posX,car.posY,car.posZ,yaw,pitch);
+                if(!car.isDead){
+                    target.removeEntityDangerously(next);
+                    for(EntityPlayerMP rider:crew){
+                        if(!rider.connection.netManager.isChannelOpen() || !rider.startRiding(car,true))
+                            rescue(rider,sourceBridge);
+                        else car.updatePassenger(rider);
+                    }
+                    return null;
+                }
+                rescue(p,sourceBridge);
                 continue;
             }
+            if(!car.isDead)from.removeEntityDangerously(car);
             p.connection.setPlayerLocation(x,y,z,yaw,pitch);
             p.sendPlayerAbilities();
             p.fallDistance=0;
-            p.startRiding(next,true);
-            next.updatePassenger(p);
+            if(p.connection.netManager.isChannelOpen() && p.startRiding(next,true))next.updatePassenger(p);
+            else rescue(p,targetBridge);
         }
+        if(crew.isEmpty())from.removeEntityDangerously(car);
         return next;
+    }
+
+    private static void rescue(EntityPlayerMP p,BlockPos bridge){
+        p.motionX=p.motionY=p.motionZ=0;
+        p.fallDistance=0;
+        p.connection.setPlayerLocation(bridge.getX()+.5,bridge.getY(),bridge.getZ()+.5,p.rotationYaw,p.rotationPitch);
     }
 
     private static WorldServer planet(WorldServer orbit){

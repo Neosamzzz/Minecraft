@@ -86,6 +86,13 @@ final class FlightTraffic {
         return !outside.isEmpty();
     }
 
+    private static boolean safeBridge(WorldServer world, BlockPos origin) {
+        BlockPos feet = origin.add(0, 0, 8);
+        AxisAlignedBB room = new AxisAlignedBB(feet).expand(0, 1, 0);
+        return world.getWorldBorder().contains(feet) && OrbitalLift.supported(world, origin)
+                && world.getCollisionBoxes(null, room).isEmpty() && !world.containsAnyLiquid(room);
+    }
+
     boolean tick(WorldServer world, LiftSite site, int orbit, boolean closed) {
         int dim = world.provider.getDimension();
         boolean up = dim == site.dimension;
@@ -130,7 +137,11 @@ final class FlightTraffic {
                     AxisAlignedBB box = new AxisAlignedBB(x - 8, y - 5, z - 8, x + 9, y + 9, z + 9);
                     if (!dest.getCollisionBoxes(null, box).isEmpty() || dest.containsAnyLiquid(box)
                             || !dest.getEntitiesWithinAABBExcludingEntity(null, box).isEmpty()) continue;
-                    moved = OrbitReturn.fly(car, dest, x + .5, y, z + .5, up);
+                    BlockPos source = up ? site.centre : LiftSite.DOCK;
+                    BlockPos arrival = up ? LiftSite.DOCK : site.centre;
+                    if (car.isBeingRidden() && (!safeBridge(world, source) || !safeBridge(dest, arrival))) break;
+                    moved = OrbitReturn.fly(car, dest, x + .5, y, z + .5, up,
+                            source.add(0, 0, 8), arrival.add(0, 0, 8));
                     break;
                 }
             }

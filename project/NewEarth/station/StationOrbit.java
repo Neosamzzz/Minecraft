@@ -64,6 +64,8 @@ public final class StationOrbit extends WorldSavedData {
     private OrbitSurface berth = OrbitSurface.EARTH;
     private Integer surface;
     private boolean linked;
+    String construction = "";
+    boolean built;
     private boolean pending = true;
     private boolean chartPending = true;
 
@@ -73,6 +75,8 @@ public final class StationOrbit extends WorldSavedData {
         OrbitSurface saved = OrbitSurface.parse(tag.getString("Berth"));
         berth = saved == null ? OrbitSurface.EARTH : saved;
         surface = tag.hasKey("Surface") ? tag.getInteger("Surface") : null;
+        construction = tag.getString("Construction");
+        built = tag.getBoolean("Built");
         linked = tag.getBoolean("Linked");
         pending = tag.getBoolean("Pending") || !linked;
         chartPending = tag.hasKey("ChartPending") ? tag.getBoolean("ChartPending") : pending;
@@ -81,13 +85,15 @@ public final class StationOrbit extends WorldSavedData {
     @Override public NBTTagCompound writeToNBT(NBTTagCompound tag) {
         tag.setString("Berth", berth.key);
         if (surface != null) tag.setInteger("Surface", surface);
+        tag.setString("Construction", construction);
+        tag.setBoolean("Built", built);
         tag.setBoolean("Linked", linked);
         tag.setBoolean("Pending", pending);
         tag.setBoolean("ChartPending", chartPending);
         return tag;
     }
 
-    private static StationOrbit data(WorldServer world) {
+    static StationOrbit data(WorldServer world) {
         StationOrbit station = (StationOrbit)world.getPerWorldStorage().getOrLoadData(StationOrbit.class, KEY);
         if (station == null) {
             station = new StationOrbit(KEY);

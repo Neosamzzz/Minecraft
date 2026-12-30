@@ -36,6 +36,7 @@ public final class StationProject extends WorldSavedData {
     final List<LiftSite> sites = new ArrayList<>();
     final StationBill bill = new StationBill();
     private int orbit;
+    private String construction = "";
     private boolean installed, paused, changed;
     private int startAfter;
     private final FlightTraffic traffic = new FlightTraffic(this::dirty);
@@ -243,6 +244,7 @@ public final class StationProject extends WorldSavedData {
         tag.setTag("Sites", stations);
         tag.setTag("Airborne", traffic.save());
         tag.setTag("Delivered", bill.save());
+        tag.setString("Construction", construction);
         tag.setInteger("Orbit", orbit);
         tag.setBoolean("Installed", installed);
         tag.removeTag("Freight");
@@ -279,8 +281,8 @@ public final class StationProject extends WorldSavedData {
         bill.load(tag.getCompoundTag("Delivered"));
         orbit = tag.getInteger("Orbit");
         installed = tag.getBoolean("Installed");
-        // Never re-apply a chunk template to a dimension that might contain a player's buildings.
-        paused = orbit != 0 && !installed;
+        construction = tag.getString("Construction");
+        paused = orbit != 0 && !installed && construction.isEmpty();
         changed = true;
     }
 
@@ -492,6 +494,10 @@ public final class StationProject extends WorldSavedData {
             if (!current.installed && !current.paused && current.bill.complete()) current.startAfter = 25;
         }
         if (current.startAfter > 0 && !players.isEmpty() && --current.startAfter == 0) {
+            if (current.orbit != 0) {
+                current.assemble(server, null);
+                return;
+            }
             for (EntityPlayerMP player : players) {
                 if (player.isSpectator() || !player.isEntityAlive()
                         || GCPlayerStats.get(player).getSpaceStationDimensionData().containsKey(0)) continue;
@@ -504,25 +510,62 @@ public final class StationProject extends WorldSavedData {
         }
     }
 
+    // A reserved orbit is private to construction until all template chunks are durable.
+    @SubscribeEvent public static void entering(net.minecraftforge.event.entity.EntityTravelToDimensionEvent e) {
+        if (current != null && !current.installed && !current.construction.isEmpty()
+                && e.getDimension() == current.orbit && !e.getEntity().world.isRemote) e.setCanceled(true);
+    }
+
     private void assemble(MinecraftServer server, EntityPlayerMP player) {
-        if (installed || paused || orbit != 0 || sites.isEmpty() || !bill.complete()) return;
+        if (installed || paused || sites.isEmpty() || !bill.complete()) return;
         try {
-            if (GCPlayerStats.get(player).getSpaceStationDimensionData().containsKey(0))
-                throw new IOException("Refusing to change an existing GC station");
             LiftSite first = sites.get(0);
-            StationPlan plan = new StationPlan(StationProject.class.getResourceAsStream("/station.orb"));
             WorldServer earth = server.getWorld(0);
-            WorldServer station = StationPreview.newOrbit(earth, player);
-            orbit = station.provider.getDimension();
-            // Reserve this fresh, empty orbit before writing its first chunk.
-            markDirty();
-            server.getPlayerList().saveAllPlayerData();
-            server.saveAllWorlds(true);
-            LogManager.getLogger(StationPreview.ID).info("Constructed orbit {}: {}", orbit, StationPreview.installOrbit(plan, station));
-            station.setBlockState(LiftSite.ORBIT_FREIGHT, LiftBlocks.freight.getDefaultState(), 2);
-            StationOrbit.dock(station, first);
+            WorldServer station;
+            if (orbit == 0) {
+                if (player == null || GCPlayerStats.get(player).getSpaceStationDimensionData().containsKey(0))
+                    throw new IOException("Refusing to change an existing GC station");
+                station = StationPreview.newOrbit(earth, player);
+                orbit = station.provider.getDimension();
+                StationOrbit reservation = StationOrbit.data(station);
+                if (orbit == 0 || reservation.built || !reservation.construction.isEmpty())
+                    throw new IOException("Orbit already reserved");
+                construction = java.util.UUID.randomUUID().toString();
+                reservation.construction = construction;
+                reservation.markDirty();
+                station.getPerWorldStorage().saveAllData();
+                markDirty();
+                server.getPlayerList().saveAllPlayerData();
+                server.saveAllWorlds(true);
+            } else {
+                if (!net.minecraftforge.common.DimensionManager.isDimensionRegistered(orbit))
+                    throw new IOException("Missing reserved orbit " + orbit);
+                station = server.getWorld(orbit);
+            }
+            if (station == null || station.provider.getDimension() != orbit
+                    || !(station.provider instanceof micdoodle8.mods.galacticraft.core.dimension.WorldProviderOverworldOrbit)
+                    || !station.playerEntities.isEmpty() || station.disableLevelSaving)
+                throw new IOException("Unsafe construction world " + orbit);
+            StationOrbit reservation = StationOrbit.data(station);
+            if (construction.isEmpty() || !construction.equals(reservation.construction))
+                throw new IOException("Unverified construction reservation " + orbit);
+            if (!reservation.built) {
+                StationPlan plan = new StationPlan(StationProject.class.getResourceAsStream("/station.orb"));
+                LogManager.getLogger(StationPreview.ID).info("Constructed orbit {}: {}", orbit, StationPreview.installOrbit(plan, station));
+                station.setBlockState(LiftSite.ORBIT_FREIGHT, LiftBlocks.freight.getDefaultState(), 2);
+                StationOrbit.dock(station, first);
+                // Persist chunks before advancing either ledger. A restart after this
+                // checkpoint only reconnects the lift, never rewrites completed rooms.
+                if (!station.getChunkProvider().saveChunks(true))
+                    throw new IOException("Incomplete orbit save " + orbit);
+                station.getChunkProvider().flushToDisk();
+                reservation.built = true;
+                reservation.markDirty();
+                station.getPerWorldStorage().saveAllData();
+            }
             OrbitalLift.connect(earth, orbit, first);
             installed = true;
+            construction = "";
             dirty();
             server.saveAllWorlds(true);
         } catch (IOException | RuntimeException ex) {
