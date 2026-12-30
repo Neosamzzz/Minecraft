@@ -126,7 +126,10 @@ public class RocketModel extends ItemModelRocket {
         return m;
     }
 
-    void render(EntityAutoRocket rocket, float partialTicks) {
+    final void render(EntityAutoRocket rocket, float partialTicks) { render(rocket, partialTicks, 1); }
+
+    /** @param thrust length of the jets, 1 for an ordinary ascent */
+    void render(EntityAutoRocket rocket, float partialTicks, float thrust) {
         draw(hull);
     }
 

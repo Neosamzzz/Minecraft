@@ -197,6 +197,7 @@ public final class WarpTravel {
     }
 
     private static void hull(Jump j, WarpCurve c) {
+        if (c.size <= 0) return;
         RocketModel model = RocketModel.current(j.hull);
         double x = 4.2, y = -3.2, z = -19;
         if (j.field == WarpField.PLASMA) { x = 4.4; y = -3.9; z = -23; }
@@ -219,10 +220,12 @@ public final class WarpTravel {
             GlStateManager.translate(x + tremor * Math.sin(j.time * 71), y + tremor * Math.sin(j.time * 89 + 1), z - 14 * c.lead);
             // Models stand on their engines with the canopy towards +Z.
             GlStateManager.rotate(-90, 1, 0, 0);
-            GlStateManager.scale(model.worldScale, model.worldScale, model.worldScale);
+            float scale = (float) (model.worldScale * c.size);
+            GlStateManager.scale(scale, scale, scale);
             GlStateManager.translate(0, -model.length() / 2, 0);
             Minecraft.getMinecraft().getTextureManager().bindTexture(TextureMap.LOCATION_BLOCKS_TEXTURE);
-            model.render(j.hull, ticks);
+            // Short jets while the drive charges, longer ones than in any ascent at the break-through.
+            model.render(j.hull, ticks, .25F + 1.35F * (float) c.power);
             if (j.field == WarpField.STARSHIP && !ConfigManagerCore.disableSpaceshipParticles) plumes((float) c.power, ticks);
         } finally {
             GlStateManager.popMatrix();

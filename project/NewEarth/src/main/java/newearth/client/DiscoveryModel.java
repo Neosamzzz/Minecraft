@@ -71,8 +71,8 @@ public final class DiscoveryModel extends RocketModel {
         return t * t * (3 - 2 * t);
     }
 
-    @Override void render(EntityAutoRocket rocket, float partialTicks) {
-        super.render(rocket, partialTicks);
+    @Override void render(EntityAutoRocket rocket, float partialTicks, float thrust) {
+        super.render(rocket, partialTicks, thrust);
         // Open all three doors before swinging the two sets of wheels out.
         float deployed = deployment(rocket, partialTicks);
         float door = 87 * smooth(deployed * 3);
@@ -96,7 +96,7 @@ public final class DiscoveryModel extends RocketModel {
             draw(lights);
             if (singularity) hinge(haloLights, 0, 0, 0, angle, false);
             if (!ConfigManagerCore.disableSpaceshipParticles) {
-                ShuttleExhaust.render(singularity, running, rocket.getLaunched(), time, angle);
+                ShuttleExhaust.render(singularity, running, rocket.getLaunched(), time, angle, thrust);
             }
         } finally {
             GlStateManager.enableLighting();

@@ -31,7 +31,7 @@ public final class ShuttleExhaust {
         client.effectRenderer.addEffect(flame);
     }
 
-    static void render(boolean singularity, boolean running, boolean launched, float time, float angle) {
+    static void render(boolean singularity, boolean running, boolean launched, float time, float angle, float thrust) {
         Tessellator tessellator = Tessellator.getInstance();
         BufferBuilder buffer = tessellator.getBuffer();
         GlStateManager.disableTexture2D();
@@ -51,9 +51,9 @@ public final class ShuttleExhaust {
                 orbit(buffer, orbit, 1.43F, .51F, .19F, 0x57faff);
             }
             if (running && singularity) {
-                vortex(buffer, (launched ? 7.7F : .72F) * pulse, time, launched);
+                vortex(buffer, (launched ? 7.7F : .72F) * pulse * thrust, time, launched);
             } else if (running) {
-                float length = (launched ? 3.35F : .42F) * pulse;
+                float length = (launched ? 3.35F : .42F) * pulse * thrust;
                 plasma(buffer, -.6162F, -.2691F, length);
                 plasma(buffer, .6162F, -.2691F, length);
                 plasma(buffer, 0, .7137F, length * 1.07F);

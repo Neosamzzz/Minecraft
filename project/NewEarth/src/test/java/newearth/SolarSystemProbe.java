@@ -44,6 +44,7 @@ public final class SolarSystemProbe {
             check(newearth.dimension.EndDimension.mapDimensionName(unbound).equals(micdoodle8.mods.galacticraft.core.util.WorldUtil.getDimensionName(unbound)), "Other dimensions retain GC dimension names");
         } finally { providerField.set(null, previousProvider); }
         jumpTiming();
+        jumpHarmony();
         List<Planet> gs = new ArrayList<>(), ep = new ArrayList<>();
         for (String name : new String[] {"jupiter", "saturn", "uranus", "neptune", "pluto"}) {
             gs.add(new Planet(name));
@@ -154,6 +155,33 @@ public final class SolarSystemProbe {
             }
             check(covered && forward && fades && opacity == 0, "Jump covers loading and clears after " + wait + " s of waiting");
         }
+    }
+
+    /** Engines, light, flash and hull act together at the start, and the ship is gone before the destination shows. */
+    private static void jumpHarmony() {
+        newearth.client.WarpCurve c = new newearth.client.WarpCurve();
+        double[] last = null, steepest = new double[3], when = new double[3];
+        double flash = 0, flashAt = 0, back = 0, backAt = 0;
+        boolean smooth = true, thrusting = true, vanished = true, together = true;
+        for (int i = 0; ; i++) {
+            double t = i * .01, leaving = t < newearth.client.WarpCurve.READY ? -1 : t - newearth.client.WarpCurve.READY;
+            if (newearth.client.WarpCurve.finished(leaving)) break;
+            c.advance(t, leaving, .01);
+            double[] now = {c.power, c.stretch, c.lead, c.flash, c.size, c.opacity};
+            if (last != null) for (int k = 0; k < now.length; k++) {
+                smooth &= Math.abs(now[k] - last[k]) < (k == 2 && leaving >= 0 ? 1.2 : .12);
+                if (leaving < 0 && k < 3 && now[k] - last[k] > steepest[k]) { steepest[k] = now[k] - last[k]; when[k] = t; }
+            }
+            if (leaving < 0 && c.flash > flash) { flash = c.flash; flashAt = t; }
+            if (leaving >= 0 && c.flash > back) { back = c.flash; backAt = leaving; together = c.lead > 1 && c.lead < 8; }
+            // Full power until the ship is far away, and nothing of it left once the picture fades.
+            if (leaving >= 0 && c.lead < 12) thrusting &= c.power > .9;
+            if (c.opacity < 1) vanished &= c.size == 0 && c.stretch < .1;
+            last = now;
+        }
+        for (double t : when) together &= Math.abs(t - flashAt) < .06;
+        check(together, "Engines, light, hull and flash of a jump act together: " + Arrays.toString(when) + " / " + flashAt + ", exit " + backAt);
+        check(smooth && thrusting && vanished, "A jumping ship leaves under power and ahead of the fade: " + smooth + thrusting + vanished);
     }
 
     private static Moon moon(String name, Planet parent, int tier) {
