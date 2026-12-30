@@ -32,6 +32,9 @@ public final class EnergyDisplayTransformer implements IClassTransformer, Opcode
             else if (method.name.equals("addCheckedInformation")) changes += itemCharge(method);
             else changes += text(method);
         }
+        // Forge strips client-only tooltip methods before this transformer on dedicated servers.
+        if (changes == 0 && net.minecraftforge.fml.relauncher.FMLLaunchHandler.side()
+                == net.minecraftforge.fml.relauncher.Side.SERVER) return bytes;
         if (changes != expected) throw new IllegalStateException("Energy text changed: " + transformedName);
         ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_MAXS); node.accept(writer); return writer.toByteArray();
     }
