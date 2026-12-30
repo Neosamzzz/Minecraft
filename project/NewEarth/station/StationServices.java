@@ -365,29 +365,40 @@ public final class StationServices {
      * the same default when switched off. Keep the cabin climate when that happens.
      * Restore missing air only within the delivered volume. Other vacuum stays vacuum.
      * Stagger the sweep across resident sections without loading any more chunks.
+     * Lamps already keep the heat, so only the surroundings of a player need the quick round.
      */
     static void maintainClimate(World world) {
         if (!StationAir.station(world)) return;
         // GC runs the lamp on both sides. Full-section resends for large groups
         // of air updates would replace the client's machine data, including
         // lamp head rotation. As with GC, update local air independently.
-        int phase = (int) (world.getTotalWorldTime() & 31);
+        long time = world.getTotalWorldTime();
         if (world instanceof WorldServer) {
             // Calling getLoadedChunk server-side would cancel pending unloads.
             for (Chunk chunk : ((WorldServer) world).getChunkProvider().getLoadedChunks()) {
-                if (((chunk.x * 7 + chunk.z * 13) & 31) == phase
-                        && Math.abs(chunk.x) <= 29 && Math.abs(chunk.z) <= 29)
+                if (Math.abs(chunk.x) <= 29 && Math.abs(chunk.z) <= 29 && due(world, chunk.x, chunk.z, time))
                     heat(chunk, true);
             }
         } else if (world.isRemote) {
             for (int cx = -29; cx <= 29; cx++) {
                 for (int cz = -29; cz <= 29; cz++) {
-                    if (((cx * 7 + cz * 13) & 31) != phase) continue;
+                    if (!due(world, cx, cz, time)) continue;
                     Chunk chunk = world.getChunkProvider().getLoadedChunk(cx, cz);
                     if (chunk != null) heat(chunk, false);
                 }
             }
         }
+    }
+
+    /** Every 32 ticks within two chunks of a player, every 256 elsewhere. */
+    private static boolean due(World world, int cx, int cz, long time) {
+        int turn = cx * 7 + cz * 13 - (int) (time & 255);
+        if ((turn & 31) != 0) return false;
+        if ((turn & 255) == 0) return true;
+        for (EntityPlayer player : world.playerEntities)
+            if (Math.abs(((int) Math.floor(player.posX) >> 4) - cx) <= 2
+                    && Math.abs(((int) Math.floor(player.posZ) >> 4) - cz) <= 2) return true;
+        return false;
     }
 
     static void heat(Chunk chunk, boolean save) {

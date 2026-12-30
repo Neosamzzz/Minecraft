@@ -12,16 +12,44 @@ import net.minecraft.inventory.IInventory;
 import net.minecraft.item.ItemStack;
 import net.minecraft.util.NonNullList;
 
+import java.util.Collections;
+import java.util.IdentityHashMap;
+import java.util.Set;
+
 /**
  * @author LatvianModder
  */
 public class FTBQuestsInventoryListener implements IContainerListener
 {
+	private static final Set<EntityPlayerMP> CHANGED = Collections.newSetFromMap(new IdentityHashMap<>());
+
 	public final EntityPlayerMP player;
 
 	public FTBQuestsInventoryListener(EntityPlayerMP p)
 	{
 		player = p;
+	}
+
+	/**
+	 * Checks each player once, however many slots changed during the tick.
+	 */
+	public static void detectChanged()
+	{
+		if (CHANGED.isEmpty())
+		{
+			return;
+		}
+
+		EntityPlayerMP[] players = CHANGED.toArray(new EntityPlayerMP[0]);
+		CHANGED.clear();
+
+		for (EntityPlayerMP player : players)
+		{
+			if (!player.hasDisconnected())
+			{
+				detect(player, ItemStack.EMPTY, 0);
+			}
+		}
 	}
 
 	public static void detect(EntityPlayerMP player, ItemStack item, int sourceTask)
@@ -72,7 +100,7 @@ public class FTBQuestsInventoryListener implements IContainerListener
 	@Override
 	public void sendAllContents(Container container, NonNullList<ItemStack> itemsList)
 	{
-		detect(player, ItemStack.EMPTY, 0);
+		CHANGED.add(player);
 	}
 
 	@Override
@@ -80,7 +108,7 @@ public class FTBQuestsInventoryListener implements IContainerListener
 	{
 		if (!stack.isEmpty() && container.getSlot(index).inventory == player.inventory)
 		{
-			detect(player, ItemStack.EMPTY, 0);
+			CHANGED.add(player);
 		}
 	}
 

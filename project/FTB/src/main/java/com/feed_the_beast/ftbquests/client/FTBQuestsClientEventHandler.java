@@ -58,6 +58,12 @@ public class FTBQuestsClientEventHandler
 	private static ObservationTask currentlyObserving = null;
 	private static int currentlyObservingTime = 0;
 
+	/**
+	 * Text of the pinned quests. Rebuilt a few times a second rather than on every frame.
+	 */
+	private static List<String> pinnedText = null;
+	private static int pinnedTextAge = 0;
+
 	private static void addModel(Item item, String variant)
 	{
 		ModelLoader.setCustomModelResourceLocation(item, 0, new ModelResourceLocation(item.getRegistryName(), variant));
@@ -142,6 +148,7 @@ public class FTBQuestsClientEventHandler
 	@SubscribeEvent
 	public static void onFileCacheClear(ClearFileCacheEvent event)
 	{
+		pinnedText = null;
 		observationTasks = null;
 	}
 
@@ -174,6 +181,11 @@ public class FTBQuestsClientEventHandler
 	public static void onClientTick(TickEvent.ClientTickEvent event)
 	{
 		Minecraft mc = Minecraft.getMinecraft();
+
+		if (event.phase == TickEvent.Phase.END && ++pinnedTextAge >= 5)
+		{
+			pinnedText = null;
+		}
 
 		if (event.phase == TickEvent.Phase.START && mc.world != null && ClientQuestFile.existsWithTeam())
 		{
@@ -255,75 +267,13 @@ public class FTBQuestsClientEventHandler
 
 		if (!ClientQuestFile.INSTANCE.pinnedQuests.isEmpty())
 		{
-			List<String> list = new ArrayList<>();
-			boolean first = true;
-
-			if (ClientQuestFile.INSTANCE.pinnedQuests.contains(1))
+			if (pinnedText == null)
 			{
-				for (Chapter chapter : ClientQuestFile.INSTANCE.chapters)
-				{
-					for (Quest quest : chapter.quests)
-					{
-						if (!quest.isComplete(ClientQuestFile.INSTANCE.self) && quest.canStartTasks(ClientQuestFile.INSTANCE.self))
-						{
-							if (first)
-							{
-								first = false;
-							}
-							else
-							{
-								list.add("");
-							}
-
-							list.add(TextFormatting.BOLD + mc.fontRenderer.trimStringToWidth(quest.getTitle(), 160) + " " + TextFormatting.DARK_AQUA + quest.getRelativeProgress(ClientQuestFile.INSTANCE.self) + "%");
-
-							for (Task task : quest.tasks)
-							{
-								if (!task.isComplete(ClientQuestFile.INSTANCE.self))
-								{
-									list.add(TextFormatting.GRAY + mc.fontRenderer.trimStringToWidth(task.getTitle(), 160) + " " + TextFormatting.GREEN + ClientQuestFile.INSTANCE.self.getTaskData(task).getProgressString() + "/" + task.getMaxProgressString());
-								}
-							}
-						}
-					}
-				}
+				pinnedText = getPinnedText(mc);
+				pinnedTextAge = 0;
 			}
-			else
-			{
-				for (int q : ClientQuestFile.INSTANCE.pinnedQuests)
-				{
-					Quest quest = ClientQuestFile.INSTANCE.getQuest(q);
 
-					if (quest != null)
-					{
-						if (first)
-						{
-							first = false;
-						}
-						else
-						{
-							list.add("");
-						}
-
-						if (quest.isComplete(ClientQuestFile.INSTANCE.self))
-						{
-							list.add(TextFormatting.BOLD.toString() + TextFormatting.GREEN + mc.fontRenderer.trimStringToWidth(quest.getTitle(), 160) + TextFormatting.DARK_GREEN + " 100%");
-						}
-						else
-						{
-							list.add(TextFormatting.BOLD + mc.fontRenderer.trimStringToWidth(quest.getTitle(), 160) + " " + TextFormatting.DARK_AQUA + quest.getRelativeProgress(ClientQuestFile.INSTANCE.self) + "%");
-
-							for (Task task : quest.tasks)
-							{
-								if (!task.isComplete(ClientQuestFile.INSTANCE.self))
-								{
-									list.add(TextFormatting.GRAY + mc.fontRenderer.trimStringToWidth(task.getTitle(), 160) + " " + TextFormatting.GREEN + ClientQuestFile.INSTANCE.self.getTaskData(task).getProgressString() + "/" + task.getMaxProgressString());
-								}
-							}
-						}
-					}
-				}
-			}
+			List<String> list = pinnedText;
 
 			if (!list.isEmpty())
 			{
@@ -350,5 +300,80 @@ public class FTBQuestsClientEventHandler
 				GlStateManager.popMatrix();
 			}
 		}
+	}
+
+	private static List<String> getPinnedText(Minecraft mc)
+	{
+		List<String> list = new ArrayList<>();
+		boolean first = true;
+
+		if (ClientQuestFile.INSTANCE.pinnedQuests.contains(1))
+		{
+			for (Chapter chapter : ClientQuestFile.INSTANCE.chapters)
+			{
+				for (Quest quest : chapter.quests)
+				{
+					if (!quest.isComplete(ClientQuestFile.INSTANCE.self) && quest.canStartTasks(ClientQuestFile.INSTANCE.self))
+					{
+						if (first)
+						{
+							first = false;
+						}
+						else
+						{
+							list.add("");
+						}
+
+						list.add(TextFormatting.BOLD + mc.fontRenderer.trimStringToWidth(quest.getTitle(), 160) + " " + TextFormatting.DARK_AQUA + quest.getRelativeProgress(ClientQuestFile.INSTANCE.self) + "%");
+
+						for (Task task : quest.tasks)
+						{
+							if (!task.isComplete(ClientQuestFile.INSTANCE.self))
+							{
+								list.add(TextFormatting.GRAY + mc.fontRenderer.trimStringToWidth(task.getTitle(), 160) + " " + TextFormatting.GREEN + ClientQuestFile.INSTANCE.self.getTaskData(task).getProgressString() + "/" + task.getMaxProgressString());
+							}
+						}
+					}
+				}
+			}
+		}
+		else
+		{
+			for (int q : ClientQuestFile.INSTANCE.pinnedQuests)
+			{
+				Quest quest = ClientQuestFile.INSTANCE.getQuest(q);
+
+				if (quest != null)
+				{
+					if (first)
+					{
+						first = false;
+					}
+					else
+					{
+						list.add("");
+					}
+
+					if (quest.isComplete(ClientQuestFile.INSTANCE.self))
+					{
+						list.add(TextFormatting.BOLD.toString() + TextFormatting.GREEN + mc.fontRenderer.trimStringToWidth(quest.getTitle(), 160) + TextFormatting.DARK_GREEN + " 100%");
+					}
+					else
+					{
+						list.add(TextFormatting.BOLD + mc.fontRenderer.trimStringToWidth(quest.getTitle(), 160) + " " + TextFormatting.DARK_AQUA + quest.getRelativeProgress(ClientQuestFile.INSTANCE.self) + "%");
+
+						for (Task task : quest.tasks)
+						{
+							if (!task.isComplete(ClientQuestFile.INSTANCE.self))
+							{
+								list.add(TextFormatting.GRAY + mc.fontRenderer.trimStringToWidth(task.getTitle(), 160) + " " + TextFormatting.GREEN + ClientQuestFile.INSTANCE.self.getTaskData(task).getProgressString() + "/" + task.getMaxProgressString());
+							}
+						}
+					}
+				}
+			}
+		}
+
+		return list;
 	}
 }

@@ -172,6 +172,29 @@ public final class TransferNetwork {
             if (!allowed.contains(request.slot) || !seen.add(request.slot)) return false;
         return !seen.isEmpty();
     }
+    /** The drawers read for the recipes on one JEI page, which all ask in the same tick. */
+    private static final class Reading {
+        final EntityPlayerMP player;final Container container;final int tick;final DrawerTransfer.Stock stock;
+        Reading(EntityPlayerMP player,Container container,int tick,DrawerTransfer.Stock stock) {
+            this.player=player;this.container=container;this.tick=tick;this.stock=stock;
+        }
+    }
+    // Weak, so that it never holds a tile or a player after its tick.
+    private static java.lang.ref.WeakReference<Reading> reading=new java.lang.ref.WeakReference<>(null);
+    private static void preview(EntityPlayerMP player,Container container,net.minecraft.util.math.BlockPos anchor,Fill message) {
+        Reading read=reading.get();
+        int tick=player.server.getTickCounter();
+        if(read==null || read.player!=player || read.container!=container || read.tick!=tick) {
+            read=new Reading(player,container,tick,new DrawerTransfer.Stock(
+                    DrawerNetwork.sources(player,PipeNetwork.drawers(player.world,anchor).controller)));
+            reading=new java.lang.ref.WeakReference<>(read);
+        }
+        ItemStack[] inventory=new ItemStack[36];
+        for (int i=0;i<36;i++) inventory[i]=player.inventory.getStackInSlot(i).copy();
+        List<Integer> missingSlots=new ArrayList<>();
+        String error=DrawerTransfer.preview(container,message.requests,inventory,read.stock,missingSlots);
+        CHANNEL.sendTo(new PreviewResult(message.window,message.token,error,missingSlots),player);
+    }
     private static void apply(EntityPlayerMP player,Fill message) {
         Container container=player.openContainer;
         if (player.isSpectator() || player.isDead || container==null || container.windowId!=message.window
@@ -179,17 +202,16 @@ public final class TransferNetwork {
         try {
             net.minecraft.util.math.BlockPos anchor=TransferProfiles.anchor(container);
             if (anchor==null || player.getDistanceSq(anchor)>64 || !player.world.isBlockLoaded(anchor)) return;
+            if(message.preview) {
+                preview(player,container,anchor,message);
+                return;
+            }
+            reading=new java.lang.ref.WeakReference<>(null);
             PipeNetwork.Drawers connection = PipeNetwork.drawers(player.world, anchor);
             net.minecraft.tileentity.TileEntity controller = connection.controller;
             List<DrawerTransfer.Source> sources=DrawerNetwork.sources(player,controller);
             ItemStack[] inventory=new ItemStack[36];
             for (int i=0;i<36;i++) inventory[i]=player.inventory.getStackInSlot(i).copy();
-            if(message.preview) {
-                List<Integer> missingSlots=new ArrayList<>();
-                String error=DrawerTransfer.preview(container,message.requests,inventory,sources,missingSlots);
-                CHANNEL.sendTo(new PreviewResult(message.window,message.token,error,missingSlots),player);
-                return;
-            }
             java.util.function.Consumer<ItemStack> recovery=stack -> {
                 if (!player.inventory.addItemStackToInventory(stack) && !stack.isEmpty()) player.dropItem(stack,false);
             };

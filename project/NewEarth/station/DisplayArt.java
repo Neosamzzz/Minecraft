@@ -40,7 +40,12 @@ final class DisplayArt {
     private final DynamicTexture texture;
     private final ResourceLocation key;
     private Graphics2D g;
+    /** The station's plan on an empty page. It never changes and takes longer to draw than all the rest. */
+    private BufferedImage hull;
     private String previous;
+    private long checked = Long.MIN_VALUE;
+    /** When any page was last painted. Pages due together take turns over the next frames. */
+    private static long painted;
     /** Where the text column starts, and the baseline of its next row. */
     private int column, row;
 
@@ -107,12 +112,24 @@ final class DisplayArt {
             a = new DisplayArt(page, width);
             cache.put(k, a);
         }
-        String state = state(page);
-        if (!state.equals(a.previous)) {
-            a.paint();
-            a.previous = state;
-        }
+        a.refresh();
         Minecraft.getMinecraft().getTextureManager().bindTexture(a.key);
+    }
+
+    /** Readings change with the ticks, so many screens and frames share one look at them. */
+    private void refresh() {
+        net.minecraft.world.World world = Minecraft.getMinecraft().world;
+        long tick = world == null ? Long.MIN_VALUE : world.getTotalWorldTime();
+        if (previous != null && tick == checked) return;
+        String state = state(page);
+        if (!state.equals(previous)) {
+            long now = System.nanoTime();
+            if (previous != null && now - painted < 10_000_000L) return;
+            painted = now;
+            paint();
+            previous = state;
+        }
+        checked = tick;
     }
 
     /** Everything that can change the picture of this page. */
@@ -474,22 +491,16 @@ final class DisplayArt {
     /** The real plan at one scale, north up. Crew and craft stand where they are. */
     private void plan() {
         double k = 138 / 450.;
-        band(PLATE, 405, 72, k);
-        band(PLATE, 210, 46, k);
-        AffineTransform origin = g.getTransform();
-        for (int i = 0; i < 8; i++) {
-            fill(PLATE, -5, (int)(-400 * k), 10, (int)(360 * k));
-            fill(LINE, -5, (int)(-372 * k), 1, (int)(142 * k));
-            fill(LINE, 4, (int)(-372 * k), 1, (int)(142 * k));
-            g.rotate(Math.PI / 4);
+        AffineTransform place = g.getTransform();
+        if (hull == null) {
+            structure(k);
+            hull = new BufferedImage(width, H, BufferedImage.TYPE_INT_RGB);
+            hull.setData(pixels.getRaster());
+        } else {
+            g.setTransform(new AffineTransform());
+            g.drawImage(hull, 0, 0, null);
+            g.setTransform(place);
         }
-        g.setTransform(origin);
-        for (int[] r : BuildProjection.ROOMS)
-            fill(LINE, (int)Math.round((r[1] - r[4] / 2.) * k), (int)Math.round((r[3] - r[6] / 2.) * k),
-                    Math.max(3, (int)Math.round(r[4] * k)), Math.max(3, (int)Math.round(r[6] * k)));
-        for (int radius : new int[]{441, 369, 233, 187}) ring(DUST, 0, 0, (int)Math.round(radius * k), radius == 441 ? 3 : 1);
-        disk(PLATE, 0, 0, 17);
-        ring(BONE, 0, 0, 17, 3);
         LiftLink.Project p = LiftLink.snapshot;
         if (p != null) for (String flight : p.flights) {
             String[] at = flight.replaceAll("^.* {2}", "").split(" / ");
@@ -509,6 +520,25 @@ final class DisplayArt {
             disk(INK, u, w, 9);
             disk(ORANGE, u, w, 6);
         }
+    }
+
+    private void structure(double k) {
+        band(PLATE, 405, 72, k);
+        band(PLATE, 210, 46, k);
+        AffineTransform origin = g.getTransform();
+        for (int i = 0; i < 8; i++) {
+            fill(PLATE, -5, (int)(-400 * k), 10, (int)(360 * k));
+            fill(LINE, -5, (int)(-372 * k), 1, (int)(142 * k));
+            fill(LINE, 4, (int)(-372 * k), 1, (int)(142 * k));
+            g.rotate(Math.PI / 4);
+        }
+        g.setTransform(origin);
+        for (int[] r : BuildProjection.ROOMS)
+            fill(LINE, (int)Math.round((r[1] - r[4] / 2.) * k), (int)Math.round((r[3] - r[6] / 2.) * k),
+                    Math.max(3, (int)Math.round(r[4] * k)), Math.max(3, (int)Math.round(r[6] * k)));
+        for (int radius : new int[]{441, 369, 233, 187}) ring(DUST, 0, 0, (int)Math.round(radius * k), radius == 441 ? 3 : 1);
+        disk(PLATE, 0, 0, 17);
+        ring(BONE, 0, 0, 17, 3);
     }
 
     private void band(Color c, int radius, int across, double k) {

@@ -20,6 +20,8 @@ final class Globe {
     private static final double[] LIGHT = {-.42, .74, .52};
     private static final Map<OrbitSurface, CompletableFuture<int[]>> loaded = new EnumMap<>(OrbitSurface.class);
 
+    private static final Map<OrbitSurface, double[]> shapes = new EnumMap<>(OrbitSurface.class);
+
     private Globe() { }
 
     /** Decoded away from the render thread. Until then the globe is a plain sphere. */
@@ -155,24 +157,36 @@ final class Globe {
         return .87 + .07 * s * Math.sin(2 * a + 1) + .06 * s * Math.cos(3 * a - 4 * polar);
     }
 
+    /** Direction times relief, and light, of every point on a globe. Only its place and size change between frames. */
+    private static double[] relief(OrbitSurface body) {
+        return shapes.computeIfAbsent(body, w -> {
+            double[] shape = new double[(LAT + 1) * (LON + 1) * 4];
+            for (int j = 0, p = 0; j <= LAT; j++) for (int i = 0; i <= LON; i++, p += 4) {
+                double a = 2 * Math.PI * i / LON, polar = Math.PI * j / LAT;
+                // The middle of the panorama is north.
+                double[] n = lean(-Math.sin(a) * Math.sin(polar), Math.cos(polar), Math.cos(a) * Math.sin(polar));
+                double k = lump(w, a, polar);
+                for (int c = 0; c < 3; c++) shape[p + c] = n[c] * k;
+                shape[p + 3] = light(n);
+            }
+            return shape;
+        });
+    }
+
     static void draw(BufferBuilder b, OrbitSurface body, double x, double y, double z, double r, boolean near) {
         int[] rgb = colours(body);
+        double[] shape = relief(body);
         int step = near ? 1 : 2;
         double[][] ring = new double[2][LON / step * 5 + 5];
         for (int j = 0; j <= LAT; j += step) {
             double[] row = ring[j / step & 1], last = ring[(j / step & 1) ^ 1];
-            double polar = Math.PI * j / LAT;
             for (int i = 0; i <= LON; i += step) {
-                double a = 2 * Math.PI * i / LON;
-                // The middle of the panorama is north.
-                double[] n = lean(-Math.sin(a) * Math.sin(polar), Math.cos(polar), Math.cos(a) * Math.sin(polar));
-                double k = r * lump(body, a, polar);
-                int p = i / step * 5;
-                row[p] = x + n[0] * k;
-                row[p + 1] = y + n[1] * k;
-                row[p + 2] = z + n[2] * k;
+                int p = i / step * 5, q = (j * (LON + 1) + i) * 4;
+                row[p] = x + shape[q] * r;
+                row[p + 1] = y + shape[q + 1] * r;
+                row[p + 2] = z + shape[q + 2] * r;
                 row[p + 3] = rgb == null ? 0x4f7f95 : rgb[j * LON + i % LON];
-                row[p + 4] = light(n);
+                row[p + 4] = shape[q + 3];
             }
             if (j == 0) continue;
             for (int i = 0; i < LON / step; i++) {

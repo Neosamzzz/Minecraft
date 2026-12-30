@@ -7,6 +7,7 @@ import org.objectweb.asm.tree.*;
 public final class EnvironmentTransformer implements IClassTransformer, Opcodes {
     public byte[] transform(String name, String transformedName, byte[] bytes) {
         if (bytes == null) return null;
+        if ("galaxyspace.core.events.GSEventHandler".equals(transformedName)) return plants(bytes);
         boolean handler = "com.mjr.extraplanets.handlers.MainHandlerServer".equals(transformedName);
         boolean modules = "com.mjr.extraplanets.items.armor.modules.ExtraPlanets_Modules".equals(transformedName);
         boolean provider = transformedName != null && transformedName.matches(
@@ -48,5 +49,20 @@ public final class EnvironmentTransformer implements IClassTransformer, Opcodes 
             throw new IllegalStateException("Unsupported EP environment target " + transformedName + ": " + changes);
         if (changes == 0) return bytes; // inherited provider temperature is adapted in body metadata
         ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_MAXS); node.accept(writer); return writer.toByteArray();
+    }
+
+    /** GS checks plants once per player and repeats the chunk tick each time. One pass per world replaces it. */
+    private static byte[] plants(byte[] bytes) {
+        ClassNode node = new ClassNode(); new ClassReader(bytes).accept(node, 0);
+        String event = "(Lnet/minecraftforge/event/entity/living/LivingEvent$LivingUpdateEvent;)V";
+        for (MethodNode method : node.methods) if (method.name.equals("onTickBlock") && method.desc.equals(event)) {
+            method.instructions.clear(); method.tryCatchBlocks.clear();
+            if (method.localVariables != null) method.localVariables.clear();
+            method.instructions.add(new VarInsnNode(ALOAD, 1));
+            method.instructions.add(new MethodInsnNode(INVOKESTATIC, "newearth/PlantDecay", "tick", event, false));
+            method.instructions.add(new InsnNode(RETURN));
+            ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_MAXS); node.accept(writer); return writer.toByteArray();
+        }
+        throw new IllegalStateException("Unsupported GS plant check");
     }
 }

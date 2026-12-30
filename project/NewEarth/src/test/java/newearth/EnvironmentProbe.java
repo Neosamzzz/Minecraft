@@ -66,6 +66,7 @@ public final class EnvironmentProbe implements Opcodes {
         for (String id : new String[] {"iodide_salt", "potassium_iodide", "geiger_counter", "anti_radiation", "oxygen_tank_very_heavy_full"})
             check(!ContentPruning.retiredItem(id), "Retain useful environment processing " + id);
         exerciseHandler(head, chest, legs, feet);
+        plantDecay();
         verifyInstalled();
         arrivalPersistence();
         arrivalLoadBudget();
@@ -159,11 +160,46 @@ public final class EnvironmentProbe implements Opcodes {
         check(type.getField("commands").getInt(null) == 0, "EP emergency-kit command injection is removed");
     }
 
+    private static void plantDecay() throws Exception {
+        for (int x = -10; x <= 10; x++) for (int z = -10; z <= 10; z++) {
+            int visits = 0;
+            for (long time = 1000; time < 1000 + PlantDecay.CYCLE; time++) if (PlantDecay.due(x, z, time)) visits++;
+            check(visits == 1, "Every loaded chunk has one plant check per cycle");
+        }
+        for (long time = 0; time < PlantDecay.CYCLE; time++) {
+            int busy = 0;
+            for (int x = -10; x <= 10; x++) for (int z = -10; z <= 10; z++) if (PlantDecay.due(x, z, time)) busy++;
+            check(busy >= 25 && busy <= 31, "Plant checks spread evenly over ticks: " + busy);
+        }
+        try (InputStream input = EnvironmentProbe.class.getResourceAsStream("/galaxyspace/core/events/GSEventHandler.class")) {
+            verifyPlants(read(input));
+        }
+    }
+
+    private static void verifyPlants(byte[] original) throws Exception {
+        String name = "galaxyspace.core.events.GSEventHandler";
+        byte[] patched = new EnvironmentTransformer().transform(name, name, original);
+        ClassNode node = new ClassNode(); new ClassReader(patched).accept(node, ClassReader.EXPAND_FRAMES);
+        for (MethodNode method : node.methods) if (method.name.equals("onTickBlock")) {
+            new Analyzer<>(new BasicVerifier()).analyze(node.name, method);
+            int calls = 0;
+            for (AbstractInsnNode instruction : method.instructions.toArray()) if (instruction instanceof MethodInsnNode) {
+                check(((MethodInsnNode) instruction).owner.equals("newearth/PlantDecay"), "GS no longer ticks chunks per player");
+                calls++;
+            }
+            check(calls == 1 && method.visibleAnnotations != null, "The GS event still reaches one plant pass");
+            return;
+        }
+        throw new AssertionError("Missing GS plant event");
+    }
+
     private static void verifyInstalled() throws Exception {
         String runtime = System.getenv("NEWEARTH_RUNTIME_MODS");
         if (runtime == null || runtime.isEmpty()) { System.out.println("Installed EP environment checks skipped; set NEWEARTH_RUNTIME_MODS"); return; }
         boolean found = false; int thermalMethods = 0, handlerMethods = 0;
         for (File file : new File(runtime).listFiles()) if (file.getName().endsWith(".jar")) try (JarFile jar = new JarFile(file)) {
+            JarEntry plants = jar.getJarEntry("galaxyspace/core/events/GSEventHandler.class");
+            if (plants != null) try (InputStream input = jar.getInputStream(plants)) { verifyPlants(read(input)); }
             if (jar.getJarEntry("com/mjr/extraplanets/ExtraPlanets.class") == null) continue;
             found = true; EnvironmentTransformer transformer = new EnvironmentTransformer();
             Enumeration<JarEntry> entries = jar.entries();

@@ -3,13 +3,18 @@ package newearth.storage;
 import galaxyspace.systems.SolarSystem.planets.overworld.recipes.AssemblyRecipes;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import micdoodle8.mods.galacticraft.api.recipe.CircuitFabricatorRecipes;
 import micdoodle8.mods.galacticraft.api.recipe.CompressorRecipes;
 import micdoodle8.mods.galacticraft.api.recipe.ShapedRecipesGC;
 import micdoodle8.mods.galacticraft.api.recipe.ShapelessOreRecipeGC;
 import micdoodle8.mods.galacticraft.core.util.RecipeUtil;
 import net.minecraft.inventory.ISidedInventory;
+import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.crafting.IRecipe;
 import net.minecraft.util.EnumFacing;
@@ -21,6 +26,7 @@ import net.minecraftforge.oredict.OreDictionary;
 public final class ProcessingPort implements IItemHandler {
     private static final String GC = "micdoodle8.mods.galacticraft.core.tile.";
     private static final String GS = "galaxyspace.systems.SolarSystem.planets.overworld.tile.";
+    private static final Map<List<Object[]>, Map<Long, List<Object[]>>> USES = Collections.synchronizedMap(new IdentityHashMap<>());
     private final ISidedInventory inventory;
     private final int first, size;
     private final IItemHandler original;
@@ -96,7 +102,7 @@ public final class ProcessingPort implements IItemHandler {
         List<Object[]> recipes = first == 3 ? Recipes.PRESS : first == 6 ? Recipes.ASSEMBLY : Recipes.CIRCUIT;
         ItemStack[] before = new ItemStack[size];
         for (int i = 0; i < size; i++) before[i] = getStackInSlot(i + 1);
-        Plan plan = arrange(recipes, before, stack, inventory.getInventoryStackLimit());
+        Plan plan = arrange(using(recipes, stack), before, stack, inventory.getInventoryStackLimit());
         if (plan == null) return stack;
         if (!simulate) {
             for (int i = 0; i < size; i++)
@@ -125,6 +131,23 @@ public final class ProcessingPort implements IItemHandler {
         return ingredient instanceof ItemStack && !((ItemStack) ingredient).isEmpty()
                 && OreDictionary.itemMatches((ItemStack) ingredient, stack, false)
                 && RecipeUtil.areItemStackTagsEqual((ItemStack) ingredient, stack);
+    }
+
+    /** Recipes with a place for this item, in their original order. Automation asks about the same few items all the time. */
+    static List<Object[]> using(List<Object[]> recipes, ItemStack stack) {
+        if (stack.hasTagCompound()) return recipes;
+        Map<Long, List<Object[]>> known = USES.computeIfAbsent(recipes, r -> new ConcurrentHashMap<>());
+        long key = (long) Item.getIdFromItem(stack.getItem()) << 32 | stack.getMetadata() & 0xffffffffL;
+        List<Object[]> found = known.get(key);
+        if (found != null) return found;
+        found = new ArrayList<>();
+        for (Object[] recipe : recipes) for (Object ingredient : recipe) if (matches(ingredient, stack)) {
+            found.add(recipe);
+            break;
+        }
+        if (known.size() >= 4096) known.clear(); // worn tools have many damage values
+        known.put(key, found);
+        return found;
     }
 
     // A partial order can fit several recipes (e.g. coal for steel or a coal plate).

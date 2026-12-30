@@ -126,10 +126,35 @@ public final class DrawerTransferProbe {
         nasaContainers(unsafe);
         check(Class.forName("newearth.client.DrawerTransferJei$Bridge").newInstance() instanceof TransferNetwork.ClientBridge,
                 "Client network proxy loads without optional JEI classes on the test runtime");
+        sharedStock();
         installedJei();
         manualStackTake();
         automationReserve(unsafe);
         System.out.println("Drawer recipe transfer: "+checks+" checks passed (isolated; no game or save modified)");
+    }
+    /** All recipes on a JEI page share one reading of the drawers. */
+    private static void sharedStock() {
+        ItemStackHandler drawers=new ItemStackHandler(3);
+        drawers.setStackInSlot(0,stone(10));drawers.setStackInSlot(1,new ItemStack(Items.STICK,5));drawers.setStackInSlot(2,stone(4));
+        AliasDrawer compact=new AliasDrawer(19);
+        List<DrawerTransfer.Source> sources=new ArrayList<>(DrawerTransfer.automationSources(compact,0,new int[]{1,9}));
+        for(int i=0;i<3;i++)sources.add(new DrawerTransfer.Source(drawers,i));
+        DrawerTransfer.Stock stock=new DrawerTransfer.Stock(sources);
+        List<List<DrawerTransfer.Request>> page=Arrays.asList(
+                Arrays.asList(request(0,stone(12)),request(1,new ItemStack(Items.STICK,4))),
+                Arrays.asList(request(0,stone(13)),request(1,new ItemStack(Items.STICK))),
+                Arrays.asList(request(0,new ItemStack(Blocks.IRON_BLOCK)),request(1,new ItemStack(Items.IRON_INGOT))),
+                Arrays.asList(request(0,new ItemStack(Items.IRON_INGOT,10)),request(1,new ItemStack(Blocks.IRON_BLOCK))),
+                Arrays.asList(request(0,new ItemStack(Items.DIAMOND)),request(1,stone(1))));
+        for(int round=0;round<3;round++)for(List<DrawerTransfer.Request> recipe:page) {
+            List<Integer> shared=new ArrayList<>(),alone=new ArrayList<>();
+            String first=DrawerTransfer.preview(new Bench(2),recipe,player(),stock,shared);
+            String second=DrawerTransfer.preview(new Bench(2),recipe,player(),sources,alone);
+            check(Objects.equals(first,second)&&shared.equals(alone),"Recipes sharing a reading get the answer they would get alone");
+        }
+        check(DrawerTransfer.preview(new Bench(2),page.get(0),player(),stock,null)==null
+                &&DrawerTransfer.preview(new Bench(2),page.get(1),player(),stock,null)!=null,"One recipe never spends the stock shown to another");
+        check(drawers.getStackInSlot(0).getCount()==10&&compact.units==19,"Previews leave the drawers alone");
     }
     private static void maximumTransfers() {
         Bench bench=new Bench(5);ItemStack[] inventory=player();

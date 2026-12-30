@@ -18,12 +18,15 @@ import static org.lwjgl.opengl.GL15.*;
 import static org.lwjgl.opengl.GL20.*;
 import static org.lwjgl.opengl.GL30.*;
 
-/** One animated texture per frame. Let each vanilla item transform orient a single plane. */
+/** One animated texture, redrawn at most 30 times a second. Let each vanilla item transform orient a single plane. */
 final class CoreParticles {
     private static final int RES = 512;
+    /** A little under a thirtieth of a second, so that a 60 Hz screen settles on every other frame. */
+    private static final long INTERVAL = 30_000_000L;
     private int vao, vbo, fbo, canvas, count, flow, light;
     private int axis, weight, plane;
     private int sprite, rimIcon, lastDraw = -1;
+    private long drawn;
     private CoreBezel bezel;
     private final FloatBuffer matrix = BufferUtils.createFloatBuffer(16);
 
@@ -203,6 +206,9 @@ final class CoreParticles {
     // Shared by the two sides, UI, held items and frames. Accumulate outside the pack's entity pass.
     void prepare(int frame, float time) throws IOException {
         if (lastDraw!=frame-1) return;
+        long now = System.nanoTime();
+        if (sprite!=0 && now-drawn<INTERVAL) return;
+        drawn = now;
         int unit = glGetInteger(GL_ACTIVE_TEXTURE);
         glActiveTexture(GL_TEXTURE0);
         int bound = glGetInteger(GL_TEXTURE_BINDING_2D);

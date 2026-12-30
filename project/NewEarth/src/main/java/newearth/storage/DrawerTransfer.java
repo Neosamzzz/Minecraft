@@ -31,6 +31,10 @@ public final class DrawerTransfer {
             int available=Math.max(0,stored-reserve);
             return available==0?ItemStack.EMPTY:handler.extractItem(slot,Math.min(amount,available),true);
         }
+        /** The item kept in a snapshot, whatever is left of it. Null when only the real handler can tell. */
+        private ItemStack kind() {
+            return handler instanceof SnapshotHandler?((SnapshotHandler)handler).prototypes[slot]:null;
+        }
     }
     static List<Source> automationSources(IItemHandler handler, int first, int[] rates) {
         int maxRate = 0;
@@ -85,9 +89,10 @@ public final class DrawerTransfer {
     static int maximumBatches(Container container,List<Request> requests,ItemStack[] inventory,List<Source> sources) {
         // Filtering oversized alternatives can change which existing input is returned to the backpack.
         // Feasibility is therefore not necessarily monotonic, so a binary search can miss a valid maximum.
+        Stock stock=new Stock(sources);
         for(int batches=64;batches>=1;batches--) {
             List<Request> batch=scaled(requests,batches);
-            if(batch!=null && preview(container,batch,inventory,sources)==null)return batches;
+            if(batch!=null && preview(container,batch,inventory,stock,null)==null)return batches;
         }
         return 0;
     }
@@ -107,23 +112,44 @@ public final class DrawerTransfer {
     }
     /** All allocation and rollback run on snapshots; previews never extract from real drawers or write slots. */
     public static String preview(Container container,List<Request> requests,ItemStack[] inventory,List<Source> sources) {
-        return preview(container,requests,inventory,sources,null);
+        return preview(container,requests,inventory,new Stock(sources),null);
     }
     static String preview(Container container,List<Request> requests,ItemStack[] inventory,List<Source> sources,Collection<Integer> missing) {
-        Map<IItemHandler,SnapshotHandler> snapshots=new IdentityHashMap<>();List<Source> copied=new ArrayList<>();
-        for(Source source:sources) {
-            SnapshotHandler handler=snapshots.get(source.handler);
-            if(handler==null){handler=new SnapshotHandler(source.handler);snapshots.put(source.handler,handler);}
-            handler.capture(source);
-            copied.add(new Source(handler,source.slot,source.reserve,source.unit));
+        return preview(container,requests,inventory,new Stock(sources),missing);
+    }
+    static String preview(Container container,List<Request> requests,ItemStack[] inventory,Stock stock,Collection<Integer> missing) {
+        return transfer(container,requests,inventory,stock.sources(),stack->{throw new IllegalStateException("Snapshot rollback failed");},false,missing);
+    }
+    /** What the drawers held at one moment. Every preview draws on its own copy, so one reading serves them all. */
+    static final class Stock {
+        private final List<Source> read=new ArrayList<>();
+        Stock(List<Source> sources) {
+            Map<IItemHandler,SnapshotHandler> snapshots=new IdentityHashMap<>();
+            for(Source source:sources) {
+                SnapshotHandler handler=snapshots.get(source.handler);
+                if(handler==null){handler=new SnapshotHandler(source.handler);snapshots.put(source.handler,handler);}
+                handler.capture(source);
+                read.add(new Source(handler,source.slot,source.reserve,source.unit));
+            }
         }
-        return transfer(container,requests,inventory,copied,stack->{throw new IllegalStateException("Snapshot rollback failed");},false,missing);
+        private List<Source> sources() {
+            Map<IItemHandler,SnapshotHandler> copies=new IdentityHashMap<>();List<Source> result=new ArrayList<>(read.size());
+            for(Source source:read) {
+                SnapshotHandler handler=copies.get(source.handler);
+                if(handler==null){handler=new SnapshotHandler((SnapshotHandler)source.handler);copies.put(source.handler,handler);}
+                result.add(new Source(handler,source.slot,source.reserve,source.unit));
+            }
+            return result;
+        }
     }
     private static final class SnapshotHandler implements IItemHandler {
         final ItemStack[] prototypes;final long[] counts;final int[] units;long shared;boolean fractional;
         SnapshotHandler(IItemHandler original) {
             prototypes=new ItemStack[original.getSlots()];Arrays.fill(prototypes,ItemStack.EMPTY);
             counts=new long[prototypes.length];units=new int[prototypes.length];
+        }
+        SnapshotHandler(SnapshotHandler read) {
+            prototypes=read.prototypes;units=read.units;counts=read.counts.clone();shared=read.shared;fractional=read.fractional;
         }
         void capture(Source source) {
             ItemStack stack = source.handler.extractItem(source.slot, Integer.MAX_VALUE, true).copy();
@@ -210,6 +236,11 @@ public final class DrawerTransfer {
             if(committing)DrawerReturns.end(container);
         }
     }
+    /** How many of this stack fill the input, or -1 if it does not belong there. */
+    private static int required(Request request,ItemStack stack) {
+        for (ItemStack wanted:request.alternatives) if (matches(wanted,stack)) return wanted.getCount();
+        return -1;
+    }
     private static boolean allocate(Container container,List<Request> order,int index,ItemStack[] inventory,
             Map<Integer,ItemStack> targets,List<Source> sources,List<Withdrawal> withdrawals,Consumer<ItemStack> recovery,int[] budget) {
         if (index==order.size()) return true;
@@ -217,12 +248,15 @@ public final class DrawerTransfer {
         Request request=order.get(index); Slot slot=container.getSlot(request.slot);
         ItemStack old=targets.get(request.slot);
         if (request.alternatives.isEmpty()) return allocate(container,order,index+1,inventory,targets,sources,withdrawals,recovery,budget);
+        // Only stacks this input can use are copied and compared. A large network holds mostly others.
         List<ItemStack> candidates=new ArrayList<>();
-        if (!old.isEmpty()) candidates.add(old.copy());
-        for (ItemStack stack:inventory) if (!stack.isEmpty()) candidates.add(stack.copy());
+        if (required(request,old)>=0) candidates.add(old.copy());
+        for (ItemStack stack:inventory) if (required(request,stack)>=0) candidates.add(stack.copy());
         for (Source source:sources) {
+            ItemStack kind=source.kind();
+            if (kind!=null && required(request,kind)<0) continue;
             ItemStack stack=source.handler.getStackInSlot(source.slot);
-            if (!stack.isEmpty()) candidates.add(stack.copy());
+            if (required(request,stack)>=0) candidates.add(stack.copy());
         }
         List<ItemStack> tried=new ArrayList<>();
         for (ItemStack candidate:candidates) {
@@ -230,17 +264,16 @@ public final class DrawerTransfer {
             boolean duplicate=false; for (ItemStack previous:tried) duplicate |= exact(previous,candidate);
             if (duplicate) continue; tried.add(candidate.copy());
             if (!old.isEmpty() && !exact(old,candidate)) continue;
-            int required=-1;
-            for (ItemStack wanted:request.alternatives) if (matches(wanted,candidate)) {
-                required=wanted.getCount();break;
-            }
-            if (required<0 || required>Math.min(slot.getItemStackLimit(candidate),candidate.getMaxStackSize())) continue;
+            int required=required(request,candidate);
+            if (required>Math.min(slot.getItemStackLimit(candidate),candidate.getMaxStackSize())) continue;
             int remaining=Math.max(0,required-(old.isEmpty()?0:old.getCount()));
             ItemStack[] saved=copy(inventory); int mark=withdrawals.size();
             for (ItemStack stack:inventory) if (exact(stack,candidate) && remaining>0) {
                 int count=Math.min(remaining,stack.getCount()); stack.shrink(count); remaining-=count;
             }
             for (Source source:sources) if (remaining>0) {
+                ItemStack kind=source.kind();
+                if (kind!=null && !exact(kind,candidate)) continue;
                 ItemStack peek=source.peek(remaining);
                 if (!exact(peek,candidate)) continue;
                 ItemStack taken=source.handler.extractItem(source.slot,Math.min(remaining,peek.getCount()),false);

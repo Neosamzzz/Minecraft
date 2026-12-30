@@ -116,9 +116,18 @@ final class PipeProbe {
                 }
             });
         }
+        /** One regular turn of every network. */
         void tick(PipeTile... pipes) {
             time += 8;
+            for (PipeTile pipe : pipes) pipe.schedule = new PipeNetwork.Schedule();
             for (PipeTile pipe : pipes) pipe.update();
+        }
+        /** Single world ticks, as in the game. */
+        void run(int ticks, PipeTile... pipes) {
+            for (int i = 0; i < ticks; i++) {
+                time++;
+                for (PipeTile pipe : pipes) pipe.update();
+            }
         }
     }
 
@@ -152,6 +161,8 @@ final class PipeProbe {
         storageOnly();
         drawerBoundary();
         distribution();
+        schedule();
+        conservation();
         machines();
         processingInputs();
         recovery();
@@ -556,6 +567,127 @@ final class PipeProbe {
             check(furnace.getStackInSlot(0).getCount()==1, "Three simultaneous inlets serve three different furnaces");
     }
 
+    private static void schedule() {
+        Grid g = new Grid();
+        PipeTile a = g.pipe(C,PIPE), b = g.pipe(C.east(),PIPE);
+        int[] looks = {0};
+        long[] turn = {-1};
+        ItemStackHandler in = new ItemStackHandler(1) {
+            @Override public ItemStack extractItem(int slot, int amount, boolean simulate) {
+                if (simulate) { looks[0]++; turn[0] = g.time; }
+                return super.extractItem(slot,amount,simulate);
+            }
+        };
+        ItemStackHandler out = stock(0);
+        in.setStackInSlot(0,new ItemStack(Items.IRON_INGOT,64));
+        g.inventory(C.west(),EAST,in);
+        g.inventory(b.getPos().east(),WEST,out);
+        mount(a,WEST,PipePort.INPUT);
+        mount(b,EAST,PipePort.OUTPUT);
+        g.run(8,a,b);
+        int early = out.getStackInSlot(0).getCount();
+        g.run(160,a,b);
+        check(out.getStackInSlot(0).getCount() == early + 20, "A busy inlet still moves one item every eight ticks");
+        check(a.lights() != 0 && b.lights() != 0, "Continuous traffic stays lit");
+        out.setStackInSlot(0,new ItemStack(Items.IRON_INGOT,64));
+        g.run(64,a,b);
+        looks[0] = 0;
+        g.run(320,a,b);
+        check(looks[0] == 10, "A blocked network looks every 32 ticks: " + looks[0]);
+        // A distant part of the network frees up without a notice, then with one.
+        out.setStackInSlot(0,ItemStack.EMPTY);
+        g.run(32,a,b);
+        check(!out.getStackInSlot(0).isEmpty(), "A resting network resumes on its own");
+        out.setStackInSlot(0,new ItemStack(Items.IRON_INGOT,64));
+        g.run(100,a,b);
+        out.setStackInSlot(0,ItemStack.EMPTY);
+        PIPE.onNeighborChange(g,b.getPos(),b.getPos().east());
+        g.run(8,a,b);
+        check(out.getStackInSlot(0).getCount() == 1, "An emptied chest wakes its network for the next regular turn");
+        out.setStackInSlot(0,new ItemStack(Items.IRON_INGOT,64));
+        g.run(100,a,b);
+        looks[0] = 0;
+        for (int i = 0; i < 80; i++) {
+            PIPE.onNeighborChange(g,a.getPos(),a.getPos().west());
+            g.run(1,a,b);
+        }
+        check(looks[0] <= 11, "A machine that reports every tick cannot make its network run faster: " + looks[0]);
+
+        // Two networks near each other do not share a tick.
+        long first = turn[0] & 7;
+        BlockPos other = C.up(4);
+        PipeTile c = g.pipe(other,PIPE);
+        long[] seen = {-1};
+        g.inventory(other.west(),EAST,new ItemStackHandler(1) {
+            { setStackInSlot(0,new ItemStack(Items.COAL,64)); }
+            @Override public ItemStack extractItem(int slot, int amount, boolean simulate) {
+                if (simulate) seen[0] = g.time;
+                return super.extractItem(slot,amount,simulate);
+            }
+        });
+        g.inventory(other.east(),WEST,new ItemStackHandler(4));
+        mount(c,WEST,PipePort.INPUT);
+        mount(c,EAST,PipePort.OUTPUT);
+        g.run(40,c);
+        check((seen[0] & 7) != first, "Separate networks work on different ticks");
+
+        // Cutting a network leaves both halves running.
+        g.inventory(b.getPos().north(),SOUTH,stock(20));
+        mount(b,NORTH,PipePort.INPUT);
+        ItemStackHandler near = stock(0);
+        g.inventory(a.getPos().north(),SOUTH,near);
+        mount(a,NORTH,PipePort.OUTPUT);
+        g.run(16,a,b);
+        mount(a,EAST,PipePort.ANCHOR);
+        near.setStackInSlot(0,ItemStack.EMPTY);
+        out.setStackInSlot(0,ItemStack.EMPTY);
+        g.run(80,a,b);
+        check(near.getStackInSlot(0).getCount() >= 9 && out.getStackInSlot(0).getCount() >= 9, "Both halves of a cut network keep working");
+    }
+
+    /** Random sources, limits and refusals: no item may appear or vanish on any tick. */
+    private static void conservation() {
+        Random random = new Random(58);
+        for (int round = 0; round < 60; round++) {
+            Grid g = new Grid();
+            PipeTile[] pipes = new PipeTile[6];
+            for (int i = 0; i < pipes.length; i++) pipes[i] = g.pipe(C.east(i),PIPE);
+            List<ItemStackHandler> all = new ArrayList<>();
+            for (int i = 0; i < pipes.length; i++) for (EnumFacing face : new EnumFacing[]{UP,DOWN,NORTH}) {
+                int kind = random.nextInt(4);
+                if (kind == 0) continue;
+                boolean input = kind == 1, fickle = random.nextInt(6) == 0;
+                ItemStackHandler handler = new ItemStackHandler(1 + random.nextInt(5)) {
+                    @Override public int getSlotLimit(int slot) { return input ? 64 : 12; }
+                    @Override public ItemStack insertItem(int slot, ItemStack stack, boolean simulate) {
+                        return !simulate && fickle && !input ? stack : super.insertItem(slot,stack,simulate);
+                    }
+                };
+                if (input) for (int slot = 0; slot < handler.getSlots(); slot++)
+                    handler.setStackInSlot(slot,new ItemStack(random.nextBoolean() ? Items.COAL : Items.IRON_INGOT,1 + random.nextInt(30)));
+                all.add(handler);
+                g.inventory(pipes[i].getPos().offset(face),face.getOpposite(),handler);
+                mount(pipes[i],face,input ? PipePort.INPUT : PipePort.OUTPUT);
+            }
+            int coal = total(all,pipes,Items.COAL), iron = total(all,pipes,Items.IRON_INGOT);
+            for (int tick = 0; tick < 300; tick++) {
+                if (random.nextInt(9) == 0) PIPE.onNeighborChange(g,pipes[random.nextInt(6)].getPos(),C);
+                g.run(1,pipes);
+                if (total(all,pipes,Items.COAL) != coal || total(all,pipes,Items.IRON_INGOT) != iron)
+                    throw new AssertionError("Items changed in round " + round + " at tick " + tick);
+            }
+            checks++;
+        }
+    }
+    private static int total(List<ItemStackHandler> handlers, PipeTile[] pipes, Item item) {
+        int count = 0;
+        for (ItemStackHandler handler : handlers) for (int i = 0; i < handler.getSlots(); i++)
+            if (handler.getStackInSlot(i).getItem() == item) count += handler.getStackInSlot(i).getCount();
+        for (PipeTile pipe : pipes) for (EnumFacing face : EnumFacing.VALUES)
+            if (pipe.pending(face).getItem() == item) count += pipe.pending(face).getCount();
+        return count;
+    }
+
     private static void processingInputs() {
         ItemStack coal = new ItemStack(Items.COAL), iron = new ItemStack(Items.IRON_INGOT);
         Object[] plate = new Object[9];
@@ -567,6 +699,26 @@ final class PipeProbe {
         ProcessingPort.Plan full = ProcessingPort.arrange(recipes, empty, batch, 64);
         check(full.accepted == 9 && Arrays.stream(full.grid).allMatch(s -> s.getCount() == 1),
                 "Nine coal reach nine different slots");
+        Random random = new Random(7);
+        Item[] kinds = {Items.COAL, Items.IRON_INGOT, Items.QUARTZ, Items.GOLD_INGOT, Items.DIAMOND};
+        List<Object[]> many = new ArrayList<>();
+        for (int i = 0; i < 120; i++) {
+            Object[] recipe = new Object[9];
+            for (int j = 0; j < 9; j++) if (random.nextInt(3) > 0) recipe[j] = random.nextInt(4) > 0 ? new ItemStack(kinds[random.nextInt(5)])
+                    : Arrays.asList(new ItemStack(kinds[random.nextInt(5)]), new ItemStack(kinds[random.nextInt(5)]));
+            many.add(recipe);
+        }
+        for (int i = 0; i < 400; i++) {
+            ItemStack[] grid = empty.clone();
+            for (int j = 0; j < 2; j++) if (random.nextBoolean()) grid[random.nextInt(9)] = new ItemStack(kinds[random.nextInt(5)], 1 + random.nextInt(9));
+            ItemStack next = new ItemStack(kinds[random.nextInt(5)], 1 + random.nextInt(64));
+            ProcessingPort.Plan all = ProcessingPort.arrange(many, grid, next, 64);
+            ProcessingPort.Plan some = ProcessingPort.arrange(ProcessingPort.using(many, next), grid, next, 64);
+            check((all == null) == (some == null), "The recipe index accepts the same items");
+            if (all == null) continue;
+            check(all.accepted == some.accepted, "The recipe index accepts the same amount");
+            for (int j = 0; j < 9; j++) check(ItemStack.areItemStacksEqual(all.grid[j], some.grid[j]), "The recipe index plans the same grid");
+        }
         check(batch.getCount() == 9 && Arrays.stream(empty).allMatch(ItemStack::isEmpty), "Planning has no side effects");
         ItemStack[] partial = empty.clone();
         partial[7] = new ItemStack(Items.COAL, 2);

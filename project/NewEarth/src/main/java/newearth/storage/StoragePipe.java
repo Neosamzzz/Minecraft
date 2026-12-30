@@ -357,6 +357,13 @@ public class StoragePipe extends Block implements IPartialSealableBlock {
         }
     }
 
+    /** Neighbouring inventories report every change here, so a resting network need not poll them. */
+    @Override public void onNeighborChange(IBlockAccess access, BlockPos pos, BlockPos neighbor) {
+        if (!(access instanceof World) || ((World) access).isRemote) return;
+        PipeTile pipe = tile(access, pos);
+        if (pipe != null) pipe.schedule.wake(((World) access).getTotalWorldTime());
+    }
+
     @Override public boolean hasTileEntity(IBlockState state) { return true; }
     @Override public TileEntity createTileEntity(World world, IBlockState state) { return new PipeTile(); }
 
@@ -368,7 +375,7 @@ public class StoragePipe extends Block implements IPartialSealableBlock {
         private final ItemStack[] held = new ItemStack[6];
         int[] slotCursors;
         int outputCursor;
-        long lastScan = Long.MIN_VALUE;
+        PipeNetwork.Schedule schedule = new PipeNetwork.Schedule();
         private boolean loggedFailure;
         private boolean creativeBreak;
 
@@ -421,6 +428,7 @@ public class StoragePipe extends Block implements IPartialSealableBlock {
             if (world == null) return;
             lit = 0;
             until = null;
+            schedule.wake(world.getTotalWorldTime());
             markDirty();
             sync();
         }
@@ -523,7 +531,7 @@ public class StoragePipe extends Block implements IPartialSealableBlock {
             if (world == null || world.isRemote || isInvalid()) return;
             long time = world.getTotalWorldTime();
             expire(time);
-            if (mounts == 0 || time % 8 != 0 || lastScan == time || partsOnly(world.getBlockState(pos))) return;
+            if (mounts == 0 || !schedule.due(time) || partsOnly(world.getBlockState(pos))) return;
             for (EnumFacing face : EnumFacing.VALUES) if (part(face) == PipePort.INPUT) {
                 try {
                     PipeNetwork.transfer(world, pos, time);

@@ -14,6 +14,65 @@ import net.minecraftforge.items.IItemHandler;
 /** Optional Storage Drawers bridge. Traversal follows its six-neighbour network and controller bounds. */
 public final class DrawerNetwork {
     private static final String PREFIX = "com.jaquadro.minecraft.storagedrawers.";
+    /** What a tile class is to Storage Drawers. Pipes ask on every pass, so each class is examined once. */
+    private static final class Endpoint {
+        final boolean controller;
+        final Method position, target;
+        Endpoint(Class<?> type) {
+            controller = is(type, "block.tile.TileEntityController");
+            Method position = null, target = null;
+            if (!controller && is(type, "block.tile.TileEntitySlave")) try {
+                position = type.getMethod("getControllerPos");
+                target = type.getMethod("getController");
+            } catch (ReflectiveOperationException error) {
+                throw new IllegalStateException("无法读取抽屉控制器", error);
+            }
+            this.position = position;
+            this.target = target;
+        }
+    }
+    private static final ClassValue<Endpoint> ENDPOINT = new ClassValue<Endpoint>() {
+        @Override protected Endpoint computeValue(Class<?> type) { return new Endpoint(type); }
+    };
+    private static final ClassValue<Method> ACCEPTS = new ClassValue<Method>() {
+        @Override protected Method computeValue(Class<?> type) {
+            try {
+                return type.getMethod("isValidSlave", BlockPos.class);
+            } catch (ReflectiveOperationException error) {
+                throw new IllegalStateException("无法读取抽屉控制器", error);
+            }
+        }
+    };
+    /** The Storage Drawers classes and methods used by a scan. */
+    private static final class Api {
+        static Api loaded;
+        final Class<?> networked, drawers, fractional;
+        final Object config;
+        final Method io, range, sealed, group, order, drawer, rate, access, room;
+        Api() throws ReflectiveOperationException {
+            config = Class.forName(PREFIX + "StorageDrawers").getField("config").get(null);
+            io = config.getClass().getMethod("allowControllerIO");
+            range = config.getClass().getMethod("getControllerRange");
+            networked = Class.forName(PREFIX + "api.storage.INetworked");
+            drawers = Class.forName(PREFIX + "block.tile.TileEntityDrawers");
+            fractional = Class.forName(PREFIX + "api.storage.IFractionalDrawer");
+            Class<?> groupType = Class.forName(PREFIX + "api.storage.IDrawerGroup");
+            sealed = drawers.getMethod("isSealed");
+            group = drawers.getMethod("getGroup");
+            order = groupType.getMethod("getAccessibleDrawerSlots");
+            drawer = groupType.getMethod("getDrawer", int.class);
+            rate = fractional.getMethod("getConversionRate");
+            room = Class.forName(PREFIX + "api.storage.IDrawer").getMethod("getRemainingCapacity");
+            access = Class.forName(PREFIX + "security.SecurityManager").getMethod("hasAccess",
+                    com.mojang.authlib.GameProfile.class, Class.forName(PREFIX + "api.storage.attribute.IProtectable"));
+        }
+        static Api get() throws ReflectiveOperationException {
+            Api api = loaded;
+            if (api == null) loaded = api = new Api();
+            return api;
+        }
+    }
+
     public static boolean hasEndpoint(World world, BlockPos anchor) {
         try {
             return PipeNetwork.drawers(world, anchor).controller != null;
@@ -24,17 +83,20 @@ public final class DrawerNetwork {
     }
 
     static boolean isEndpoint(TileEntity tile) {
-        return tile != null && (is(tile, "block.tile.TileEntityController") || is(tile, "block.tile.TileEntitySlave"));
+        if (tile == null) return false;
+        Endpoint endpoint = ENDPOINT.get(tile.getClass());
+        return endpoint.controller || endpoint.target != null;
     }
 
     static TileEntity resolveEndpoint(World world, TileEntity tile) {
-        if (is(tile, "block.tile.TileEntityController")) return tile;
+        Endpoint endpoint = ENDPOINT.get(tile.getClass());
+        if (endpoint.controller) return tile;
         try {
-            Object linkedPos = tile.getClass().getMethod("getControllerPos").invoke(tile);
+            Object linkedPos = endpoint.position.invoke(tile);
             if (!(linkedPos instanceof BlockPos) || !world.isBlockLoaded((BlockPos) linkedPos)) return null;
-            Object linked = tile.getClass().getMethod("getController").invoke(tile);
-            if (!(linked instanceof TileEntity) || !(Boolean) linked.getClass()
-                    .getMethod("isValidSlave", BlockPos.class).invoke(linked, tile.getPos())) return null;
+            Object linked = endpoint.target.invoke(tile);
+            if (!(linked instanceof TileEntity)
+                    || !(Boolean) ACCEPTS.get(linked.getClass()).invoke(linked, tile.getPos())) return null;
             return (TileEntity) linked;
         } catch (ReflectiveOperationException error) {
             throw new IllegalStateException("无法读取抽屉控制器", error);
@@ -44,23 +106,10 @@ public final class DrawerNetwork {
         List<DrawerTransfer.Source> result = new ArrayList<>();
         if (controller == null) return result;
         try {
-            Class<?> storage = Class.forName(PREFIX + "StorageDrawers");
-            Object config = storage.getField("config").get(null);
-            if (!(Boolean) config.getClass().getMethod("allowControllerIO").invoke(config))
+            Api api = Api.get();
+            if (!(Boolean) api.io.invoke(api.config))
                 throw new IllegalArgumentException("抽屉控制器的物品输入输出已关闭");
-            int range = ((Number) config.getClass().getMethod("getControllerRange").invoke(config)).intValue();
-            Class<?> networked = Class.forName(PREFIX + "api.storage.INetworked");
-            Class<?> protectable = Class.forName(PREFIX + "api.storage.attribute.IProtectable");
-            Class<?> drawers = Class.forName(PREFIX + "block.tile.TileEntityDrawers");
-            Class<?> groupType = Class.forName(PREFIX + "api.storage.IDrawerGroup");
-            Class<?> fractional = Class.forName(PREFIX + "api.storage.IFractionalDrawer");
-            Method sealed = drawers.getMethod("isSealed");
-            Method getGroup = drawers.getMethod("getGroup");
-            Method drawerOrder = groupType.getMethod("getAccessibleDrawerSlots");
-            Method getDrawer = groupType.getMethod("getDrawer", int.class);
-            Method conversionRate = fractional.getMethod("getConversionRate");
-            Method access = Class.forName(PREFIX + "security.SecurityManager").getMethod("hasAccess",
-                    com.mojang.authlib.GameProfile.class, protectable);
+            int range = ((Number) api.range.invoke(api.config)).intValue();
             com.mojang.authlib.GameProfile profile = player.getGameProfile();
             World world = controller.getWorld(); BlockPos root = controller.getPos();
             Set<BlockPos> seen = new HashSet<>(); Queue<BlockPos> queue = new ArrayDeque<>();
@@ -70,19 +119,19 @@ public final class DrawerNetwork {
                 BlockPos pos = queue.remove();
                 if (Math.abs(pos.getX()-root.getX()) > range || Math.abs(pos.getY()-root.getY()) > range
                         || Math.abs(pos.getZ()-root.getZ()) > range || !world.isBlockLoaded(pos)) continue;
-                if (!networked.isInstance(world.getBlockState(pos).getBlock())) continue;
+                if (!api.networked.isInstance(world.getBlockState(pos).getBlock())) continue;
                 TileEntity tile = world.getTileEntity(pos);
-                if (drawers.isInstance(tile) && (Boolean) access.invoke(null, profile, tile)
-                        && !(Boolean) sealed.invoke(tile)) {
+                if (api.drawers.isInstance(tile) && (Boolean) api.access.invoke(null, profile, tile)
+                        && !(Boolean) api.sealed.invoke(tile)) {
                     IItemHandler handler = tile.getCapability(CapabilityItemHandler.ITEM_HANDLER_CAPABILITY, null);
                     if (handler != null) {
                         // Slot zero is virtual insertion; fractional cells share one underlying stock.
-                        Object group = getGroup.invoke(tile);
-                        int[] order = (int[]) drawerOrder.invoke(group);
+                        Object group = api.group.invoke(tile);
+                        int[] order = (int[]) api.order.invoke(group);
                         int[] rates=new int[handler.getSlots()-1];Arrays.fill(rates,1);
                         for(int i=0;i<rates.length&&i<order.length;i++) {
-                            Object drawer = getDrawer.invoke(group, order[i]);
-                            if (fractional.isInstance(drawer)) rates[i] = ((Number) conversionRate.invoke(drawer)).intValue();
+                            Object drawer = api.drawer.invoke(group, order[i]);
+                            if (api.fractional.isInstance(drawer)) rates[i] = ((Number) api.rate.invoke(drawer)).intValue();
                         }
                         List<DrawerTransfer.Source> cells=DrawerTransfer.automationSources(handler,1,rates);
                         for(int i=0;i<cells.size()&&i<order.length;i++){cells.get(i).origin=tile;cells.get(i).drawerIndex=order[i];}
@@ -105,15 +154,13 @@ public final class DrawerNetwork {
         if(world==null || world!=player.world || tile.isInvalid() || !world.isBlockLoaded(tile.getPos())
                 || world.getTileEntity(tile.getPos())!=tile)return stack;
         try {
-            Class<?> protectable=Class.forName(PREFIX+"api.storage.attribute.IProtectable");
-            if(!(Boolean)Class.forName(PREFIX+"security.SecurityManager").getMethod("hasAccess",com.mojang.authlib.GameProfile.class,protectable)
-                    .invoke(null,player.getGameProfile(),tile) || (Boolean)tile.getClass().getMethod("isSealed").invoke(tile))return stack;
-            Class<?> groupType=Class.forName(PREFIX+"api.storage.IDrawerGroup"),drawerType=Class.forName(PREFIX+"api.storage.IDrawer");
-            Object group=tile.getClass().getMethod("getGroup").invoke(tile);
-            Object drawer=groupType.getMethod("getDrawer",int.class).invoke(group,source.drawerIndex);
+            Api api=Api.get();
+            if(!(Boolean)api.access.invoke(null,player.getGameProfile(),tile) || (Boolean)api.sealed.invoke(tile))return stack;
+            Object group=api.group.invoke(tile);
+            Object drawer=api.drawer.invoke(group,source.drawerIndex);
             // getRemainingCapacity excludes void-upgrade overflow; refunds must not be discarded by a void drawer.
-            int capacity=((Number)drawerType.getMethod("getRemainingCapacity").invoke(drawer)).intValue();
-            int[] order=(int[])groupType.getMethod("getAccessibleDrawerSlots").invoke(group);
+            int capacity=((Number)api.room.invoke(drawer)).intValue();
+            int[] order=(int[])api.order.invoke(group);
             IItemHandler handler=tile.getCapability(CapabilityItemHandler.ITEM_HANDLER_CAPABILITY,null);
             if(handler==null || capacity<=0)return stack;
             for(int i=0;i<order.length;i++)if(order[i]==source.drawerIndex) {
@@ -127,8 +174,8 @@ public final class DrawerNetwork {
         }
         return stack;
     }
-    private static boolean is(Object object, String suffix) {
-        for (Class<?> type = object.getClass(); type != null; type = type.getSuperclass())
+    private static boolean is(Class<?> type, String suffix) {
+        for (; type != null; type = type.getSuperclass())
             if (type.getName().equals(PREFIX + suffix)) return true;
         return false;
     }

@@ -166,6 +166,8 @@ public class AssemblyStationTile extends TileEntity implements ISidedInventory, 
         return Manufacturing.own("tier" + tier + "_rocket");
     }
     private ItemStack findMatchingRecipe() {
+        // Every rocket fills all the input slots.
+        for (int slot = 0; slot < INPUT_SLOTS; slot++) if (inventory[slot].isEmpty()) return ItemStack.EMPTY;
         for (int tier : new int[] {7, 9, 10}) {
             java.util.List<ItemStack> parts = inputs(tier);
             boolean matches = true;

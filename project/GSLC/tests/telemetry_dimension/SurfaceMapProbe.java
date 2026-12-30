@@ -35,10 +35,11 @@ public class SurfaceMapProbe {
         @Override public long func_82737_E() { return tick; }
     }
     public static class Texture extends DynamicTexture {
-        int[] data;int uploads;
+        int[] data;int uploads;boolean deleted;
         public Texture() { super(352,352); }
         @Override public int[] func_110565_c() { return data; }
         @Override public void func_110564_a() { uploads++; }
+        @Override public void func_147631_c() { deleted=true; }
     }
     static DrawGameScreen screen(ClientWorld world) throws Exception {
         DrawGameScreen screen=alloc(DrawGameScreen.class);
@@ -108,15 +109,21 @@ public class SurfaceMapProbe {
             if(m.getName().contains("skipPredictedMap"))blocked=true;
         }
         check(ready&&blocked,"Actual GC map pipeline not intercepted");
-        Texture texture=alloc(Texture.class);texture.data=new int[size*size];DrawGameScreen.reusableMap=texture;
+        List<Texture> made=new ArrayList<>();
+        Field textures=Class.forName("galaxyspace.core.telemetry.SurfaceMapClient").getDeclaredField("textures");textures.setAccessible(true);
+        textures.set(null,(java.util.function.Supplier<DynamicTexture>)() -> {
+            try { Texture t=alloc(Texture.class);t.data=new int[352*352];made.add(t);return t; }
+            catch(Exception e) { throw new IllegalStateException(e); }
+        });
         // Two simultaneously visible screens share a world but have different map centres.
         earth.chunks.chunks.put(1L<<32,moon.chunks.func_186026_b(0,0));
         DrawGameScreen a=screen(earth),b=screen(earth);
         b.driver.func_174878_a(new BlockPos(192,64,176));
         Method prepare=null;for(Method m:screen.getDeclaredMethods())if(m.getName().contains("prepareSurfaceMap")){prepare=m;m.setAccessible(true);}
         org.spongepowered.asm.mixin.injection.callback.CallbackInfo ci=new org.spongepowered.asm.mixin.injection.callback.CallbackInfo("doDraw",false);
-        prepare.invoke(a,2,0F,ci);check(texture.uploads==0,"Other page touched satellite texture");
+        prepare.invoke(a,2,0F,ci);check(made.isEmpty(),"Other page touched satellite texture");
         prepare.invoke(a,1,0F,ci);check(a.mapDone,"Map page was not made ready");
+        Texture texture=made.get(0);check(DrawGameScreen.reusableMap==texture,"GC does not bind this screen's texture");
         int firstUploads=texture.uploads;
         prepare.invoke(a,1,0F,ci);check(texture.uploads==firstUploads,"Same-frame render reuploaded unchanged data");
         for(long tick=2;tick<86;tick+=2){earth.tick=tick;prepare.invoke(a,1,0F,ci);}
@@ -125,9 +132,13 @@ public class SurfaceMapProbe {
         check(earthColour!=blank,"First completed scan was not displayed");
         check(texture.uploads==firstUploads+1,"Completed scan did not upload exactly once");
         for(long tick=0;tick<=86;tick+=2){earth.tick=tick;prepare.invoke(b,1,0F,ci);}
-        int moonColour=texture.data[0];check(earthColour!=moonColour,"Two screens shared cached terrain");
-        prepare.invoke(a,1,0F,ci);check(texture.data[0]==earthColour,"Second screen overwrote first screen texture");
-        firstUploads=texture.uploads;
+        Texture other=made.get(1);check(DrawGameScreen.reusableMap==other,"Second screen has no texture of its own");
+        int moonColour=other.data[0];check(earthColour!=moonColour,"Two screens shared cached terrain");
+        firstUploads=texture.uploads;int secondUploads=other.uploads;
+        for(int frame=0;frame<50;frame++){prepare.invoke(a,1,0F,ci);prepare.invoke(b,1,0F,ci);}
+        check(texture.data[0]==earthColour,"Second screen overwrote first screen texture");
+        check(texture.uploads==firstUploads&&other.uploads==secondUploads,"Two screens in view upload on every frame");
+        prepare.invoke(a,1,0F,ci);check(DrawGameScreen.reusableMap==texture,"First screen lost its texture");
         int reads=SurfaceChunk.reads;
         ((SurfaceChunk)earth.chunks.func_186026_b(0,0)).surface=Blocks.field_150348_b.func_176223_P();
         for(long tick=88;tick<600;tick+=2){earth.tick=tick;prepare.invoke(a,1,0F,ci);}
@@ -156,7 +167,8 @@ public class SurfaceMapProbe {
         cancel.invoke(a,cancelInfo);check(cancelInfo.isCancelled(),"Old Overworld prediction/request pipeline still runs");
         DrawGameScreen otherSession=screen(world(0,Blocks.field_150348_b.func_176223_P()));
         prepare.invoke(otherSession,1,0F,ci);
-        check(texture.data[0]==blank,"New world with same dimension reused old session terrain");
+        check(((Texture)DrawGameScreen.reusableMap).data[0]==blank,"New world with same dimension reused old session terrain");
+        check(texture.deleted&&other.deleted,"Textures of the old world were not released");
         System.out.println("SURFACE_MAP_PASS checks="+checks+" simulated earth/moon/mars; real chunk/block APIs and injected GC entry point; negative coordinates, terrain edit, transparent block, unload, world/move reset, two-screen texture isolation, 30-second cycles, atomic frame updates, screen reload retention; no chunk generation");
     }
 }

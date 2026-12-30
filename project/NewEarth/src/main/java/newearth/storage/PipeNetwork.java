@@ -90,27 +90,96 @@ final class PipeNetwork {
         return network;
     }
 
-    static void transfer(World world, BlockPos origin, long time) {
-        PipeNetwork network = scan(world, origin);
-        for (PipeTile pipe : network.pipes.values()) pipe.lastScan = time;
-        if (network.incomplete || (network.outputs.isEmpty() && network.stores.isEmpty())) return;
-        // Controller slaves for one drawer network have a single destination. Keep the existing
-        // ambiguity check for different drawer networks, independently of ordinary inventories.
-        TileEntity controller = null;
-        for (End end : network.stores) {
-            if (!DrawerNetwork.isEndpoint(end.tile)) continue;
-            TileEntity target = DrawerNetwork.resolveEndpoint(world, end.tile);
-            if (target == null || (controller != null && controller != target)) return;
-            controller = target;
+    /**
+     * When a network works next, shared by its pipes. Each pass hands out a new one, so the halves of a
+     * divided network soon keep their own time. It never refers to a tile.
+     */
+    static final class Schedule {
+        static final int PERIOD = 8, LONGEST = 32;
+        private long next = Long.MIN_VALUE, turn = Long.MIN_VALUE;
+        private int idle;
+
+        boolean due(long time) {
+            // A world clock set back must not stop the network.
+            return time >= next || next - time > LONGEST;
         }
-        for (End end : network.inputs) {
-            if (end.pipe.isInvalid()) continue;
-            if (DrawerNetwork.isEndpoint(end.tile) && DrawerNetwork.resolveEndpoint(world, end.tile) == null) continue;
-            network.dispatch(end, time);
+
+        /** An inventory or a part has changed, so a resting network looks again at its next regular turn. */
+        void wake(long time) {
+            if (idle == 0) return;
+            idle = 0;
+            next = Math.min(next, time < turn ? turn : time + Math.floorMod(turn - time, PERIOD));
+        }
+
+        /** Networks take their turns on different ticks. One with nothing to move looks less and less often. */
+        private void after(long time, int resting, int phase) {
+            idle = resting;
+            turn = time + PERIOD - Math.floorMod(time + phase, PERIOD);
+            next = turn + (Math.min(LONGEST, PERIOD << Math.min(resting, 2)) - PERIOD);
         }
     }
 
-    private void dispatch(End source, long time) {
+    /** The far side of each target, looked up at most once while a source searches its slots. */
+    private static final class Openings {
+        private final List<End> targets;
+        private final IItemHandler[] handlers;
+        private final BitSet known = new BitSet();
+
+        Openings(List<End> targets) {
+            this.targets = targets;
+            handlers = new IItemHandler[targets.size()];
+        }
+
+        int accepting(ItemStack sample, int start) {
+            for (int i = 0; i < handlers.length; i++) {
+                int target = (start + i) % handlers.length;
+                if (!known.get(target)) {
+                    known.set(target);
+                    handlers[target] = targets.get(target).handler();
+                }
+                if (handlers[target] != null && ItemHandlerHelper.insertItem(handlers[target], sample.copy(), true).isEmpty())
+                    return target;
+            }
+            return -1;
+        }
+    }
+
+    static void transfer(World world, BlockPos origin, long time) {
+        PipeNetwork network = scan(world, origin);
+        int resting = 0;
+        for (PipeTile pipe : network.pipes.values()) resting = Math.max(resting, pipe.schedule.idle);
+        Schedule schedule = new Schedule();
+        for (PipeTile pipe : network.pipes.values()) pipe.schedule = schedule;
+        boolean moved = false;
+        try {
+            moved = network.dispatch(world, time);
+        } finally {
+            BlockPos first = network.inputs.isEmpty() ? origin : network.inputs.get(0).pipe.getPos();
+            schedule.after(time, moved ? 0 : resting + 1, first.hashCode());
+        }
+    }
+
+    private boolean dispatch(World world, long time) {
+        if (incomplete || (outputs.isEmpty() && stores.isEmpty())) return false;
+        // Controller slaves for one drawer network have a single destination. Keep the existing
+        // ambiguity check for different drawer networks, independently of ordinary inventories.
+        TileEntity controller = null;
+        for (End end : stores) {
+            if (!DrawerNetwork.isEndpoint(end.tile)) continue;
+            TileEntity target = DrawerNetwork.resolveEndpoint(world, end.tile);
+            if (target == null || (controller != null && controller != target)) return false;
+            controller = target;
+        }
+        boolean moved = false;
+        for (End end : inputs) {
+            if (end.pipe.isInvalid()) continue;
+            if (DrawerNetwork.isEndpoint(end.tile) && DrawerNetwork.resolveEndpoint(world, end.tile) == null) continue;
+            moved |= dispatch(end, time);
+        }
+        return moved;
+    }
+
+    private boolean dispatch(End source, long time) {
         PipeTile pipe = source.pipe;
         int index = source.face.getIndex();
         // All inlets take turns on the same output list, even when several send in one tick.
@@ -120,7 +189,7 @@ final class PipeNetwork {
         IItemHandler handler = null;
         int[] exposed = null, products = null;
         if (pending.isEmpty()) {
-            if (source.tile == null || source.tile.isInvalid()) return;
+            if (source.tile == null || source.tile.isInvalid()) return false;
             products = TransferProfiles.outputs(source.tile);
             if (products != null && source.tile instanceof ISidedInventory) {
                 ISidedInventory inventory = (ISidedInventory) source.tile;
@@ -131,40 +200,38 @@ final class PipeNetwork {
                 // Storage Drawers applies the shared reserve here, including compacting drawers.
                 handler = source.handler();
             }
-            if (handler == null) return;
+            if (handler == null) return false;
         }
         int slots = handler == null ? 1 : handler.getSlots();
-        if (slots <= 0) return;
+        if (slots <= 0) return false;
         int start = pipe.slotCursors[index] % slots;
+        boolean distribute = stores.isEmpty();
+        List<End> targets = distribute ? outputs : stores;
+        // Nothing changes until the move at the end, so a run of the same refused item is tried once.
+        Openings openings = new Openings(targets);
+        ItemStack refused = ItemStack.EMPTY;
         for (int offset = 0; offset < slots; offset++) {
             int slot = (start + offset) % slots;
             if (exposed != null && (slot >= exposed.length || !contains(products, exposed[slot]))) continue;
             ItemStack sample = handler == null ? pending : handler.extractItem(slot, 1, true);
-            if (sample.isEmpty()) continue;
-            boolean distribute = stores.isEmpty();
-            End target = distribute ? accepting(outputs, sample, first.outputCursor) : accepting(stores, sample, 0);
-            if (target == null) continue;
-            if (move(source, handler, slot, sample, target)) {
-                if (distribute) first.outputCursor = (outputs.indexOf(target) + 1) % outputs.size();
-                if (handler != null) pipe.slotCursors[index] = (slot + 1) % slots;
-                pulse(source, target, time);
+            if (sample.isEmpty() || ItemStack.areItemStacksEqual(sample, refused)) continue;
+            int target = openings.accepting(sample, distribute ? first.outputCursor : 0);
+            if (target < 0) {
+                refused = sample;
+                continue;
             }
-            return;
+            if (!move(source, handler, slot, sample, targets.get(target))) return false;
+            if (distribute) first.outputCursor = (target + 1) % outputs.size();
+            if (handler != null) pipe.slotCursors[index] = (slot + 1) % slots;
+            pulse(source, targets.get(target), time);
+            return true;
         }
+        return false;
     }
 
     private static boolean contains(int[] values, int value) {
         for (int candidate : values) if (value == candidate) return true;
         return false;
-    }
-
-    private static End accepting(List<End> targets, ItemStack sample, int start) {
-        for (int i = 0; i < targets.size(); i++) {
-            End end = targets.get((start + i) % targets.size());
-            IItemHandler handler = end.handler();
-            if (handler != null && ItemHandlerHelper.insertItem(handler, sample.copy(), true).isEmpty()) return end;
-        }
-        return null;
     }
 
     private static boolean move(End source, IItemHandler handler, int slot, ItemStack sample, End target) {

@@ -125,7 +125,9 @@ public final class ManufacturingTile extends TileEntityLockable implements ITick
         int limit = inputLimit();
         Manufacturing.Batch match = null;
         boolean full = false;
-        for (Manufacturing.Batch batch : Manufacturing.BATCHES) {
+        boolean stocked = false;
+        for (int slot = 0; slot < limit && !stocked; slot++) stocked = !inventory.get(slot).isEmpty();
+        if (stocked) for (Manufacturing.Batch batch : Manufacturing.BATCHES) {
             if (!batch.machine.equals(id)) continue;
             if (batch.debit(this, limit) == null) continue;
             if (outputFits(batch.output)) { match = batch; break; }
