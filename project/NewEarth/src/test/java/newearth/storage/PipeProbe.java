@@ -153,6 +153,7 @@ final class PipeProbe {
         drawerBoundary();
         distribution();
         machines();
+        processingInputs();
         recovery();
         models();
         for (String id : new String[]{StoragePipe.ID,StoragePipe.SEALED_ID}) {
@@ -553,6 +554,40 @@ final class PipeProbe {
         g.tick(c,b,a);
         for (TileEntityFurnace furnace : furnaces)
             check(furnace.getStackInSlot(0).getCount()==1, "Three simultaneous inlets serve three different furnaces");
+    }
+
+    private static void processingInputs() {
+        ItemStack coal = new ItemStack(Items.COAL), iron = new ItemStack(Items.IRON_INGOT);
+        Object[] plate = new Object[9];
+        Arrays.fill(plate, coal);
+        List<Object[]> recipes = Arrays.asList(plate, new Object[]{coal, iron, coal});
+        ItemStack[] empty = new ItemStack[9];
+        Arrays.fill(empty, ItemStack.EMPTY);
+        ItemStack batch = new ItemStack(Items.COAL, 9);
+        ProcessingPort.Plan full = ProcessingPort.arrange(recipes, empty, batch, 64);
+        check(full.accepted == 9 && Arrays.stream(full.grid).allMatch(s -> s.getCount() == 1),
+                "Nine coal reach nine different slots");
+        check(batch.getCount() == 9 && Arrays.stream(empty).allMatch(ItemStack::isEmpty), "Planning has no side effects");
+        ItemStack[] partial = empty.clone();
+        partial[7] = new ItemStack(Items.COAL, 2);
+        ProcessingPort.Plan steel = ProcessingPort.arrange(recipes, partial, iron, 64);
+        check(steel.grid[0].getCount() == 1 && steel.grid[1].getItem() == Items.IRON_INGOT
+                && steel.grid[2].getCount() == 1 && steel.grid[7].isEmpty(), "Reconsider compatible partial inputs");
+        check(ProcessingPort.arrange(recipes, steel.grid, new ItemStack(Items.DIAMOND), 64) == null,
+                "Unrelated input cannot replace an existing grid");
+        check(ProcessingPort.arrange(recipes, partial, iron.copy().setStackDisplayName("reserved"), 64) == null,
+                "Custom data on the input is not stripped");
+        ItemStack[] almost = empty.clone();
+        for (int i = 0; i < 9; i++) almost[i] = new ItemStack(Items.COAL, i == 7 ? 61 : 64);
+        ProcessingPort.Plan last = ProcessingPort.arrange(recipes, almost, batch, 64);
+        check(last.accepted == 3 && Arrays.stream(last.grid).allMatch(s -> s.getCount() == 64)
+                && ProcessingPort.arrange(recipes, last.grid, batch, 64) == null, "Bounded top-up with exact surplus");
+        ItemStack silicon = new ItemStack(Items.QUARTZ);
+        List<Object[]> wafer = Collections.singletonList(new Object[]{iron, silicon, silicon, coal, iron});
+        ItemStack[] circuit = new ItemStack[5];
+        Arrays.fill(circuit, ItemStack.EMPTY);
+        for (int i = 0; i < 2; i++) circuit = ProcessingPort.arrange(wafer, circuit, silicon, 64).grid;
+        check(circuit[1].getCount() == 1 && circuit[2].getCount() == 1, "Split silicon fills both wafer slots");
     }
 
     private static void machines() {

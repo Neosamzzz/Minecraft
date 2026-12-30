@@ -10,6 +10,8 @@ import org.objectweb.asm.tree.*;
 public final class ContentTransformer implements IClassTransformer, Opcodes {
     public byte[] transform(String name, String transformedName, byte[] bytes) {
         if (bytes == null) return null;
+        if ("micdoodle8.mods.galacticraft.core.tile.TileEntityInventory".equals(transformedName))
+            return routeMachineInputs(bytes);
         if ("com.feed_the_beast.mods.ftbultimine.shape.BlockMatcher".equals(transformedName))
             return matchPlanetVariants(bytes);
         if ("appeng.items.materials.ItemMaterial".equals(transformedName)) return filterAe2Materials(bytes);
@@ -253,6 +255,32 @@ public final class ContentTransformer implements IClassTransformer, Opcodes {
     }
 
     /** The port lives in a field because storage buses rescan whenever a face returns a different handler. */
+    // Wrap the handler once, before GC caches it for this face. Leave energy and fluids alone.
+    private static byte[] routeMachineInputs(byte[] bytes) {
+        ClassNode node = new ClassNode();
+        new ClassReader(bytes).accept(node, 0);
+        for (MethodNode method : node.methods) {
+            if (!method.name.equals("getCapability")) continue;
+            for (AbstractInsnNode step : method.instructions.toArray()) {
+                if (step.getOpcode() != INVOKESPECIAL) continue;
+                MethodInsnNode call = (MethodInsnNode) step;
+                if (!call.owner.equals("net/minecraftforge/items/wrapper/SidedInvWrapper")
+                        || !call.name.equals("<init>")) continue;
+                InsnList wrap = new InsnList();
+                wrap.add(new VarInsnNode(ALOAD, 0));
+                wrap.add(new VarInsnNode(ALOAD, 2));
+                wrap.add(new MethodInsnNode(INVOKESTATIC, "newearth/storage/ProcessingPort", "wrap",
+                        "(Lnet/minecraftforge/items/IItemHandler;Lnet/minecraft/inventory/ISidedInventory;"
+                        + "Lnet/minecraft/util/EnumFacing;)Lnet/minecraftforge/items/IItemHandler;", false));
+                method.instructions.insert(step, wrap);
+                ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+                node.accept(writer);
+                return writer.toByteArray();
+            }
+        }
+        throw new IllegalStateException("Unsupported GC inventory handler");
+    }
+
     private static byte[] shareInscriberFaces(byte[] bytes) {
         String port = "newearth$port", type = "newearth/compat/ae2/InscriberPort", handler = "Lnet/minecraftforge/items/IItemHandler;";
         ClassNode node = new ClassNode();
