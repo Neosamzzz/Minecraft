@@ -118,6 +118,7 @@ public final class EnergyStoreProbe {
         series();
         forgeEnergy();
         modern();
+        methane();
         return checks;
     }
 
@@ -203,13 +204,27 @@ public final class EnergyStoreProbe {
                 "The modern store supplies tier 2 power with its old capacity and output");
     }
 
+    /** The tanks only count amounts, so water stands in for both gases. */
+    private static void methane() {
+        micdoodle8.mods.galacticraft.planets.mars.tile.TileEntityMethaneSynthesizer machine = new micdoodle8.mods.galacticraft.planets.mars.tile.TileEntityMethaneSynthesizer();
+        net.minecraftforge.fluids.Fluid water = net.minecraftforge.fluids.FluidRegistry.WATER;
+        machine.gasTank2.fill(new net.minecraftforge.fluids.FluidStack(water, 10), true);
+        machine.gasTank.fill(new net.minecraftforge.fluids.FluidStack(water, 15), true);
+        check(!machine.canProcess(), "Methane waits for a full batch of hydrogen");
+        machine.gasTank.fill(new net.minecraftforge.fluids.FluidStack(water, 1), true);
+        check(machine.canProcess(), "16 mB of hydrogen starts a batch");
+        machine.doLiquefaction();
+        check(machine.gasTank.getFluidAmount() == 0 && machine.gasTank2.getFluidAmount() == 9, "A batch uses 16 mB of hydrogen");
+    }
+
     /** The other gas fuels and EP's two shading angles, as shipped. */
     private static void generators(File[] jars) throws Exception {
         String recipes = "galaxyspace.systems.SolarSystem.planets.overworld.recipes.CraftingRecipesOverworld";
+        String synthesizer = "micdoodle8.mods.galacticraft.planets.mars.tile.TileEntityMethaneSynthesizer";
         String solar = "com.mjr.extraplanets.tileEntities.machines.TileEntitySolar";
         int found = 0;
         for (File file : jars) try (JarFile jar = new JarFile(file)) {
-            for (String name : Arrays.asList(recipes, solar)) {
+            for (String name : Arrays.asList(recipes, solar, synthesizer)) {
                 JarEntry entry = jar.getJarEntry(name.replace('.', '/') + ".class");
                 if (entry == null) continue;
                 found++;
@@ -238,10 +253,10 @@ public final class EnergyStoreProbe {
                     check(drains.equals(Arrays.asList(1, 18, 3)), "Only hydrogen burns faster: " + drains);
                     check(burns.size() == 3 && burns.get("fluidLiquidMethane") == 8 && burns.get("LiquidEthaneMethane") == 20 && burns.get("HeliumHydrogen") == 50,
                             "Only liquid methane burns faster: " + burns);
-                } else check(divided == 2, "The ultimate panel looks for shade towards the sun");
+                } else if (name.equals(solar)) check(divided == 2, "The ultimate panel looks for shade towards the sun");
             }
         }
-        check(found == 2, "GS fuels and the EP panel are found");
+        check(found == 3, "GS fuels, the EP panel and the GC synthesizer are found");
     }
 
     private static void installed() throws Exception {

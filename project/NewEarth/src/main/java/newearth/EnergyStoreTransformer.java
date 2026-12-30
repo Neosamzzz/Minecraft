@@ -14,12 +14,13 @@ public final class EnergyStoreTransformer implements IClassTransformer, Opcodes 
     private static final String EMITTER = SOURCE + "$ForgeEmitter";
     private static final String EP_SOLAR = "com.mjr.extraplanets.tileEntities.machines.TileEntitySolar";
     private static final String GS_RECIPES = "galaxyspace.systems.SolarSystem.planets.overworld.recipes.CraftingRecipesOverworld";
+    private static final String SYNTHESIZER = "micdoodle8.mods.galacticraft.planets.mars.tile.TileEntityMethaneSynthesizer";
 
     @Override public byte[] transform(String name, String transformedName, byte[] bytes) {
         boolean store = MODULE.equals(transformedName) || MODERN.equals(transformedName);
         boolean source = SOURCE.equals(transformedName), emitter = EMITTER.equals(transformedName);
-        boolean solar = EP_SOLAR.equals(transformedName), fuels = GS_RECIPES.equals(transformedName);
-        if (bytes == null || !(store || source || emitter || solar || fuels)) return bytes;
+        boolean solar = EP_SOLAR.equals(transformedName), fuels = GS_RECIPES.equals(transformedName), methane = SYNTHESIZER.equals(transformedName);
+        if (bytes == null || !(store || source || emitter || solar || fuels || methane)) return bytes;
         ClassNode node = new ClassNode(); new ClassReader(bytes).accept(node, 0);
         if (solar) {
             scaleSolarGeneration(node);
@@ -28,6 +29,8 @@ public final class EnergyStoreTransformer implements IClassTransformer, Opcodes 
         } else if (fuels) {
             burnMoreHydrogen(node);
             burnLiquidMethaneFaster(node);
+        } else if (methane) {
+            requireFullHydrogen(node);
         } else {
             patchStorage(node, transformedName, store, source, emitter);
             if (MODERN.equals(transformedName)) raiseModernTier(node);
@@ -111,6 +114,20 @@ public final class EnergyStoreTransformer implements IClassTransformer, Opcodes 
             ((IntInsnNode) ticks).operand = 8; changes++;
         }
         if (changes != 1) throw new IllegalStateException("GalaxySpace liquid methane fuel changed");
+    }
+
+    /** A batch takes 16 mB, but GC started it with any hydrogen at all and charged only what was there. */
+    private static void requireFullHydrogen(ClassNode node) {
+        for (MethodNode method : node.methods) {
+            if (!method.name.equals("canProcess") || !method.desc.equals("()Z")) continue;
+            for (AbstractInsnNode step : method.instructions.toArray()) {
+                if (step.getOpcode() != IFLE || !(step.getPrevious() instanceof FieldInsnNode) || !((FieldInsnNode) step.getPrevious()).name.equals("amount")) continue;
+                method.instructions.insertBefore(step, new IntInsnNode(BIPUSH, 16));
+                ((JumpInsnNode) step).setOpcode(IF_ICMPLT);
+                return;
+            }
+        }
+        throw new IllegalStateException("Galacticraft methane synthesizer changed");
     }
 
     /** GS leaves its largest store at tier 1. Capacity and output still follow the original tier number. */
