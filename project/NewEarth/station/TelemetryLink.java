@@ -672,6 +672,10 @@ public final class TelemetryLink {
         String title = n == null ? "" : n.getCompoundTag(MEMORY).getString("Title");
         boolean aimed = n != null && (n.hasKey(MEMORY, 10) || n.hasUniqueId("linkedUUID"));
         lines.add("§7已记住  §f" + (aimed ? title.isEmpty() ? "一个目标" : text(title) : "没有目标"));
+        if (!net.minecraft.client.gui.GuiScreen.isShiftKeyDown()) {
+            lines.add("§8按住 Shift 查看用法");
+            return;
+        }
         lines.add("§7潜行右键戴上，也可放背包、探索车后备箱，或插进遥感装置共用");
         lines.add("§7对准火箭、车辆、生物或玩家按 §f" + TelemetryKey.label() + "§7 记住");
         lines.add("§7再对准遥感装置按 §f" + TelemetryKey.label() + "§7 接上");
