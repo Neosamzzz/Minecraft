@@ -149,6 +149,8 @@ final class OilWoolProbe {
         run(tile, 1);
         check(tile.getField(3) == 1000 && tile.getStackInSlot(Tile.OIL_SLOT).getItemDamage() == ItemCanisterGeneric.EMPTY, "A canister pours into the tank and stays as an empty one");
         check(tile.canExtractItem(Tile.OIL_SLOT, tile.getStackInSlot(Tile.OIL_SLOT), EnumFacing.DOWN), "The empty canister can be taken out");
+        tile.setInventorySlotContents(Tile.DYE_SLOT, new ItemStack(Items.PAPER));
+        tile.work();
         check(tile.getField(2) == Tile.STATUS_NO_POWER, "No power is reported");
         tile.setInventorySlotContents(Tile.OIL_SLOT, canister(1));
         tile.setField(3, 7600);
@@ -168,18 +170,23 @@ final class OilWoolProbe {
         ItemStack wool = loaded.getStackInSlot(Tile.OUTPUT_SLOT);
         check(wool.getItem() == Item.getItemFromBlock(Blocks.WOOL) && wool.getCount() == 8 && wool.getMetadata() == EnumDyeColor.RED.getMetadata(), "One bucket and one dye make eight red wool");
         check(loaded.getField(3) == 1500 && loaded.getStackInSlot(Tile.DYE_SLOT).getCount() == 1 && loaded.getField(0) == batch * 2, "Exactly one bucket, one dye and 4000 FE are used");
-        loaded.setInventorySlotContents(Tile.DYE_SLOT, ItemStack.EMPTY);
+        loaded.setInventorySlotContents(Tile.DYE_SLOT, new ItemStack(Items.PAPER));
         run(loaded, 100);
         check(loaded.getField(2) == Tile.STATUS_FULL && loaded.getField(3) == 1500 && loaded.getField(0) == batch * 2, "White wool waits for the red stack without using anything");
         loaded.setInventorySlotContents(Tile.OUTPUT_SLOT, ItemStack.EMPTY);
         run(loaded, 100);
-        check(loaded.getStackInSlot(Tile.OUTPUT_SLOT).getCount() == 8 && loaded.getStackInSlot(Tile.OUTPUT_SLOT).getMetadata() == 0, "No dye gives white wool");
+        check(loaded.getStackInSlot(Tile.OUTPUT_SLOT).getCount() == 8 && loaded.getStackInSlot(Tile.OUTPUT_SLOT).getMetadata() == 0, "Paper gives white wool");
+        check(loaded.getStackInSlot(Tile.DYE_SLOT).isEmpty(), "One paper per batch");
         run(loaded, 5);
         check(loaded.getField(3) == 500 && loaded.getField(2) == Tile.STATUS_NO_OIL, "Half a bucket is not enough");
 
+        loaded.setField(3, Tile.TANK_CAPACITY);
+        run(loaded, 200);
+        check(loaded.getField(2) == Tile.STATUS_IDLE && loaded.getField(3) == Tile.TANK_CAPACITY
+                && loaded.getField(0) == batch && loaded.getStackInSlot(Tile.OUTPUT_SLOT).getCount() == 8, "No input means no oil or power use");
         check(Tile.dye(new ItemStack(Items.DYE, 1, EnumDyeColor.WHITE.getDyeDamage())) == null, "Bone meal is not wasted on white wool");
         for (EnumFacing side : EnumFacing.VALUES) {
-            check(tile.canInsertItem(Tile.DYE_SLOT, new ItemStack(Items.DYE), side) && !tile.canInsertItem(Tile.OUTPUT_SLOT, new ItemStack(Blocks.WOOL), side), "Items enter their own slot from every side");
+            check(tile.canInsertItem(Tile.DYE_SLOT, new ItemStack(Items.PAPER), side) && tile.canInsertItem(Tile.DYE_SLOT, new ItemStack(Items.DYE), side) && !tile.canInsertItem(Tile.OUTPUT_SLOT, new ItemStack(Blocks.WOOL), side), "Items enter their own slot from every side");
             check(tile.canExtractItem(Tile.OUTPUT_SLOT, wool, side) && !tile.canExtractItem(Tile.DYE_SLOT, new ItemStack(Items.DYE), side), "Only products leave");
         }
         Tile piped = new Tile();

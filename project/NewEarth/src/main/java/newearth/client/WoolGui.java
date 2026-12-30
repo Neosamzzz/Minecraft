@@ -50,8 +50,8 @@ public final class WoolGui extends GuiContainer {
     @Override protected void drawGuiContainerForegroundLayer(int mouseX, int mouseY) {
         String title = tile.getDisplayName().getUnformattedText();
         fontRenderer.drawString(title, (xSize - fontRenderer.getStringWidth(title)) / 2, 5, TEXT);
-        String[] keys = {"nooil", "working", "nopower", "full"};
-        int[] colors = {0xAA0000, 0x007A1F, 0xAA0000, 0x9A5B00};
+        String[] keys = {"nooil", "working", "nopower", "full", "idle"};
+        int[] colors = {0xAA0000, 0x007A1F, 0xAA0000, 0x9A5B00, 0x555555};
         int status = Math.max(0, Math.min(tile.getField(2), keys.length - 1));
         String label = I18n.format("newearth.gui.status.label");
         fontRenderer.drawString(label, 62, 56, TEXT);

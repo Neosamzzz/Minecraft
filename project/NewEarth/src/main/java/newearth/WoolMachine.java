@@ -25,7 +25,7 @@ import net.minecraftforge.fluids.*;
 import net.minecraftforge.fluids.capability.*;
 import net.minecraftforge.oredict.DyeUtils;
 
-/** Spins oil into wool: one bucket makes eight, one optional dye colours the batch. */
+/** Spins oil into wool: one bucket makes eight, paper makes white wool and dye selects a colour. */
 public final class WoolMachine extends BlockContainer {
     public static final String ID = "wool_machine";
     static final PropertyDirection FACING = BlockHorizontal.FACING;
@@ -72,7 +72,7 @@ public final class WoolMachine extends BlockContainer {
         public static final int OIL_SLOT = 0, OUTPUT_SLOT = 1, DYE_SLOT = 2, BATTERY_SLOT = 3, SIZE = 4;
         public static final int TANK_CAPACITY = 8000, OIL_PER_BATCH = Fluid.BUCKET_VOLUME, WOOL_PER_BATCH = 8;
         public static final int ENERGY_CAPACITY = 20000, ENERGY_MAX_RECEIVE = 200, ENERGY_PER_TICK = 40, PROCESS_TIME = 100;
-        public static final int STATUS_NO_OIL = 0, STATUS_WORKING = 1, STATUS_NO_POWER = 2, STATUS_FULL = 3;
+        public static final int STATUS_NO_OIL = 0, STATUS_WORKING = 1, STATUS_NO_POWER = 2, STATUS_FULL = 3, STATUS_IDLE = 4;
         /** The window stays lit through short power dips so that the chunk is not redrawn every tick. */
         private static final int WINDOW_HOLD = 20;
         private static final int[] SLOTS = {OIL_SLOT, OUTPUT_SLOT, DYE_SLOT};
@@ -108,9 +108,10 @@ public final class WoolMachine extends BlockContainer {
         public static boolean holdsOil(ItemStack stack) {
             return !stack.isEmpty() && oil(net.minecraftforge.fluids.FluidUtil.getFluidContained(stack));
         }
-        /** Bone meal is left out: undyed wool is already white. */
+        /** Paper is the only input for white wool. */
         public static EnumDyeColor dye(ItemStack stack) {
             if (stack.isEmpty()) return null;
+            if (stack.getItem() == net.minecraft.init.Items.PAPER) return EnumDyeColor.WHITE;
             Optional<EnumDyeColor> color = DyeUtils.colorFromStack(stack);
             return color.isPresent() && color.get() != EnumDyeColor.WHITE ? color.get() : null;
         }
@@ -141,7 +142,7 @@ public final class WoolMachine extends BlockContainer {
 
         private ItemStack product() {
             EnumDyeColor color = dye(inventory.get(DYE_SLOT));
-            return new ItemStack(Blocks.WOOL, WOOL_PER_BATCH, (color == null ? EnumDyeColor.WHITE : color).getMetadata());
+            return color == null ? ItemStack.EMPTY : new ItemStack(Blocks.WOOL, WOOL_PER_BATCH, color.getMetadata());
         }
         private boolean fits(ItemStack product) {
             ItemStack present = inventory.get(OUTPUT_SLOT);
@@ -165,6 +166,7 @@ public final class WoolMachine extends BlockContainer {
             charge();
             ItemStack product = product();
             if (oil < OIL_PER_BATCH) { status = STATUS_NO_OIL; processTicks = 0; return; }
+            if (product.isEmpty()) { status = STATUS_IDLE; return; }
             if (!fits(product)) { status = STATUS_FULL; processTicks = 0; return; }
             if (energy.getEnergyStored() < ENERGY_PER_TICK) { status = STATUS_NO_POWER; return; }
             energy.consume(ENERGY_PER_TICK);
@@ -172,7 +174,7 @@ public final class WoolMachine extends BlockContainer {
             if (++processTicks >= PROCESS_TIME) {
                 processTicks = 0;
                 oil -= OIL_PER_BATCH;
-                if (product.getMetadata() != 0) inventory.get(DYE_SLOT).shrink(1);
+                inventory.get(DYE_SLOT).shrink(1);
                 if (inventory.get(OUTPUT_SLOT).isEmpty()) inventory.set(OUTPUT_SLOT, product);
                 else inventory.get(OUTPUT_SLOT).grow(product.getCount());
             }

@@ -40,7 +40,10 @@ public final class WoolJei implements IModPlugin {
         final ItemStack wool;
         Recipe(EnumDyeColor color) {
             wool = new ItemStack(Blocks.WOOL, Tile.WOOL_PER_BATCH, color.getMetadata());
-            if (color == EnumDyeColor.WHITE) return;
+            if (color == EnumDyeColor.WHITE) {
+                dyes.add(new ItemStack(net.minecraft.init.Items.PAPER));
+                return;
+            }
             String name = color == EnumDyeColor.SILVER ? "LightGray" : color.getTranslationKey();
             for (ItemStack dye : OreDictionary.getOres("dye" + Character.toUpperCase(name.charAt(0)) + name.substring(1), false))
                 if (dye.getMetadata() != OreDictionary.WILDCARD_VALUE && Tile.dye(dye) == color) dyes.add(dye);
