@@ -112,6 +112,8 @@ public final class StationPreview {
         if (SURVIVAL || TOUR) {
             StationDisplays.register();
             LiftLink.install();
+            TelemetryLink.install();
+            if (event.getSide().isClient()) TelemetryKey.register();
             if (TOUR) net.minecraftforge.client.ClientCommandHandler.instance.registerCommand(new StationOrbit.Jump());
             if (CONSTRUCTION)
                 net.minecraftforge.fml.common.network.NetworkRegistry.INSTANCE.registerGuiHandler(this, new BuildMenu.Handler());
@@ -360,6 +362,7 @@ public final class StationPreview {
         if (!CONSTRUCTION) event.registerServerCommand(new StationOrbit.Select());
         else StationProject.load(event.getServer().getWorld(0));
         OrbitalLift.load(event.getServer().getWorld(0));
+        Telemetry.load(event.getServer().getWorld(0));
         // GC checks this directory even before it can generate an overworld map.
         File root = DimensionManager.getCurrentSaveRootDirectory();
         if (root != null) {
@@ -457,6 +460,8 @@ public final class StationPreview {
         }
         StationAir.assembling(0);
         StationProject.reset();
+        Telemetry.reset();
+        TelemetryLink.stopped();
         OrbitalLift.reset();
         StationServices.stop();
         StationOrbit.view = OrbitSurface.EARTH;

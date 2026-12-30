@@ -34,12 +34,23 @@ final class DisplayArt {
     private static OrbitSurface sitter;
     private static BufferedImage portrait;
 
+    /** Pages for single telemetry units come and go with the units on show. */
+    private static final int UNITS = 24;
+    private static final Map<String, DisplayArt> unitCache = new java.util.LinkedHashMap<String, DisplayArt>(16, .75F, true) {
+        @Override protected boolean removeEldestEntry(Map.Entry<String, DisplayArt> eldest) {
+            if (size() <= UNITS) return false;
+            Minecraft.getMinecraft().getTextureManager().deleteTexture(eldest.getValue().key);
+            return true;
+        }
+    };
+
     private final int width;
     private final StationDisplays page;
     private final BufferedImage pixels;
     private final DynamicTexture texture;
     private final ResourceLocation key;
     private Graphics2D g;
+    private Telemetry.Unit unit;
     private String previous;
     /** Where the text column starts, and the baseline of its next row. */
     private int column, row;
@@ -99,8 +110,30 @@ final class DisplayArt {
         g.drawString(text, (256 - fm.stringWidth(text)) / 2, center + (fm.getAscent() - fm.getDescent()) / 2);
     }
 
+    private static int across(float w, float h) { return Math.max(256, Math.min(992, Math.round(H * (w - .196F) / (h - .196F)))); }
+
+    /** The page of one telemetry unit, or of a chosen unit that is no longer there. */
+    static void bind(Telemetry.Unit unit, float w, float h) {
+        int width = across(w, h);
+        String k = width + (unit == null ? "" : "/" + unit.dimension + "/" + unit.pos.toLong());
+        DisplayArt a = unitCache.get(k);
+        if (a == null) {
+            a = new DisplayArt(null, width);
+            unitCache.put(k, a);
+        }
+        String state = unit == null ? "" : describe(unit);
+        if (!state.equals(a.previous)) {
+            a.unit = unit;
+            a.paint();
+            a.previous = state;
+        }
+        Minecraft.getMinecraft().getTextureManager().bindTexture(a.key);
+    }
+
+    private static String describe(Telemetry.Unit u) { return u.name + "/" + u.home + "/" + u.age + "/" + u.reading.save(); }
+
     static void bind(StationDisplays page, float w, float h) {
-        int width = Math.max(256, Math.min(992, Math.round(H * (w - .196F) / (h - .196F))));
+        int width = across(w, h);
         int k = page.ordinal() * 1024 + width;
         DisplayArt a = cache.get(k);
         if (a == null) {
@@ -149,6 +182,9 @@ final class DisplayArt {
             case CARGO:
                 s.append(Arrays.toString(data.cargo));
                 for (StationReadings.Tank t : data.tanks) s.append(t.fluid).append(t.amount);
+                break;
+            case LINKS:
+                for (Telemetry.Unit u : named()) s.append(describe(u)).append(';');
                 break;
             default:
         }
@@ -204,10 +240,12 @@ final class DisplayArt {
         fill(INK, 0, 0, width, H);
         column = (int)(width * (width > 850 ? .44 : .56));
         row = 262;
-        switch (page) {
+        if (page == null) unit();
+        else switch (page) {
             case ORBIT: orbit(); break;
             case PORT: port(); break;
             case CREW: crew(); break;
+            case LINKS: links(); break;
             default:
                 AffineTransform origin = g.getTransform();
                 double k = wide() ? 1 : .7;
@@ -230,8 +268,8 @@ final class DisplayArt {
                 g.setTransform(origin);
                 words();
         }
-        type(BONE, BOLD, 27, page.title, EDGE, 48);
-        if (wide() && page != StationDisplays.DECK && page != StationDisplays.ORBIT)
+        if (page != null) type(BONE, BOLD, 27, page.title, EDGE, 48);
+        if (page != null && wide() && page != StationDisplays.DECK && page != StationDisplays.ORBIT)
             right(busy() ? ORANGE : DUST, BOLD, 19, heading(), width - EDGE, 47);
         g.dispose();
         pixels.getRGB(0, 0, width, H, texture.getTextureData(), 0, width);
@@ -469,6 +507,140 @@ final class DisplayArt {
         if (many) type(DUST, BOLD, 21, "另有 " + (n - lines) + " 人", x, y);
     }
 
+    private static java.util.List<Telemetry.Unit> named() {
+        java.util.List<Telemetry.Unit> list = new java.util.ArrayList<>();
+        for (Map<?, Telemetry.Unit> world : TelemetryLink.board.values())
+            for (Telemetry.Unit u : world.values()) if (!u.name.isEmpty()) list.add(u);
+        // Whatever needs the crew comes first.
+        list.sort(java.util.Comparator.comparing((Telemetry.Unit u) -> !(u.reading.live && u.age.isEmpty()))
+                .thenComparing(u -> u.home).thenComparing(u -> u.name).thenComparing(u -> u.pos));
+        return list;
+    }
+
+    /** One line for each named unit anywhere: which it is, where it stands, what it watches and how that is doing. */
+    private void links() {
+        java.util.List<Telemetry.Unit> list = named();
+        if (list.isEmpty()) {
+            AffineTransform origin = g.getTransform();
+            double k = wide() ? 1 : .7;
+            g.translate(wide() ? (column + EDGE) / 2 - 10 : width / 2, wide() ? 222 : 164);
+            g.scale(k, k);
+            aerial();
+            g.setTransform(origin);
+            focus("没有装置", "给遥感装置起名后列在这里", false);
+            return;
+        }
+        int lines = Math.min(list.size(), wide() ? 8 : 6), y = 108, step = wide() ? 34 : 44;
+        if (lines < list.size()) lines--;
+        for (int i = 0; i < lines; i++, y += step) {
+            Telemetry.Unit u = list.get(i);
+            Telemetry.Reading r = u.reading;
+            boolean live = r.live && u.age.isEmpty();
+            String status = r.title.isEmpty() ? "没有目标" : u.age.isEmpty() ? r.status : u.age;
+            if (r.percent >= 0 && r.present && u.age.isEmpty()) status += "  ·  " + r.gauge + " " + r.amount;
+            if (wide()) {
+                int all = width - 2 * EDGE, name = all * 30 / 100, home = all * 14 / 100, target = all * 22 / 100, rest = all - name - home - target;
+                fit(BONE, BOLD, 21, u.name, EDGE, y, name - 16);
+                fit(DUST, BOLD, 21, u.home, EDGE + name, y, home - 16);
+                fit(DUST, BOLD, 21, TelemetryLink.text(r.title), EDGE + name + home, y, target - 16);
+                ending(live ? ORANGE : r.present && u.age.isEmpty() ? BONE : DUST, 21, status, y, rest);
+            } else {
+                int room = width - 2 * EDGE;
+                fit(BONE, BOLD, 22, u.name, EDGE, y, room / 2 - 10);
+                ending(live ? ORANGE : DUST, 19, r.title.isEmpty() || !u.age.isEmpty() ? status : r.status, y, room / 2);
+            }
+            fill(LINE, EDGE, y + 11, width - 2 * EDGE, 1);
+        }
+        if (lines < list.size()) type(DUST, BOLD, 19, "另有 " + (list.size() - lines) + " 台", EDGE, y);
+    }
+
+    private void ending(Color ink, float size, String text, int y, int room) {
+        g.setFont(BOLD.deriveFont(size));
+        int natural = g.getFontMetrics().stringWidth(text);
+        right(ink, BOLD, natural > room ? size * room / natural : size, text, width - EDGE, y);
+    }
+
+    /** A unit whose target GC has no picture of. */
+    private void unit() {
+        Telemetry.Reading r = unit == null ? new Telemetry.Reading() : unit.reading;
+        String title = unit == null ? "遥测" : unit.label(), corner = unit == null ? "" : unit.age.isEmpty() ? r.place : r.place + "  ·  " + unit.age;
+        if (r.gauge.equals("交料")) {
+            zones(r);
+        } else {
+            AffineTransform origin = g.getTransform();
+            double k = wide() ? 1 : .7;
+            g.translate(wide() ? (column + EDGE) / 2 - 10 : width / 2, wide() ? 222 : 164);
+            g.scale(k, k);
+            switch (r.icon) {
+                case Telemetry.PAD:
+                    StationReadings.Bay b = new StationReadings.Bay();
+                    b.phase = r.percent < 0 ? StationReadings.Bay.EMPTY : (r.facts & Telemetry.LAUNCHED) != 0 ? StationReadings.Bay.FLYING : StationReadings.Bay.PARKED;
+                    b.fuel = r.percent;
+                    b.tank = 100;
+                    rocket(b);
+                    break;
+                case Telemetry.VEHICLE: rover(); break;
+                case Telemetry.PLAYER: helmet(r); break;
+                case Telemetry.STATION: plan(); break;
+                default: aerial();
+            }
+            g.setTransform(origin);
+            if (unit == null) focus("装置不在", "空手潜行右键屏幕重选", false);
+            else {
+                String caption = TelemetryLink.text(r.title.isEmpty() ? "目标" : r.title);
+                if (wide()) {
+                    int room = width - EDGE - column;
+                    fit(r.live ? ORANGE : r.present ? BONE : DUST, PLAIN, 60, r.status, column - 2, 146, room);
+                    fit(DUST, BOLD, 21, caption, column + 1, 180, room);
+                    row = 226;
+                    if (r.percent >= 0) row(r.gauge, r.amount, r.live && r.percent < Telemetry.LOW);
+                    for (Telemetry.Row line : r.rows) row(line.name, TelemetryLink.text(line.value), line.live);
+                    if (r.rows.isEmpty()) for (String note : r.notes) if (row <= 366) {
+                        fit(DUST, BOLD, 20, note, column, row, room);
+                        row += 30;
+                    }
+                } else focus(r.status, caption, r.live);
+            }
+        }
+        g.setFont(BOLD.deriveFont(19F));
+        int room = wide() ? g.getFontMetrics().stringWidth(corner) + 24 : 0;
+        fit(BONE, BOLD, 27, title, EDGE, 48, width - 2 * EDGE - room);
+        if (wide()) right(DUST, BOLD, 19, corner, width - EDGE, 47);
+    }
+
+    /** The station before it stands: the whole bill, then its eight parts. */
+    private void zones(Telemetry.Reading r) {
+        if (!wide()) {
+            focus(r.amount, r.status, r.live);
+            for (int i = 0; i < r.rows.size(); i++) {
+                int y = 88 + i * 24, full = width - 2 * EDGE - 80;
+                type(DUST, BOLD, 16, r.rows.get(i).name, EDGE, y + 11);
+                fill(RAISED, EDGE + 80, y, full, 12);
+                fill(BONE, EDGE + 80, y, full * part(r.rows.get(i)) / 100, 12);
+            }
+            return;
+        }
+        int left = (int)(width * .34), x = left + 24, room = width - EDGE - x;
+        fit(BONE, PLAIN, 78, r.amount, EDGE - 4, 190, left - EDGE);
+        fit(r.live ? ORANGE : DUST, BOLD, 21, r.status, EDGE, 228, left - EDGE);
+        for (int i = 0; i < r.rows.size(); i++) {
+            Telemetry.Row line = r.rows.get(i);
+            int y = 100 + i * 34, share = part(line);
+            type(DUST, BOLD, 20, line.name, x, y);
+            fill(RAISED, x + 104, y - 13, room - 176, 12);
+            fill(BONE, x + 104, y - 13, (room - 176) * share / 100, 12);
+            right(share == 100 ? DUST : BONE, BOLD, 20, line.value, width - EDGE, y);
+        }
+    }
+
+    private static int part(Telemetry.Row line) {
+        try {
+            return Math.max(0, Math.min(100, Integer.parseInt(line.value.replace("%", ""))));
+        } catch (NumberFormatException other) {
+            return 0;
+        }
+    }
+
     // ------------------------------------------------------------------ drawings, about 280 units square around the origin
 
     /** The real plan at one scale, north up. Crew and craft stand where they are. */
@@ -592,6 +764,54 @@ final class DisplayArt {
         flame.quadTo(20, 80 + length * .45, 12, 80);
         flame.closePath();
         return flame;
+    }
+
+    /** The rover from the side, on the ground line the pad drawing uses. */
+    private void rover() {
+        fill(LINE, -130, 84, 260, 6);
+        g.setColor(BONE);
+        g.fillPolygon(new int[]{-112, -96, -40, -18, 62, 92, 112, 112, -112}, new int[]{-4, -20, -24, -72, -72, -20, -8, 44, 44}, 9);
+        g.setColor(INK);
+        g.fillPolygon(new int[]{-28, -10, 18, 18}, new int[]{-24, -62, -62, -24}, 4);
+        g.fillPolygon(new int[]{28, 28, 56, 74}, new int[]{-24, -62, -62, -24}, 4);
+        fill(DUST, -112, 18, 224, 6);
+        for (int s = -1; s <= 1; s += 2) {
+            disk(INK, s * 68, 50, 40);
+            disk(DUST, s * 68, 50, 34);
+            disk(INK, s * 68, 50, 15);
+        }
+        fill(ORANGE, -112, 0, 8, 10);
+    }
+
+    /** A helmet. Its visor holds the level of the air tanks. */
+    private void helmet(Telemetry.Reading r) {
+        g.setColor(DUST);
+        g.fill(new java.awt.geom.RoundRectangle2D.Double(-74, 72, 148, 46, 30, 30));
+        disk(BONE, 0, -8, 96);
+        java.awt.Shape clip = g.getClip(), visor = new java.awt.geom.RoundRectangle2D.Double(-66, -52, 132, 92, 72, 72);
+        g.setColor(INK);
+        g.fill(visor);
+        if (r.percent > 0 && r.present) {
+            g.clip(visor);
+            int level = 92 * r.percent / 100;
+            fill(DUST, -66, 40 - level, 132, level);
+            fill(ORANGE, -66, 40 - level, 132, 4);
+            g.setClip(clip);
+        }
+        fill(DUST, -108, -28, 16, 44);
+        fill(DUST, 92, -28, 16, 44);
+    }
+
+    private void aerial() {
+        fill(LINE, -5, -10, 10, 106);
+        fill(LINE, -52, 96, 104, 8);
+        disk(DUST, 0, -20, 13);
+        g.setColor(LINE);
+        g.setStroke(new BasicStroke(7));
+        for (int r = 44; r <= 108; r += 32) {
+            g.draw(new java.awt.geom.Arc2D.Double(-r, -20 - r, 2 * r, 2 * r, 130, 100, java.awt.geom.Arc2D.OPEN));
+            g.draw(new java.awt.geom.Arc2D.Double(-r, -20 - r, 2 * r, 2 * r, -50, 100, java.awt.geom.Arc2D.OPEN));
+        }
     }
 
     private void stores() {

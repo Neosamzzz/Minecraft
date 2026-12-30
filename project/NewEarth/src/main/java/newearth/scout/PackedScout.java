@@ -42,6 +42,7 @@ public final class PackedScout extends Item {
         ItemStack stack=new ItemStack(ITEM);
         NBTTagCompound n=stack.getOrCreateSubCompound("Scout");
         r.writeEntityToNBT(n);
+        n.setUniqueId("Vehicle",r.getUniqueID());
         return stack;
     }
     static void pack(Rover r,EntityPlayer p){
@@ -108,6 +109,9 @@ public final class PackedScout extends Item {
         Rover car=new Rover(w);
         car.setLocationAndAngles(x,y,z,yaw,0);
         car.readEntityFromNBT(state.copy());
+        // Unpacked, it is still the same vehicle to whatever was watching it. A copied item gets a new identity.
+        if(state.hasUniqueId("Vehicle")&&w.getMinecraftServer().getEntityFromUuid(state.getUniqueId("Vehicle"))==null)
+            car.setUniqueId(state.getUniqueId("Vehicle"));
         car.getDataManager().set(Rover.HEADING,yaw);
         if(!w.spawnEntity(car))return null;
         return car;

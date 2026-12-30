@@ -57,6 +57,31 @@ public final class StationProject extends WorldSavedData {
     private int countdown, sailing, reserve = 3, recovery;
     private static final int CHARGE = 6000;
 
+    static boolean founded() { return current != null && !current.sites.isEmpty(); }
+    static boolean finished() { return current != null && current.installed; }
+
+    /** The station as a telemetry target. The ledger answers from every planet, whether or not the orbit is loaded. */
+    static void report(Telemetry.Reading r) {
+        StationProject p = current;
+        r.place = p.sites.get(0).planet.title;
+        if (!p.installed) {
+            int all = StationBill.TOTAL[StationBill.ZONES];
+            r.status = p.paused ? "施工暂停" : p.bill.complete() ? "等待竣工" : "建造中";
+            r.live = p.paused;
+            r.gauge("交料", (int)(100L * p.bill.delivered(StationBill.ALL) / Math.max(1, all)));
+            for (int z = 0; z < StationBill.ZONES; z++)
+                r.row(StationBill.ZONE[z], 100L * p.bill.delivered(z) / Math.max(1, StationBill.TOTAL[z]) + "%");
+            return;
+        }
+        r.status = p.destination == null ? "停靠中" : p.sailing > 0 ? "航行中" : "待离港";
+        r.live = p.destination != null;
+        r.gauge("推进储备", p.reserve * 100 / 3, p.reserve + " / 3");
+        if (p.destination != null) r.row("前往" + p.destination.planet.title,
+                (p.sailing > 0 ? p.sailing : p.countdown) / 20 + " 秒", true);
+        int out = p.traffic.flights().length;
+        r.row("在外飞行器", String.valueOf(out), out > 0);
+    }
+
     static boolean dispatching() { return current != null && current.destination != null; }
 
     static void dispatch(EntityPlayerMP player, BlockPos control, int dimension, BlockPos centre, boolean cancel) {

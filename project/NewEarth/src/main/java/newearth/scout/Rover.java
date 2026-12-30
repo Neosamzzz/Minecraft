@@ -30,6 +30,7 @@ public class Rover extends Entity {
     static final double COST_PER_BLOCK=3.0;
     private double stored=CAPACITY;
     net.minecraft.inventory.InventoryBasic trunk;
+    public net.minecraft.inventory.IInventory trunk(){return trunk;}
     public double speed,odometer,prevWheel;
     public float turn,lastTurn;
     static final String[] GEARS={"P","R","N","D"};
@@ -171,7 +172,7 @@ public class Rover extends Entity {
     float renderYaw(float pt){return prevRotationYaw+MathHelper.wrapDegrees(rotationYaw-prevRotationYaw)*pt;}
     int pedals(){return dataManager.get(PEDALS)&255;}
     int energy(){return dataManager.get(ENERGY);}
-    int percent(){return energy()==0?0:Math.max(1,Math.round(100f*energy()/CAPACITY));}
+    public int percent(){return energy()==0?0:Math.max(1,Math.round(100f*energy()/CAPACITY));}
     float acceptCharge(float offeredGJ,boolean commit){
         float ratio=micdoodle8.mods.galacticraft.core.energy.EnergyConfigHandler.TO_RF_RATIO;
         if(!(ratio>0)||stored>=CAPACITY)return 0;
