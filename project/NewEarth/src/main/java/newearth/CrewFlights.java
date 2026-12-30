@@ -1,6 +1,7 @@
 package newearth;
 
 import java.util.*;
+import java.util.function.Function;
 
 /**
  * Crews of tier 9 and 10 ships, from the star map until everyone has arrived. The pilot
@@ -87,13 +88,24 @@ public final class CrewFlights {
         return false;
     }
 
-    /** Leaving the server ends a choice. Flights under way notice it themselves. */
+    /** A pilot may come back and finish the choice. A passenger drops out. Flights under way notice it themselves. */
     public void left(UUID player) {
-        choosing.remove(player);
         for (Iterator<Flight> iterator = choosing.values().iterator(); iterator.hasNext();) {
             Flight flight = iterator.next();
-            if (flight.crew.remove(player) && flight.crew.size() < 2) iterator.remove();
+            if (!flight.pilot.equals(player) && flight.crew.remove(player) && flight.crew.size() < 2) iterator.remove();
         }
+    }
+
+    /** GS lists waiting passengers by player object, and a pilot who reconnects is a new one. */
+    static <P> void returned(Map<P, ArrayList<P>> waiting, P pilot, Function<P, UUID> id) {
+        for (P known : new ArrayList<>(waiting.keySet()))
+            if (known != pilot && id.apply(known).equals(id.apply(pilot))) waiting.put(pilot, waiting.remove(known));
+    }
+
+    /** GS must not transfer a passenger object whose player has gone. */
+    static <P> void dropped(Map<P, ArrayList<P>> waiting, UUID passenger, Function<P, UUID> id) {
+        for (ArrayList<P> crew : waiting.values()) crew.removeIf(member -> id.apply(member).equals(passenger));
+        waiting.values().removeIf(ArrayList::isEmpty);
     }
 
     public void clear() {

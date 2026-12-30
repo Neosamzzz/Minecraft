@@ -47,6 +47,7 @@ public final class SolarSystemProbe {
         jumpHarmony();
         crewFlights();
         crewClocks();
+        crewWaiting();
         crewPatches();
         List<Planet> gs = new ArrayList<>(), ep = new ArrayList<>();
         for (String name : new String[] {"jupiter", "saturn", "uranus", "neptune", "pluto"}) {
@@ -236,10 +237,32 @@ public final class SolarSystemProbe {
         s.ticks(1);
         check(s.told().equals(Collections.singletonList("cancel " + a2)) && !s.flights.travelling(a2), "A passenger who never leaves is released");
         s.where.put(a1, 0);
-        s.flights.board(a, Arrays.asList(a1, a), 9, 0); s.flights.left(a);
-        check(s.flights.depart(a, 50, true) == null, "A pilot who quits the star map leads nobody afterwards");
+        s.flights.board(a, Arrays.asList(a1, a), 9, 0);
+        s.where.remove(a); s.flights.left(a); s.ticks(5000); s.where.put(a, 0);
+        check(s.told().isEmpty() && s.flights.depart(a, 50, true) != null && s.told().equals(Arrays.asList("start " + a1, "start " + a)),
+                "A pilot who reconnects still chooses for the whole crew");
+        s.where.put(a, 50); s.where.put(a1, 50); s.ticks(1); s.where.put(a, 0); s.where.put(a1, 0);
         s.flights.board(a, Arrays.asList(a1, a), 9, 0); s.flights.left(a1);
         check(s.flights.depart(a, 50, true) == null && s.told().isEmpty(), "A pilot whose passengers left flies alone");
+    }
+
+    /** The list GS keeps: every login makes a new player object with the same identity. */
+    private static void crewWaiting() throws Exception {
+        Map<Object[], ArrayList<Object[]>> waiting = new java.util.concurrent.ConcurrentHashMap<>();
+        java.util.function.Function<Object[], UUID> id = player -> (UUID) player[0];
+        Object[] pilot = {UUID.randomUUID()}, one = {UUID.randomUUID()}, two = {UUID.randomUUID()}, other = {UUID.randomUUID()}, third = {UUID.randomUUID()};
+        waiting.put(pilot, new ArrayList<>(Arrays.asList(one, two)));
+        waiting.put(other, new ArrayList<>(Collections.singletonList(third)));
+        CrewFlights.dropped(waiting, id.apply(pilot), id);
+        check(waiting.get(pilot).size() == 2, "Passengers stay listed while their pilot is offline");
+        Object[] back = {pilot[0]};
+        CrewFlights.returned(waiting, back, id); CrewFlights.returned(waiting, back, id);
+        check(waiting.size() == 2 && !waiting.containsKey(pilot) && waiting.get(back).equals(Arrays.asList(one, two))
+                && waiting.get(other).size() == 1, "A returning pilot takes over exactly the passengers who waited");
+        CrewFlights.dropped(waiting, id.apply(one), id); CrewFlights.dropped(waiting, id.apply(third), id);
+        check(waiting.size() == 1 && waiting.get(back).equals(Collections.singletonList(two)), "A passenger who leaves is no longer sent along");
+        check(Class.forName("galaxyspace.core.network.trackers.MultiSeatRocketDriverTracker", false, SolarSystemProbe.class.getClassLoader())
+                .getDeclaredField(JumpNetwork.WAITING).getType() == Map.class, "GS still keeps its waiting passengers in this list");
     }
 
     /** Real frame times: every client has its own latency and stalls while the destination loads. */

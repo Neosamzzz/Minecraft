@@ -3,7 +3,9 @@ package newearth;
 import io.netty.buffer.ByteBuf;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import galaxyspace.core.network.trackers.MultiSeatRocketDriverTracker;
 import micdoodle8.mods.galacticraft.core.wrappers.ScheduledDimensionChange;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.player.EntityPlayerMP;
@@ -49,6 +51,8 @@ public final class JumpNetwork {
         }
     });
 
+    static final String WAITING = "DRIVER_PASSENGERS_TRACKED";
+
     private JumpNetwork() { }
 
     static void init() { CHANNEL.registerMessage(JumpHandler.class, Jump.class, 0, Side.CLIENT); }
@@ -79,13 +83,29 @@ public final class JumpNetwork {
     }
 
     public static boolean travelling(UUID player) { return FLIGHTS.travelling(player); }
-    static void clear() { FLIGHTS.clear(); }
+    static void clear() {
+        FLIGHTS.clear();
+        waiting().clear();
+    }
+
+    /** The passengers GS sends after each pilot. */
+    @SuppressWarnings("unchecked")
+    private static Map<EntityPlayerMP, ArrayList<EntityPlayerMP>> waiting() {
+        return net.minecraftforge.fml.common.ObfuscationReflectionHelper.getPrivateValue(
+                MultiSeatRocketDriverTracker.class, MultiSeatRocketDriverTracker.get(), WAITING);
+    }
 
     @SubscribeEvent public static void tick(TickEvent.ServerTickEvent event) {
         if (event.phase == TickEvent.Phase.END) FLIGHTS.tick();
     }
     @SubscribeEvent public static void logout(PlayerEvent.PlayerLoggedOutEvent event) {
         FLIGHTS.left(event.player.getUniqueID());
+        CrewFlights.dropped(waiting(), event.player.getUniqueID(), Entity::getUniqueID);
+    }
+    /** GC reopens the star map for a returning pilot. The passengers are still waiting for that choice. */
+    @SubscribeEvent public static void login(PlayerEvent.PlayerLoggedInEvent event) {
+        if (event.player instanceof EntityPlayerMP)
+            CrewFlights.returned(waiting(), (EntityPlayerMP) event.player, Entity::getUniqueID);
     }
 
     public static class Jump implements IMessage {
