@@ -301,6 +301,13 @@ public final class TelemetryCheck {
         check(Telemetry.get().look(Telemetry.identify(buggy)).reading.gauge.equals("燃料"), "A buggy has fuel");
         w.entities.put(rover.getUniqueID(), rover);
         check(Telemetry.get().look(Telemetry.identify(rover)).reading.gauge.equals("电量"), "A rover has charge");
+        Telemetry.get().keep(u, card(rover));
+        measure(tile);
+        int[] data = {-1, -1, 0, -1, -1};
+        String[] text = {"", "", "", "", ""};
+        ((newearth.scout.Rover)tile.linkedEntity).transmitData(data);
+        ((newearth.scout.Rover)rover).receiveData(data, text);
+        check(text[0].equals("停着") && text[3].equals("电量: 100%"), "GC's own page has a rover to draw, " + text[0] + text[3]);
     }
 
     /** Units as GC and as 4.1 left them. */
@@ -402,8 +409,8 @@ public final class TelemetryCheck {
     }
 
     private static void hooks() throws Exception {
-        String[] names = {"core.tile.TileEntityTelemetry", "core.blocks.BlockTelemetry", "core.client.screen.GameScreenText"};
-        int[] calls = {1, 1, 1};
+        String[] names = {"core.tile.TileEntityTelemetry", "core.blocks.BlockTelemetry"};
+        int[] calls = {1, 1};
         for (int i = 0; i < names.length; i++) {
             String name = "micdoodle8.mods.galacticraft." + names[i];
             ByteArrayOutputStream bytes = new ByteArrayOutputStream();

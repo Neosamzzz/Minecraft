@@ -212,8 +212,8 @@ public final class Cab extends Render<Rover> {
             if(mesh==null){mesh=new PivotMesh();gauges=new Instruments();}
             float angle=r.renderYaw(pt),steer=r.lastTurn+(r.turn-r.lastTurn)*pt;
             double dist=r.prevWheel+(r.odometer-r.prevWheel)*pt;
-            contactShadows(r,pt,angle,steer,x,y,z);
-            if(tick==0)beams.draw(r,pt,angle,x,y,z);
+            if(!r.pictured)contactShadows(r,pt,angle,steer,x,y,z);
+            if(tick==0&&!r.pictured)beams.draw(r,pt,angle,x,y,z);
             glTranslated(x,y,z);glRotatef(-angle,0,1,0);
             glTranslated(0,Atmosphere.AXIS,0);
             glRotatef(r.flight.pitch(pt),1,0,0);glRotatef(-r.flight.bank(pt),0,0,1);
@@ -264,7 +264,8 @@ public final class Cab extends Render<Rover> {
                 head(p,skins[i],p==mc.player?steer*10:MathHelper.wrapDegrees(look-angle),p==mc.player?0:p.rotationPitch);
                 glPopMatrix();
             }
-            glColor4f(1,1,1,1);glPushMatrix();seat(0,tick);gauges.draw(r,pt);glPopMatrix();
+            glColor4f(1,1,1,1);
+            if(!r.pictured){glPushMatrix();seat(0,tick);gauges.draw(r,pt);glPopMatrix();}
         } catch(Throwable ex) {
             if(!failed)ex.printStackTrace();failed=true;
         } finally {

@@ -6,10 +6,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import micdoodle8.mods.galacticraft.api.client.IScreenManager;
 import micdoodle8.mods.galacticraft.core.GCItems;
 import micdoodle8.mods.galacticraft.core.blocks.BlockAdvanced;
-import micdoodle8.mods.galacticraft.core.client.screen.DrawGameScreen;
 import micdoodle8.mods.galacticraft.core.entities.player.GCPlayerStats;
 import micdoodle8.mods.galacticraft.core.tile.TileEntityTelemetry;
 import net.minecraft.block.Block;
@@ -344,23 +342,5 @@ public final class TelemetryLink {
         lines.add("§f" + title + "  " + (r.live ? "§6" : "§7") + r.status + (t.age.isEmpty() ? "" : "  §7" + t.age));
         if (r.percent >= 0) lines.add("§7" + r.gauge + "  §f" + r.amount);
         if (!r.place.isEmpty()) lines.add("§7" + (r.present ? "" : "最后在") + r.place);
-    }
-
-    /**
-     * Ahead of GC's telemetry page. GC draws anything it has an entity for. A rover, an empty pad or an
-     * absent target has none, and is painted in the station's own style instead.
-     */
-    @SideOnly(Side.CLIENT)
-    public static boolean page(float w, float h, IScreenManager manager) {
-        if (!(manager instanceof DrawGameScreen)) return false;
-        TileEntity screen = ((DrawGameScreen)manager).driver;
-        if (screen == null || screen.getWorld() == null) return false;
-        TileEntityTelemetry tile = TileEntityTelemetry.getNearest(screen);
-        Shown shown = tile == null ? null : unit(screen.getWorld().provider.getDimension(), tile.getPos());
-        Telemetry.Track t = shown == null ? null : tracks.get(shown.key);
-        if (t == null || t.link.kind != Telemetry.VEHICLE && t.reading.present && tile.clientClass != null) return false;
-        DisplayArt.bind(t, w, h);
-        StationDisplays.draw(w, h, .098F);
-        return true;
     }
 }

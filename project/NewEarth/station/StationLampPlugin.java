@@ -65,7 +65,6 @@ public final class StationLampPlugin implements IFMLLoadingPlugin, IClassTransfo
         if (RENDERER.equals(mapped)) return renderMaterials(bytes);
         if ("micdoodle8.mods.galacticraft.core.tile.TileEntityTelemetry".equals(mapped)) return telemetryUnit(bytes);
         if ("micdoodle8.mods.galacticraft.core.blocks.BlockTelemetry".equals(mapped)) return telemetryDrop(bytes);
-        if ("micdoodle8.mods.galacticraft.core.client.screen.GameScreenText".equals(mapped)) return telemetryPage(bytes);
         if (!SURVIVAL && LOD_QUEUE.equals(mapped)) return deferredLod(bytes);
         if (!LAMP.equals(mapped)) return bytes;
         ClassNode node = new ClassNode();
@@ -165,31 +164,6 @@ public final class StationLampPlugin implements IFMLLoadingPlugin, IClassTransfo
         drop.maxStack = 4;
         drop.maxLocals = 4;
         node.methods.add(drop);
-        ClassWriter out = new ClassWriter(0);
-        node.accept(out);
-        return out.toByteArray();
-    }
-
-    // GC's page can only draw an entity. Everything else a unit may watch is painted before it starts.
-    private static byte[] telemetryPage(byte[] bytes) {
-        ClassNode node = new ClassNode();
-        new ClassReader(bytes).accept(node, 0);
-        String manager = "Lmicdoodle8/mods/galacticraft/api/client/IScreenManager;";
-        for (MethodNode method : node.methods) {
-            if (!method.name.equals("render") || !method.desc.equals("(IFFF" + manager + ")V")) continue;
-            LabelNode normal = new LabelNode();
-            InsnList head = new InsnList();
-            head.add(new VarInsnNode(Opcodes.FLOAD, 3));
-            head.add(new VarInsnNode(Opcodes.FLOAD, 4));
-            head.add(new VarInsnNode(Opcodes.ALOAD, 5));
-            head.add(new MethodInsnNode(Opcodes.INVOKESTATIC, "newearth/preview/TelemetryLink", "page", "(FF" + manager + ")Z", false));
-            head.add(new JumpInsnNode(Opcodes.IFEQ, normal));
-            head.add(new InsnNode(Opcodes.RETURN));
-            head.add(normal);
-            head.add(new FrameNode(Opcodes.F_SAME, 0, null, 0, null));
-            method.instructions.insert(head);
-            method.maxStack = Math.max(3, method.maxStack);
-        }
         ClassWriter out = new ClassWriter(0);
         node.accept(out);
         return out.toByteArray();

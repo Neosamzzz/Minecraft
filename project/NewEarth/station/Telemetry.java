@@ -105,26 +105,12 @@ public final class Telemetry extends WorldSavedData {
         }
     }
 
-    static final class Row {
-        final String name, value;
-        final boolean live;
-        Row(String name, String value, boolean live) {
-            this.name = name;
-            this.value = value;
-            this.live = live;
-        }
-    }
-
     /** One set of readings, already worded. A title starting with # is a language key. */
     static final class Reading {
         String title = "", status = "", place = "", gauge = "", amount = "";
         int percent = -1;
         /** Present is false while the target cannot be read. Live marks something in progress or in need of attention. */
         boolean present, live;
-        final List<Row> rows = new ArrayList<>();
-
-        void row(String name, String value) { row(name, value, false); }
-        void row(String name, String value, boolean live) { rows.add(new Row(name, value, live)); }
 
         void gauge(String name, int percent) {
             gauge = name;
@@ -140,15 +126,6 @@ public final class Telemetry extends WorldSavedData {
             n.setString("Place", place);
             n.setString("Gauge", gauge);
             n.setString("Amount", amount);
-            NBTTagList list = new NBTTagList();
-            for (Row r : rows) {
-                NBTTagCompound one = new NBTTagCompound();
-                one.setString("K", r.name);
-                one.setString("V", r.value);
-                one.setBoolean("L", r.live);
-                list.appendTag(one);
-            }
-            n.setTag("Rows", list);
             return n;
         }
 
@@ -165,11 +142,6 @@ public final class Telemetry extends WorldSavedData {
             r.place = n.getString("Place");
             r.gauge = n.getString("Gauge");
             r.amount = n.getString("Amount");
-            NBTTagList list = n.getTagList("Rows", 10);
-            for (int i = 0; i < list.tagCount(); i++) {
-                NBTTagCompound one = list.getCompoundTagAt(i);
-                r.row(one.getString("K"), one.getString("V"), one.getBoolean("L"));
-            }
             return r;
         }
     }
@@ -575,7 +547,6 @@ public final class Telemetry extends WorldSavedData {
         r.gauge = old.gauge;
         r.percent = old.percent;
         r.amount = old.amount;
-        for (Row row : old.rows) r.row(row.name, row.value);
         return r;
     }
 
@@ -625,8 +596,6 @@ public final class Telemetry extends WorldSavedData {
             int fuel = fuel(e);
             if (fuel >= 0) r.gauge("燃料", fuel);
         }
-        if (!(e instanceof EntitySpaceshipBase))
-            r.row("位置", (int)Math.floor(e.posX) + " / " + (int)Math.floor(e.posY) + " / " + (int)Math.floor(e.posZ));
         return r;
     }
 
@@ -651,20 +620,12 @@ public final class Telemetry extends WorldSavedData {
                 : phase == EntitySpaceshipBase.EnumLaunchPhase.LAUNCHED ? "飞行中"
                 : phase == EntitySpaceshipBase.EnumLaunchPhase.LANDING ? "降落中" : "已停稳";
         r.gauge("燃料", fuel);
-        r.row("高度", "Y " + StationStyle.number((int)e.posY), r.live);
-        r.row("速度", r.live ? String.format(java.util.Locale.ROOT, "%.1f m/s", speed(e)) : "0 m/s", r.live);
     }
 
     private static void rover(Rover car, Reading r) {
-        StringBuilder crew = new StringBuilder();
-        for (int i = 0; i < 4; i++) {
-            Entity e = car.occupant(i);
-            if (e != null) crew.append(crew.length() == 0 ? "" : "、").append(e instanceof EntityPlayer ? e.getName() : "乘客");
-        }
-        r.status = car.airborne() ? "飞行中" : car.percent() < 10 ? "电量不足" : crew.length() > 0 ? "有人驾乘" : "停着";
+        r.status = car.airborne() ? "飞行中" : car.percent() < 10 ? "电量不足" : car.isBeingRidden() ? "有人驾乘" : "停着";
         r.live = car.airborne() || car.percent() < 10;
         r.gauge("电量", car.percent());
-        r.row("乘员", crew.length() == 0 ? "空车" : crew.toString());
     }
 
     private static void miner(EntityAstroMiner e, Reading r) {
@@ -688,13 +649,8 @@ public final class Telemetry extends WorldSavedData {
         boolean gasping = hostile && air < LOW;
         r.status = !p.isEntityAlive() ? "已倒下" : gasping ? air <= 0 ? "没有氧气" : "氧气不足" : "在线";
         r.live = !p.isEntityAlive() || gasping;
-        if (air >= 0 || hostile) {
-            r.gauge("氧气", Math.max(0, air));
-            r.row("生命", health + "%", health < 30);
-        } else r.gauge("生命", health);
-        r.row("饱食", p.getFoodStats().getFoodLevel() * 5 + "%", p.getFoodStats().getFoodLevel() < 5);
-        Entity craft = p.getRidingEntity();
-        if (craft instanceof Rover || craft instanceof EntitySpaceshipBase) r.row("乘坐", title(craft));
+        if (air >= 0 || hostile) r.gauge("氧气", Math.max(0, air));
+        else r.gauge("生命", health);
         return r;
     }
 

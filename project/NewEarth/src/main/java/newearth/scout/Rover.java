@@ -10,7 +10,7 @@ import net.minecraft.util.*;
 import net.minecraft.util.math.*;
 import net.minecraft.world.World;
 
-public class Rover extends Entity {
+public class Rover extends Entity implements micdoodle8.mods.galacticraft.api.entity.ITelemetry {
     // CRAB tuning in blocks per game tick. The cockpit and its seat offsets stay Scout-sized.
     private static final double ROAD_SPEED=.42, THROTTLE=.030, GRIP=.52, COAST=.014, BRAKE=.05;
     private static final float STEER_DEGREES=6.5f;
@@ -167,6 +167,24 @@ public class Rover extends Entity {
         dataManager.register(SPEED,0f);dataManager.register(TURN,0f);dataManager.register(DISTANCE,0f);
         dataManager.register(HEADING,0f);dataManager.register(PEDALS,(byte)0);
         dataManager.register(ENERGY,CAPACITY);dataManager.register(LAMPS,false);
+    }
+    /** Set on the copy that GC draws on a telemetry display. It stands in no world, so it casts nothing on one. */
+    boolean pictured;
+    // GC has already put the speed in the third place.
+    @Override public void transmitData(int[] data){data[0]=percent();data[1]=phase;data[3]=airborne()?1:0;}
+    @Override public void receiveData(int[] data,String[] str){
+        str[0]=data[3]>0?"飞行中":data[2]>100?"行驶中":"停着";
+        str[2]=micdoodle8.mods.galacticraft.core.client.screen.GameScreenText.makeSpeedString(data[2]);
+        str[3]="电量: "+data[0]+"%";
+    }
+    @Override public void adjustDisplay(int[] data){
+        pictured=true;
+        phase=lastPhase=MathHelper.clamp(data[1],0,Pivot.LAST);
+        // GC sizes a target by its folded hull. The nose is longer than that, and in the air it is wider still.
+        double[] body=Pivot.envelope[(phase+1)/Pivot.STRIDE][1];
+        float fit=.8f*(float)Math.min(1,4.35/(2*(body[0]+body[1])));
+        org.lwjgl.opengl.GL11.glScalef(fit,fit,fit);
+        org.lwjgl.opengl.GL11.glRotatef(30,0,1,0);
     }
     float renderYaw(float pt){return prevRotationYaw+MathHelper.wrapDegrees(rotationYaw-prevRotationYaw)*pt;}
     int pedals(){return dataManager.get(PEDALS)&255;}

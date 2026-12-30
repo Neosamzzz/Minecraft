@@ -82,11 +82,11 @@
 
 ## 遥感
 
-[Telemetry](Telemetry.java) 按停机坪坐标或目标的 UUID 读取数据，每 10 刻把当前对应的实体交给 GC 装置，GC 自己的数据包和遥测画面照常工作。[TelemetryLink](TelemetryLink.java) 处理模块的绑定、提示和同步，[TelemetryMenu](TelemetryMenu.java) 与 [TelemetryScreen](TelemetryScreen.java) 是装置的模块槽界面。
+[Telemetry](Telemetry.java) 按停机坪坐标或目标的 UUID 读取数据，每 10 刻把当前对应的实体交给 GC 装置，画面和数据包都由 GC 自己完成。[TelemetryLink](TelemetryLink.java) 处理模块的绑定、提示和同步，[TelemetryMenu](TelemetryMenu.java) 与 [TelemetryScreen](TelemetryScreen.java) 是装置的模块槽界面。
 
 - 目标写在模块物品里，模块存在装置方块里，拆除时掉落。最后读数按目标另存，最多保留最近用到的 256 个
 - 在所有已加载的维度里找目标，不加载区块。读不到时保留旧读数并注明时间
-- 停机坪、探索车和读不到的目标没有可画的 GC 实体，由 [DisplayArt](DisplayArt.java) 绘制，其余沿用 GC 遥测页
+- 探索车实现 GC 的 `ITelemetry`，用原版遥测页显示。空停机坪和读不到的目标不交给 GC，屏幕显示「无连接」
 - 目标的优先顺序是槽内模块、升级前的绑定、GC 佩戴跟踪、旁边的停机坪
 - 4.1 的「遥感总览」频道保留编号但不再可选，停在该频道的屏幕显示全站总览，避免旧存档的频道错位
 
