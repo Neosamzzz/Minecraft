@@ -218,20 +218,27 @@ public final class EnergyStoreProbe {
                     new ClassReader(new EnergyStoreTransformer().transform(name, name, read(in))).accept(node, ClassReader.EXPAND_FRAMES);
                 }
                 List<Integer> drains = new ArrayList<>();
+                Map<String, Integer> burns = new HashMap<>();
                 int divided = 0;
                 for (MethodNode method : node.methods) {
                     if ((method.access & (Opcodes.ACC_ABSTRACT | Opcodes.ACC_NATIVE)) != 0) continue;
                     new Analyzer<BasicValue>(new BasicVerifier()).analyze(node.name, method);
                     for (AbstractInsnNode step : method.instructions.toArray()) {
                         if (step.getOpcode() == Opcodes.DDIV && step.getPrevious() instanceof LdcInsnNode) divided++;
+                        if (step instanceof FieldInsnNode && step.getNext() instanceof IntInsnNode && step.getNext().getNext().getNext() instanceof MethodInsnNode
+                                && ((MethodInsnNode) step.getNext().getNext().getNext()).owner.endsWith("/TileEntityFuelGenerator"))
+                            burns.put(((FieldInsnNode) step).name, ((IntInsnNode) step.getNext()).operand);
                         if (!(step instanceof MethodInsnNode) || !((MethodInsnNode) step).name.equals("registerNewFuel")
                                 || !((MethodInsnNode) step).owner.endsWith("/TileEntityGasGenerator")) continue;
                         AbstractInsnNode drain = step.getPrevious();
                         drains.add(drain instanceof IntInsnNode ? ((IntInsnNode) drain).operand : drain.getOpcode() - Opcodes.ICONST_0);
                     }
                 }
-                if (name.equals(recipes)) check(drains.equals(Arrays.asList(1, 18, 3)), "Only hydrogen burns faster: " + drains);
-                else check(divided == 2, "The ultimate panel looks for shade towards the sun");
+                if (name.equals(recipes)) {
+                    check(drains.equals(Arrays.asList(1, 18, 3)), "Only hydrogen burns faster: " + drains);
+                    check(burns.size() == 3 && burns.get("fluidLiquidMethane") == 8 && burns.get("LiquidEthaneMethane") == 20 && burns.get("HeliumHydrogen") == 50,
+                            "Only liquid methane burns faster: " + burns);
+                } else check(divided == 2, "The ultimate panel looks for shade towards the sun");
             }
         }
         check(found == 2, "GS fuels and the EP panel are found");

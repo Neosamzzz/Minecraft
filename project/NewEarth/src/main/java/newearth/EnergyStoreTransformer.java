@@ -27,6 +27,7 @@ public final class EnergyStoreTransformer implements IClassTransformer, Opcodes 
             aimSolarShading(node);
         } else if (fuels) {
             burnMoreHydrogen(node);
+            burnLiquidMethaneFaster(node);
         } else {
             patchStorage(node, transformedName, store, source, emitter);
             if (MODERN.equals(transformedName)) raiseModernTier(node);
@@ -97,6 +98,19 @@ public final class EnergyStoreTransformer implements IClassTransformer, Opcodes 
             }
         }
         if (changes != 1) throw new IllegalStateException("GalaxySpace hydrogen fuel changed");
+    }
+
+    /** Methane made from electrolysed water and liquefied used to return about 5 times the power spent. */
+    private static void burnLiquidMethaneFaster(ClassNode node) {
+        int changes = 0;
+        for (MethodNode method : node.methods) for (AbstractInsnNode step : method.instructions.toArray()) {
+            if (!(step instanceof FieldInsnNode) || !((FieldInsnNode) step).name.equals("fluidLiquidMethane")) continue;
+            AbstractInsnNode ticks = step.getNext(), call = ticks.getNext().getNext();
+            if (!(ticks instanceof IntInsnNode) || ((IntInsnNode) ticks).operand != 50 || !(call instanceof MethodInsnNode)
+                    || !((MethodInsnNode) call).name.equals("registerNewFuel") || !((MethodInsnNode) call).owner.endsWith("/TileEntityFuelGenerator")) continue;
+            ((IntInsnNode) ticks).operand = 8; changes++;
+        }
+        if (changes != 1) throw new IllegalStateException("GalaxySpace liquid methane fuel changed");
     }
 
     /** GS leaves its largest store at tier 1. Capacity and output still follow the original tier number. */
