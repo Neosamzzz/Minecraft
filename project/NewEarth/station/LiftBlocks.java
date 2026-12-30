@@ -134,8 +134,8 @@ public final class LiftBlocks extends Block {
 
     @SubscribeEvent public static void recipes(RegistryEvent.Register<IRecipe> e) {
         if (base == null) return;
-        // Five batches. GS machineframes:1 is the advanced frame, :2 the modern frame.
-        e.getRegistry().register(new ShapedOreRecipe(null, new ItemStack(base, 32),
+        // GS machineframes:1 is the advanced frame, :2 the modern frame.
+        e.getRegistry().register(new ShapedOreRecipe(null, new ItemStack(base, 4),
                 "TAT", "MFM", "PDP",
                 'T', part("galacticraftplanets:item_basic_asteroids", 6),
                 'A', part("galaxyspace:hdp", 0),

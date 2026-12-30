@@ -106,7 +106,8 @@ final class ConstructionCheck {
         copy.load(scratch.save());
         check(copy.complete(), "Ledger roundtrip");
         IRecipe recipe = ForgeRegistries.RECIPES.getValue(LiftBlocks.base.getRegistryName());
-        check(recipe != null && recipe.getRecipeOutput().getCount() == 32, "Frame recipe");
+        check(recipe != null && recipe.getRecipeOutput().getCount() == 4
+                && recipe.getRecipeOutput().getCount() * 40 == LiftSite.FRAME.size(), "Frame recipe");
         LOG.info("BILL {} entries, {} items, {} units, {} production matches", entries,
                 StationBill.LINES.size(), StationBill.TOTAL[8], recipes);
     }
