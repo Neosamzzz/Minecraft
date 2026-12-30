@@ -47,17 +47,34 @@ public final class ArrivalSession extends WorldSavedData {
     }
 
     /** Called from the real departing ship before any member changes dimension. */
-    public static void prepareCrew(WorldServer world, List<EntityPlayerMP> crew) {
+    public static void prepareCrew(WorldServer world, Collection<UUID> crew) {
         ArrivalSession saved = data(world);
         Group group = new Group(UUID.randomUUID().toString());
-        for (EntityPlayerMP player : crew)
-            if (!saved.completed.contains(player.getUniqueID()) && saved.pending(player.getUniqueID()) == null)
-                group.members.add(player.getUniqueID());
+        for (UUID player : crew)
+            if (!saved.completed.contains(player) && saved.pending(player) == null) group.members.add(player);
         if (!group.members.isEmpty()) {
             if (saved.groups.isEmpty()) saved.load = new ArrivalLoadBudget(40, 60);
             saved.groups.put(group.id, group);
             saved.markDirty();
         }
+    }
+
+    /** A crew member who never set out must not keep the others waiting, and still gets a first arrival later. */
+    public static void leave(WorldServer world, UUID player) {
+        if (world == null) return;
+        Group group = data(world).withdraw(player);
+        if (group != null && group.members.isEmpty()) releaseChunks(world, group, true);
+    }
+
+    private Group withdraw(UUID player) {
+        Group group = pending(player);
+        if (group == null) return null;
+        group.members.remove(player);
+        group.ready.remove(player);
+        group.received.remove(player);
+        if (group.members.isEmpty()) groups.remove(group.id);
+        markDirty();
+        return group;
     }
 
     public static void enter(EntityPlayerMP player, boolean transition) {
@@ -182,7 +199,11 @@ public final class ArrivalSession extends WorldSavedData {
             for (UUID member : group.members) {
                 EntityPlayerMP player = world.getMinecraftServer().getPlayerList().getPlayerByUUID(member);
                 if (player == null) continue;
-                if (player.world != world) { ready = false; break; }
+                // Only somebody on the way here holds the others up, not somebody who has gone elsewhere.
+                if (player.world != world) {
+                    if (newearth.JumpNetwork.travelling(member)) { ready = false; break; }
+                    continue;
+                }
                 ready &= group.ready.contains(member) && group.received.contains(member);
             }
             if (ready && group.descent == 0) {
@@ -203,7 +224,10 @@ public final class ArrivalSession extends WorldSavedData {
                 }
             }
             if (group.descent > 0 && ++group.descent > 41) {
-                saved.completed.addAll(group.members);
+                for (UUID member : group.members) {
+                    EntityPlayerMP player = world.getMinecraftServer().getPlayerList().getPlayerByUUID(member);
+                    if (player == null || player.world == world) saved.completed.add(member);
+                }
                 saved.markDirty();
                 for (EntityPlayerMP player : online) {
                     Entity riding = player.getRidingEntity();

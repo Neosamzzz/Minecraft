@@ -45,6 +45,9 @@ public final class SolarSystemProbe {
         } finally { providerField.set(null, previousProvider); }
         jumpTiming();
         jumpHarmony();
+        crewFlights();
+        crewClocks();
+        crewPatches();
         List<Planet> gs = new ArrayList<>(), ep = new ArrayList<>();
         for (String name : new String[] {"jupiter", "saturn", "uranus", "neptune", "pluto"}) {
             gs.add(new Planet(name));
@@ -184,6 +187,133 @@ public final class SolarSystemProbe {
         check(smooth && thrusting && vanished, "A jumping ship leaves under power and ahead of the fade: " + smooth + thrusting + vanished);
     }
 
+    /** A server with its players' dimensions, and what each player was told. */
+    private static final class Server implements CrewFlights.Port {
+        final Map<UUID, Integer> where = new HashMap<>();
+        final List<String> log = new ArrayList<>();
+        final CrewFlights flights = new CrewFlights(this);
+        long last;
+        UUID join(int dimension) { UUID id = UUID.randomUUID(); where.put(id, dimension); return id; }
+        public Integer dimension(UUID player) { return where.get(player); }
+        public void start(UUID player, CrewFlights.Flight flight) { log.add("start " + player); last = flight.id; }
+        public void cancel(UUID player, CrewFlights.Flight flight) { log.add("cancel " + player); }
+        List<String> told() { List<String> result = new ArrayList<>(log); log.clear(); return result; }
+        void ticks(int count) { while (count-- > 0) flights.tick(); }
+    }
+
+    private static void crewFlights() {
+        Server s = new Server();
+        UUID a = s.join(0), a1 = s.join(0), a2 = s.join(0), b = s.join(0), b1 = s.join(0), solo = s.join(0);
+        s.flights.board(a, Arrays.asList(a2, a1, a), 9, 0);
+        s.flights.board(b, Arrays.asList(b1, b), 10, 0);
+        s.flights.board(solo, Collections.singletonList(solo), 10, 0);
+        check(s.flights.depart(solo, 50, true) == null && s.flights.depart(a1, 50, true) == null && s.told().isEmpty(),
+                "A lone pilot and a passenger start no common jump");
+        CrewFlights.Flight first = s.flights.depart(a, 50, true);
+        long id = s.last;
+        check(first.tier == 9 && s.told().equals(Arrays.asList("start " + a2, "start " + a1, "start " + a)), "The whole crew starts together");
+        check(s.flights.depart(a, 50, true) == null && s.told().isEmpty(), "Choosing twice starts one jump");
+        check(s.flights.travelling(a1) && !s.flights.travelling(b1), "Another ship still waits for its own pilot");
+        s.where.put(a, 50); s.ticks(10);
+        check(!s.flights.travelling(a) && s.flights.travelling(a1), "Passengers may follow behind the pilot");
+        s.flights.depart(b, 1020, true);
+        check(s.last != id && s.told().equals(Arrays.asList("start " + b1, "start " + b)), "The second ship has a flight of its own");
+        s.where.put(a1, 50); s.where.put(a2, 50); s.where.put(b, 1020); s.where.put(b1, 1020); s.ticks(200);
+        check(s.told().isEmpty() && !s.flights.travelling(a2) && !s.flights.travelling(b1), "A normal flight ends without a cancellation");
+
+        s.flights.board(a, Arrays.asList(a1, a2, a), 9, 50);
+        s.flights.depart(a, 0, false);
+        check(s.told().isEmpty(), "A refused destination starts nothing");
+        s.flights.board(a, Arrays.asList(a1, a2, a), 9, 50);
+        s.flights.depart(a, 0, true); s.told(); s.ticks(5);
+        check(new HashSet<>(s.told()).equals(new HashSet<>(Arrays.asList("cancel " + a, "cancel " + a1, "cancel " + a2))),
+                "A pilot who stays behind cancels the jump for everybody");
+        s.flights.board(a, Arrays.asList(a1, a2, a), 9, 50);
+        s.flights.depart(a, 0, true); s.told();
+        s.where.put(a, 0); s.where.remove(a1); s.ticks(1);
+        check(s.told().equals(Collections.singletonList("cancel " + a1)) && s.flights.travelling(a2), "One lost connection leaves the others under way");
+        s.ticks(98); check(s.flights.travelling(a2), "A slow transfer is not given up early");
+        s.ticks(1);
+        check(s.told().equals(Collections.singletonList("cancel " + a2)) && !s.flights.travelling(a2), "A passenger who never leaves is released");
+        s.where.put(a1, 0);
+        s.flights.board(a, Arrays.asList(a1, a), 9, 0); s.flights.left(a);
+        check(s.flights.depart(a, 50, true) == null, "A pilot who quits the star map leads nobody afterwards");
+        s.flights.board(a, Arrays.asList(a1, a), 9, 0); s.flights.left(a1);
+        check(s.flights.depart(a, 50, true) == null && s.told().isEmpty(), "A pilot whose passengers left flies alone");
+    }
+
+    /** Real frame times: every client has its own latency and stalls while the destination loads. */
+    private static void crewClocks() {
+        final long second = 1_000_000_000L, origin = Long.MAX_VALUE - 5 * second;
+        // When the client starts by itself, hears of the start, and stalls, and for how long.
+        double[][] clients = {{-.12, .06, .3, .9}, {.04, .04, .2, 2.4}, {.25, .25, 9, 0}, {.09, .09, 1.0, .5}};
+        double[] times = new double[clients.length], exits = new double[clients.length];
+        boolean forward = true, complete = true;
+        for (int i = 0; i < clients.length; i++) {
+            double[] c = clients[i];
+            newearth.client.WarpClock clock = new newearth.client.WarpClock(origin + (long) (c[0] * second));
+            boolean stalled = false;
+            for (double now = c[0]; exits[i] == 0; now += 1 / 60.0) {
+                if (!stalled && now >= c[2]) { now += c[3]; stalled = true; }
+                if (now >= c[1]) { clock.join(7, origin); clock.join(7, origin + second); clock.join(8, origin + 3 * second); }
+                double before = clock.time, step = clock.frame(origin + (long) (now * second));
+                forward &= step >= 0 && clock.time >= before;
+                complete &= step <= .3 + 1e-9;
+                if (now < 5.5) times[i] = clock.time - now;
+                if (clock.time >= newearth.client.WarpCurve.READY) exits[i] = now;
+            }
+            clock.leave(); double left = clock.time; clock.leave();
+            clock.frame(origin + (long) ((exits[i] + 2) * second));
+            check(clock.leaving > 0 && clock.time > left, "The exit runs at its own pace");
+        }
+        for (int i = 0; i < clients.length; i++) forward &= Math.abs(times[i]) < .03 && Math.abs(exits[i] - newearth.client.WarpCurve.READY) < .05;
+        check(forward && complete, "A crew is level again before the exit without skipping a part: " + Arrays.toString(times) + Arrays.toString(exits));
+        newearth.client.WarpClock alone = new newearth.client.WarpClock(origin);
+        alone.frame(origin + 3 * second);
+        check(alone.time == .1, "A lone pilot resumes after a stall as before");
+        alone.leave(); alone.frame(origin + 3 * second + second / 20);
+        check(alone.leaving == .05 && !newearth.client.WarpCurve.finished(alone.leaving), "A cancelled jump fades out from any moment");
+
+        CrewFlights.Flight[] sent = new CrewFlights.Flight[1];
+        CrewFlights flights = new CrewFlights(new CrewFlights.Port() {
+            public Integer dimension(UUID player) { return 0; }
+            public void start(UUID player, CrewFlights.Flight flight) { sent[0] = flight; }
+            public void cancel(UUID player, CrewFlights.Flight flight) { }
+        });
+        UUID pilot = UUID.randomUUID();
+        flights.board(pilot, Arrays.asList(UUID.randomUUID(), pilot), 10, -29); flights.depart(pilot, 1020, true);
+        io.netty.buffer.ByteBuf bytes = io.netty.buffer.Unpooled.buffer();
+        try {
+            new JumpNetwork.Jump(sent[0], 10, 480).toBytes(bytes);
+            JumpNetwork.Jump got = new JumpNetwork.Jump(); got.fromBytes(bytes);
+            check(got.id == sent[0].id && got.id != 0 && got.tier == 10 && got.origin == -29 && got.target == 1020 && got.late == 480
+                    && bytes.readableBytes() == 0, "The start of a flight survives the network round trip");
+        } finally { bytes.release(); }
+    }
+
+    private static void crewPatches() throws Exception {
+        String[] names = {"micdoodle8.mods.galacticraft.core.tick.TickHandlerServer", "galaxyspace.core.network.trackers.MultiSeatRocketDriverTracker"};
+        String[] calls = {"newearth/JumpNetwork.scheduled", "com/google/common/collect/Maps.newConcurrentMap"};
+        for (int i = 0; i < names.length; i++) {
+            ClassNode node = new ClassNode();
+            try (java.io.InputStream in = SolarSystemProbe.class.getResourceAsStream("/" + names[i].replace('.', '/') + ".class")) {
+                java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+                byte[] buffer = new byte[8192];
+                for (int n; (n = in.read(buffer)) > 0;) out.write(buffer, 0, n);
+                new ClassReader(new PlanetTransformer().transform(names[i], names[i], out.toByteArray())).accept(node, ClassReader.EXPAND_FRAMES);
+            }
+            int found = 0;
+            for (MethodNode method : node.methods) {
+                for (AbstractInsnNode instruction : method.instructions.toArray()) if (instruction instanceof MethodInsnNode) {
+                    MethodInsnNode call = (MethodInsnNode) instruction;
+                    if ((call.owner + "." + call.name).equals(calls[i])) found++;
+                }
+                if ((method.access & (Opcodes.ACC_ABSTRACT | Opcodes.ACC_NATIVE)) == 0) new Analyzer<>(new BasicVerifier()).analyze(node.name, method);
+            }
+            check(found == 1, "Crew flights are attached to " + names[i]);
+        }
+    }
+
     private static Moon moon(String name, Planet parent, int tier) {
         Moon moon = new Moon(name).setParentPlanet(parent); moon.setTierRequired(tier); GalaxyRegistry.registerMoon(moon); return moon;
     }
@@ -197,6 +327,7 @@ public final class SolarSystemProbe {
                 "micdoodle8.mods.galacticraft.api.GalacticraftRegistry",
                 "micdoodle8.mods.galacticraft.core.client.gui.screen.GuiCelestialSelection",
                 "micdoodle8.mods.galacticraft.core.util.WorldUtil",
+                "micdoodle8.mods.galacticraft.core.tick.TickHandlerServer", "galaxyspace.core.network.trackers.MultiSeatRocketDriverTracker",
                 "galaxyspace.core.prefab.items.rockets.ItemTier6Rocket", "galaxyspace.core.prefab.entities.EntityTier6Rocket",
                 "com.mjr.extraplanets.planets.Neptune.WorldProviderNeptune", "com.mjr.extraplanets.planets.Pluto.WorldProviderPluto",
                 "com.mjr.extraplanets.planets.Eris.WorldProviderEris",

@@ -43,7 +43,7 @@ import org.lwjgl.util.glu.Project;
  * the picture. The server transfers the crew at its usual time, whatever is on screen.
  */
 @Mod.EventBusSubscriber(modid = "newearth", value = Side.CLIENT)
-public final class WarpTravel {
+public final class WarpTravel extends newearth.JumpNetwork.ClientBridge {
     /** Show the destination even if its screen never reports that it is ready. */
     private static final double LIMIT = 25;
     private static final Field TARGET;
@@ -60,16 +60,15 @@ public final class WarpTravel {
     private static int departed;
     private static long seen;
     private static Jump jump;
-
-    private WarpTravel() { }
+    /** The last flight the server announced, so a repeated message does not play it again. */
+    private static long flight;
 
     private static final class Jump {
         final EntityAutoRocket hull;
         final WarpField field;
         final int target;
         final WarpCurve curve = new WarpCurve();
-        long clock = System.nanoTime();
-        double time, leaving = -1;
+        final WarpClock clock = new WarpClock(System.nanoTime());
         Jump(EntityAutoRocket hull, int target) {
             this.hull = hull;
             this.target = target;
@@ -79,18 +78,44 @@ public final class WarpTravel {
     }
 
     /** True while the jump hides the world completely. */
-    static boolean covering() { return jump != null && jump.leaving < 0; }
+    static boolean covering() { return jump != null && jump.clock.leaving < 0; }
 
     /** Plays the jump of a tier 7, 9 or 10 ship on the spot. No ship, world or progress is involved. */
     public static boolean preview(int tier) {
         Minecraft mc = Minecraft.getMinecraft();
         if (jump != null || mc.world == null || !WarpField.ready()) return false;
-        EntityAutoRocket hull = tier == 10 ? new EntityTier10Rocket(mc.world)
-                : tier == 9 ? new EntityTier9Rocket(mc.world) : new EntityTier7Rocket(mc.world);
+        jump = new Jump(launched(mc.world, tier), mc.world.provider.getDimension());
+        return true;
+    }
+
+    private static EntityAutoRocket launched(net.minecraft.world.World world, int tier) {
+        EntityAutoRocket hull = tier == 10 ? new EntityTier10Rocket(world)
+                : tier == 9 ? new EntityTier9Rocket(world) : new EntityTier7Rocket(world);
         hull.launchPhase = EntitySpaceshipBase.EnumLaunchPhase.LAUNCHED.ordinal();
         hull.fuelTank.setFluid(new FluidStack(GCFluids.fluidFuel, hull.fuelTank.getCapacity()));
-        jump = new Jump(hull, mc.world.provider.getDimension());
-        return true;
+        return hull;
+    }
+
+    @Override public void receive(newearth.JumpNetwork.Jump message, long received) {
+        Minecraft.getMinecraft().addScheduledTask(() -> crew(message, received));
+    }
+
+    /** The pilot already watches the jump and only takes over the common start. The passengers begin here. */
+    private static void crew(newearth.JumpNetwork.Jump message, long received) {
+        Minecraft mc = Minecraft.getMinecraft();
+        if (message.tier == 0) {
+            if (jump != null && jump.clock.follows(message.id)) jump.clock.leave();
+            return;
+        }
+        if (message.id == flight || mc.world == null) return;
+        flight = message.id;
+        if (jump == null) {
+            if (ship == null) ship = launched(mc.world, message.tier);
+            boolean here = mc.world.provider.getDimension() == message.origin;
+            origin = system(message.origin, here ? mc.world.provider : null);
+            depart(message.target, null);
+        }
+        if (jump != null && jump.target == message.target) jump.clock.join(message.id, received - message.late * 1_000_000L);
     }
 
     static SolarSystem system(CelestialBody body) {
@@ -121,7 +146,9 @@ public final class WarpTravel {
     @SubscribeEvent(priority = EventPriority.LOWEST) public static void chosen(GuiOpenEvent event) {
         if (ship == null || !(event.getGui() instanceof GuiTeleporting)) return;
         try {
-            depart(TARGET.getInt(event.getGui()), null);
+            int target = TARGET.getInt(event.getGui());
+            // GS shows the passengers this screen without a destination while their pilot is still choosing.
+            if (target != Integer.MAX_VALUE) depart(target, null);
         } catch (IllegalAccessException e) { throw new IllegalStateException(e); }
     }
 
@@ -131,6 +158,7 @@ public final class WarpTravel {
         if (mc.getConnection() == null) {
             ship = null;
             jump = null;
+            flight = 0;
             return;
         }
         if (mc.world == null || mc.player == null) return;
@@ -149,25 +177,21 @@ public final class WarpTravel {
                 ship = null;
             } else if (!recent && !(mc.currentScreen instanceof GuiCelestialSelection)) ship = null;
         }
-        if (jump != null && jump.leaving < 0 && (jump.time >= LIMIT || jump.time >= WarpCurve.READY && here == jump.target
+        if (jump != null && jump.clock.leaving < 0 && (jump.clock.time >= LIMIT || jump.clock.time >= WarpCurve.READY && here == jump.target
                 && !(mc.currentScreen instanceof GuiTeleporting) && !(mc.currentScreen instanceof GuiDownloadTerrain)))
-            jump.leaving = 0;
+            jump.clock.leave();
     }
 
     @SubscribeEvent(priority = EventPriority.LOWEST) public static void frame(TickEvent.RenderTickEvent event) {
         if (event.phase != TickEvent.Phase.END || jump == null) return;
         Minecraft mc = Minecraft.getMinecraft();
-        long now = System.nanoTime();
-        // Loading the destination may stall a frame. Resume from the same moment instead of skipping ahead.
-        double step = Math.min(.1, (now - jump.clock) / 1e9);
-        jump.clock = now;
-        jump.time += step;
-        if (jump.leaving >= 0) jump.leaving += step;
-        if (WarpCurve.finished(jump.leaving)) {
+        WarpClock clock = jump.clock;
+        double step = clock.frame(System.nanoTime());
+        if (WarpCurve.finished(clock.leaving)) {
             jump = null;
             return;
         }
-        jump.curve.advance(jump.time, jump.leaving, step);
+        jump.curve.advance(clock.time, clock.leaving, step);
         draw(mc, jump);
     }
 
@@ -185,7 +209,7 @@ public final class WarpTravel {
             GlStateManager.rotate(9, 1, 0, 0);
             GlStateManager.rotate(-15, 0, 1, 0);
             GlStateManager.disableDepth();
-            j.field.draw(c, j.time, c.opacity);
+            j.field.draw(c, j.clock.time, c.opacity);
             hull(j, c);
         } finally {
             GlStateManager.matrixMode(GL11.GL_PROJECTION);
@@ -202,7 +226,7 @@ public final class WarpTravel {
         double x = 4.2, y = -3.2, z = -19;
         if (j.field == WarpField.PLASMA) { x = 4.4; y = -3.9; z = -23; }
         if (j.field == WarpField.SINGULARITY) { x = 4.8; y = -4.3; z = -28; }
-        float ticks = (float) (20 * j.time + 6 * c.travel);
+        float ticks = (float) (20 * j.clock.time + 6 * c.travel);
         double tremor = .05 * c.shake;
         GlStateManager.clear(GL11.GL_DEPTH_BUFFER_BIT);
         GlStateManager.enableDepth();
@@ -217,7 +241,7 @@ public final class WarpTravel {
         GlStateManager.shadeModel(GL11.GL_SMOOTH);
         GlStateManager.pushMatrix();
         try {
-            GlStateManager.translate(x + tremor * Math.sin(j.time * 71), y + tremor * Math.sin(j.time * 89 + 1), z - 14 * c.lead);
+            GlStateManager.translate(x + tremor * Math.sin(j.clock.time * 71), y + tremor * Math.sin(j.clock.time * 89 + 1), z - 14 * c.lead);
             // Models stand on their engines with the canopy towards +Z.
             GlStateManager.rotate(-90, 1, 0, 0);
             float scale = (float) (model.worldScale * c.size);

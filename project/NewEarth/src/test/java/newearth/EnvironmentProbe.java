@@ -220,7 +220,7 @@ public final class EnvironmentProbe implements Opcodes {
         check((Float) type.getMethod("getThermalLevelModifier").invoke(provider) == night, "Installed night temperature " + source.name);
     }
 
-    private static void arrivalPersistence() {
+    private static void arrivalPersistence() throws Exception {
         net.minecraft.nbt.NBTTagCompound input = new net.minecraft.nbt.NBTTagCompound();
         net.minecraft.nbt.NBTTagList done = new net.minecraft.nbt.NBTTagList();
         UUID finished = UUID.randomUUID(), waiting = UUID.randomUUID();
@@ -265,6 +265,14 @@ public final class EnvironmentProbe implements Opcodes {
         check(session.getInteger("Cursor") == 6000 && session.getLong("Center") == group.getLong("Center"), "Preparation frontier resumes across restart");
         net.minecraft.nbt.NBTTagCompound restored = session.getTagList("Members", 10).getCompoundTagAt(0);
         check(restored.getUniqueId("Player").equals(waiting) && restored.getBoolean("Ready"), "Offline ready participant survives restart without replay");
+        java.lang.reflect.Method withdraw = newearth.dimension.ArrivalSession.class.getDeclaredMethod("withdraw", UUID.class);
+        withdraw.setAccessible(true);
+        check(withdraw.invoke(saved, UUID.randomUUID()) == null && saved.snapshot(waiting, 1020) != null, "Only a listed member can drop out");
+        withdraw.invoke(saved, waiting);
+        output = saved.writeToNBT(new net.minecraft.nbt.NBTTagCompound());
+        check(saved.snapshot(waiting, 1020) == null && output.getTagList("Sessions", 10).tagCount() == 0
+                && output.getTagList("Completed", 8).tagCount() == 1, "A member who never arrived holds up nobody and keeps the first arrival");
+        arrivalProgress();
         Set<net.minecraft.util.math.BlockPos> spiral = new HashSet<>();
         boolean adjacent = true;
         net.minecraft.util.math.BlockPos previous = net.minecraft.util.math.BlockPos.ORIGIN;
@@ -315,5 +323,30 @@ public final class EnvironmentProbe implements Opcodes {
         ByteArrayOutputStream output = new ByteArrayOutputStream(); byte[] buffer = new byte[8192]; int count;
         while ((count = input.read(buffer)) >= 0) output.write(buffer, 0, count);
         return output.toByteArray();
+    }
+
+    private static newearth.dimension.ArrivalNetwork.State arrival(String session, int stage) {
+        newearth.dimension.ArrivalNetwork.State state = new newearth.dimension.ArrivalNetwork.State();
+        state.session = session; state.stage = stage;
+        return state;
+    }
+
+    /** The client's side of one arrival: messages repeat, players skip and reconnect. */
+    private static void arrivalProgress() {
+        final int poem = newearth.dimension.ArrivalNetwork.POEM, wait = newearth.dimension.ArrivalNetwork.WAIT,
+                release = newearth.dimension.ArrivalNetwork.RELEASE, landed = newearth.dimension.ArrivalNetwork.LANDED;
+        newearth.client.ArrivalProgress p = new newearth.client.ArrivalProgress();
+        int poems = 0;
+        for (int i = 0; i < 20; i++) if (p.accept(arrival("a", poem))) poems++;
+        check(poems == 1, "Repeated messages open the poem once");
+        check(!p.finishPoem("b") && p.finishPoem("a") && !p.finishPoem("a"), "Skipping reports the end of the poem once");
+        check(!p.accept(arrival("a", poem)) && !p.accept(arrival("a", wait)) && p.stage == wait, "A late message does not reopen a skipped poem");
+        check(p.accept(arrival("a", release)) && !p.accept(arrival("a", wait)) && p.accept(arrival("a", landed)), "Descent and landing follow in order");
+        check(!p.accept(arrival("a", poem)) && p.accept(arrival("completed", landed)) && !p.accept(arrival("completed", landed)),
+                "Landing is final and a completed arrival never shows the poem");
+        p.reset();
+        check(p.accept(arrival("a", wait)) && p.stage == wait && !p.regionSent, "Reconnecting after the poem returns to waiting and reports the terrain again");
+        p.reset();
+        check(p.accept(arrival("a", poem)), "Reconnecting before its end offers the poem again");
     }
 }

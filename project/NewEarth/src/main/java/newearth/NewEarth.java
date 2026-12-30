@@ -30,6 +30,7 @@ public final class NewEarth {
         EndDimension.configure(event.getModConfigurationDirectory());
         newearth.worldgen.WorldGenConfig.load(event.getModConfigurationDirectory());
         newearth.dimension.ArrivalNetwork.init();
+        JumpNetwork.init();
         newearth.storage.TransferNetwork.init();
         newearth.scout.Scout.register(this);
         newearth.outpost.OutpostNetwork.register();
@@ -63,6 +64,7 @@ public final class NewEarth {
         // Shared station only: no private GC, GS or EP stations. GC sends this to every client on login.
         micdoodle8.mods.galacticraft.core.util.ConfigManagerCore.disableSpaceStationCreation = true;
         event.registerServerCommand(new newearth.dimension.ArrivalSession.ReplayCommand());
+        JumpNetwork.clear();
     }
 
     @Mod.EventHandler

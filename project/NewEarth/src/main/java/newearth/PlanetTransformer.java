@@ -48,6 +48,8 @@ public final class PlanetTransformer implements IClassTransformer, Opcodes {
         boolean world = "micdoodle8.mods.galacticraft.core.util.WorldUtil".equals(n);
         boolean item = "galaxyspace.core.prefab.items.rockets.ItemTier6Rocket".equals(n);
         boolean rocket = "galaxyspace.core.prefab.entities.EntityTier6Rocket".equals(n);
+        boolean schedule = "micdoodle8.mods.galacticraft.core.tick.TickHandlerServer".equals(n);
+        boolean crew = "galaxyspace.core.network.trackers.MultiSeatRocketDriverTracker".equals(n);
         boolean orbit = "com.mjr.extraplanets.planets.Saturn.spacestation.WorldProviderSaturnOrbit".equals(n)
                 || "com.mjr.extraplanets.planets.Neptune.spacestation.WorldProviderNeptuneOrbit".equals(n)
                 || "com.mjr.extraplanets.planets.Pluto.spacestation.WorldProviderPlutoOrbit".equals(n)
@@ -55,7 +57,7 @@ public final class PlanetTransformer implements IClassTransformer, Opcodes {
         boolean provider = n != null && (n.equals("com.mjr.extraplanets.planets.Neptune.WorldProviderNeptune")
                 || n.equals("com.mjr.extraplanets.planets.Pluto.WorldProviderPluto")
                 || n.equals("com.mjr.extraplanets.planets.Eris.WorldProviderEris"));
-        if (!(registry || core || gui || epGui || gsBodies || world || item || rocket || provider || orbit)) return bytes;
+        if (!(registry || core || gui || epGui || gsBodies || world || item || rocket || schedule || crew || provider || orbit)) return bytes;
         ClassNode c = new ClassNode();
         new ClassReader(bytes).accept(c, epGui ? ClassReader.EXPAND_FRAMES : 0);
         int changes = 0;
@@ -70,6 +72,19 @@ public final class PlanetTransformer implements IClassTransformer, Opcodes {
                         new Object[]{"micdoodle8/mods/galacticraft/api/world/ITeleportType"})); hook.add(new InsnNode(POP));
                 m.instructions.insert(hook); changes++;
             }
+            if (schedule && m.name.equals("scheduleNewDimensionChange")) {
+                InsnList hook = new InsnList();
+                hook.add(new VarInsnNode(ALOAD, 0));
+                hook.add(new MethodInsnNode(INVOKESTATIC, "newearth/JumpNetwork", "scheduled",
+                        "(Lmicdoodle8/mods/galacticraft/core/wrappers/ScheduledDimensionChange;)V", false));
+                m.instructions.insert(hook); changes++;
+            }
+            // GS removes a pilot while walking through this map, which fails as soon as a second crew is choosing.
+            if (crew && m.name.equals("<init>")) for (AbstractInsnNode i : m.instructions.toArray())
+                if (i instanceof MethodInsnNode && ((MethodInsnNode) i).name.equals("newHashMap")) {
+                    MethodInsnNode call = (MethodInsnNode) i;
+                    call.name = "newConcurrentMap"; call.desc = "()Ljava/util/concurrent/ConcurrentMap;"; changes++;
+                }
             if (gsBodies && m.name.equals("registerDummyMoon")) {
                 InsnList hook = new InsnList(); LabelNode proceed = new LabelNode();
                 hook.add(new VarInsnNode(ALOAD, 1));

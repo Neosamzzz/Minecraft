@@ -82,6 +82,7 @@ public class EntityTier9Rocket extends EntityMultiSeatRocket {
         super.onUpdate();
     }
     @Override public void onReachAtmosphere() {
+        if (destinationFrequency == -1 && !world.isRemote) JumpNetwork.board(this);
         if (destinationFrequency == -1 || world.isRemote) { super.onReachAtmosphere(); return; }
         setTarget(true, destinationFrequency);
         if (targetVec == null || targetDimension == world.provider.getDimension()) { super.onReachAtmosphere(); return; }
@@ -99,6 +100,8 @@ public class EntityTier9Rocket extends EntityMultiSeatRocket {
             return;
         }
         for (Entity member : crew) if (member instanceof EntityPlayerMP) onTeleport((EntityPlayerMP)member);
+        if (newearth.dimension.EndDimension.isDestinationId(targetDimension))
+            newearth.dimension.ArrivalSession.prepareCrew(destination, JumpNetwork.players(crew));
         Entity moved = micdoodle8.mods.galacticraft.core.util.WorldUtil.transferEntityToDimension(pilot, targetDimension, destination, false, this);
         if (moved == null || !(pilot.getRidingEntity() instanceof EntityTier9Rocket)) return;
         EntityTier9Rocket ship = (EntityTier9Rocket)pilot.getRidingEntity();
