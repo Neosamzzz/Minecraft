@@ -774,7 +774,8 @@ public final class StationPlaytest {
                 if (!(mc.currentScreen instanceof StationDisplays.Pages)) return false;
                 GuiScreen menu = mc.currentScreen;
                 int n = Integer.parseInt(a[1]);
-                click(menu, (menu.width - 288) / 2 + 15 + n % 3 * 90, (menu.height - 212) / 2 + 39 + n / 3 * 23);
+                click(menu, (menu.width - StationDisplays.Pages.WIDTH) / 2 + StationDisplays.Pages.left(n) + 5,
+                        (menu.height - StationDisplays.Pages.HEIGHT) / 2 + StationDisplays.Pages.top(n) + 5);
                 wait = 15;
                 break;
             case "wall":

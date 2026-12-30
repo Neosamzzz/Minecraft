@@ -13,7 +13,7 @@ import java.util.List;
 /** World-space optical model above the assembly terminal until the station is complete. {@link RouteProjection} follows. The outer ring is 435 template blocks. */
 final class BuildProjection {
     private static final int BLUE = 0x388fbf, ICE = 0xb1eeff, SEA = 0x47ddd8, LIVE = 0xffbb67;
-    private static final List<int[]> ROOMS = new ArrayList<>();
+    static final List<int[]> ROOMS = new ArrayList<>();
     private static int geometry;
     private static LiftLink.Project built;
 

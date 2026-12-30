@@ -39,7 +39,7 @@ public final class LiftLink {
         channel.registerMessage(ProjectClient.class, Project.class, 2, Side.CLIENT);
         channel.registerMessage(SelectPage.class, Page.class, 3, Side.SERVER);
         channel.registerMessage(Dispatch.class, Move.class, 4, Side.SERVER);
-        channel.registerMessage(Instruments.class, DisplayArt.Readings.class, 5, Side.CLIENT);
+        channel.registerMessage(Instruments.class, StationReadings.class, 5, Side.CLIENT);
         channel.registerMessage(TankClient.class, TankState.class, 6, Side.CLIENT);
     }
 
@@ -82,19 +82,19 @@ public final class LiftLink {
 
     static void instruments(net.minecraft.world.WorldServer world) {
         if (world.getTotalWorldTime() % 10 != 0 || world.playerEntities.isEmpty()) return;
-        DisplayArt.Readings data = new DisplayArt.Readings();
+        StationReadings data = new StationReadings();
         data.sample(world);
         channel.sendToDimension(data, world.provider.getDimension());
     }
 
-    public static final class Instruments implements IMessageHandler<DisplayArt.Readings, IMessage> {
-        @Override public IMessage onMessage(DisplayArt.Readings data, MessageContext ctx) {
+    public static final class Instruments implements IMessageHandler<StationReadings, IMessage> {
+        @Override public IMessage onMessage(StationReadings data, MessageContext ctx) {
             apply(data, ctx);
             return null;
         }
 
         @net.minecraftforge.fml.relauncher.SideOnly(Side.CLIENT)
-        private static void apply(DisplayArt.Readings data, MessageContext ctx) {
+        private static void apply(StationReadings data, MessageContext ctx) {
             Minecraft mc = Minecraft.getMinecraft();
             mc.addScheduledTask(() -> {
                 if (mc.getConnection() == ctx.netHandler && mc.world != null && StationAir.station(mc.world))

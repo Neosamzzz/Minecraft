@@ -11,10 +11,12 @@ import net.minecraft.inventory.ClickType;
 import net.minecraft.inventory.Slot;
 import net.minecraft.item.ItemStack;
 import org.lwjgl.input.Mouse;
+import static newearth.preview.StationStyle.*;
 
 /** The manifest is read-only. Only the intake and individual player slots accept deliveries. */
 final class BuildScreen extends GuiContainer {
-    private static final int PAPER = 0xffe4f1f5, DIM = 0xff92aebd, AQUA = 0xff68ecdd, GOLD = 0xffffc287;
+    private static final int PAPER = SOLID | BONE, DIM = SOLID | DUST, LIVE = SOLID | ORANGE, BASE = SOLID | INK,
+            CARD = SOLID | PLATE, LIFTED = SOLID | RAISED, EDGE = SOLID | LINE;
     private static final int ROW = 20, TOP = 55;
     private static final String[] SOURCES = {"基础工艺", "一阶", "二阶", "三阶", "四阶", "五阶"};
     private final BuildMenu menu;
@@ -89,8 +91,8 @@ final class BuildScreen extends GuiContainer {
         label(text, x - fontRenderer.getStringWidth(text) / 2, y, c);
     }
     private void bar(int x, int y, int length, int a, int b) {
-        rect(x, y, length, 2, 0xff355160);
-        if (a > 0) rect(x, y, Math.max(1, length * a / b), 2, AQUA);
+        rect(x, y, length, 2, LIFTED);
+        if (a > 0) rect(x, y, Math.max(1, length * a / b), 2, a >= b ? DIM : PAPER);
     }
 
     @Override public void drawScreen(int x, int y, float delta) {
@@ -117,42 +119,39 @@ final class BuildScreen extends GuiContainer {
         if (display != LiftLink.snapshot) refresh();
         int mx = mouseX - guiLeft, my = mouseY - guiTop;
         int w = xSize, h = ySize;
-        rect(-2, -2, w + 4, h + 4, 0xff111a23);
-        rect(-1, -1, w + 2, h + 2, 0xff687887);
-        rect(0, 0, w, h, 0xffc9d0d0);
-        rect(2, 2, w - 4, h - 4, 0xff394958);
-        rect(4, 4, w - 8, h - 8, 0xff0d1d2a);
-        rect(4, 4, w - 8, 29, 0xff182f3f);
-        rect(10, 11, 3, 13, AQUA);
-        label("轨道工程", 19, 14, PAPER);
-        center("×", w - 16, 14, mx >= w - 27 && my < 32 ? AQUA : PAPER);
+        rect(-1, -1, w + 2, h + 2, EDGE);
+        rect(0, 0, w, h, BASE);
+        label("轨道工程", 11, 14, PAPER);
+        if (mx >= w - 27 && mx < w && my > 3 && my < 32) rect(w - 25, 9, 18, 17, LIFTED);
+        center("×", w - 16, 14, PAPER);
         if (display == null) return;
         StationBill bill = display.bill;
         if (!display.sites.isEmpty())
-            label(display.sites.get(0).planet.title + (display.installed ? "  /  已对接" : "  /  首梯"), 67, 14, DIM);
+            label(display.sites.get(0).planet.title + (display.installed ? "  ·  已竣工" : "  ·  施工中"), 67, 14, DIM);
         int n = bill.delivered(-1), target = StationBill.TOTAL[StationBill.ZONES];
         if (display.installed) {
             int here = localSite();
             String status = display.target > 0 ? display.sailing > 0 ? "航行 " + display.sailing / 20 + "s"
                     : display.target == here ? "取消 " + display.countdown / 20 + "s" : "调度中"
                     : here == 0 ? "本梯已接通" : "调至本梯";
-            rect(w - 105, 8, 76, 18, 0xff21545d);
-            center(status, w - 67, 14, AQUA);
-        } else number(n + " / " + target, w - 32, 14, AQUA);
+            // Bone is a button, orange a countdown that a click cancels, bare text a fact.
+            boolean call = here > 0 && display.target < 0, cancel = here > 0 && display.target == here && display.sailing == 0;
+            if (call || cancel) rect(w - 105, 8, 76, 18, cancel || mx >= w - 105 && mx < w - 29 && my >= 8 && my < 26 ? LIVE : PAPER);
+            center(status, w - 67, 14, call || cancel ? BASE : display.target > 0 ? LIVE : DIM);
+        } else number(StationStyle.number(n) + " / " + StationStyle.number(target), w - 32, 14, PAPER);
         bar(10, 29, w - 20, n, target);
-        rect(4, 34, rail - 4, h - 38, 0xff132737);
+        rect(4, 34, rail - 4, h - 38, CARD);
         for (int i = 0; i <= StationBill.ZONES; i++) {
             int area = i - 1, y = 38 + i * stride;
             int count = bill.delivered(area), total = StationBill.TOTAL[i == 0 ? StationBill.ZONES : area];
             boolean selected = area == menu.zone;
             boolean active = mx >= 5 && mx < rail && my >= y && my < y + stride;
-            if (selected || active) rect(5, y, rail - 6, stride - 1, selected ? 0xff225161 : 0xff1f3a4d);
-            if (selected) rect(5, y, 2, stride - 1, AQUA);
+            if (selected || active) rect(5, y, rail - 6, stride - 1, selected ? PAPER : LIFTED);
             int middle = y + (stride - 10) / 2;
-            label(i == 0 ? "整站" : StationBill.ZONE[area], 12, middle, selected ? AQUA : PAPER);
+            label(i == 0 ? "整站" : StationBill.ZONE[area], 11, middle, selected ? BASE : PAPER);
             number(count == total ? "已齐" : count * 100 / total + "%", rail - 8, middle,
-                    count == total ? AQUA : DIM);
-            if (i > 0) bar(12, y + stride - 4, rail - 20, count, total);
+                    selected ? BASE : DIM);
+            if (i > 0 && !selected) bar(11, y + stride - 4, rail - 19, count, total);
         }
         table(bill, mx, my);
         inventory(bill, overInput(mouseX, mouseY));
@@ -162,8 +161,8 @@ final class BuildScreen extends GuiContainer {
     private void table(StationBill bill, int mx, int my) {
         int left = rail + 8, delivered = edge - 54;
         label("物资", left + 3, 41, DIM);
-        rect(left + 28, 36, 48, 16, missing ? 0xff214c55 : 0xff263d4b);
-        center(missing ? "只看缺料" : "全部物资", left + 52, 40, missing ? AQUA : PAPER);
+        rect(left + 28, 36, 48, 16, mx >= left + 28 && mx < left + 76 && my >= 36 && my < 52 ? EDGE : LIFTED);
+        center(missing ? "只看缺料" : "全部物资", left + 52, 40, PAPER);
         number("已交 / 需求", delivered, 41, DIM);
         number("还缺", edge - 13, 41, DIM);
         for (int row = 0; row < rows && row + first < visible.size(); row++) {
@@ -172,15 +171,15 @@ final class BuildScreen extends GuiContainer {
             int need = want - given;
             boolean over = mx >= left && mx < edge - 10 && my >= y && my < y + ROW;
             rect(left - 3, y, edge - left - 6, ROW - 1,
-                    over ? 0xff274759 : (row & 1) == 0 ? 0xff162b3a : 0xff112432);
+                    over ? LIFTED : (row & 1) == 0 ? CARD : BASE);
             if (over) hover = line;
             String title = line.name;
             int limit = delivered - left - 24 - fontRenderer.getStringWidth("4096 / 4096") - 5;
             if (fontRenderer.getStringWidth(title) > limit)
                 title = fontRenderer.trimStringToWidth(title, limit - 8) + "…";
             label(title, left + 21, y + 6, need == 0 ? DIM : PAPER);
-            number(given + " / " + want, delivered, y + 6, need == 0 ? AQUA : DIM);
-            number(need == 0 ? "已齐" : Integer.toString(need), edge - 13, y + 6, need == 0 ? AQUA : GOLD);
+            number(given + " / " + want, delivered, y + 6, DIM);
+            number(need == 0 ? "已齐" : Integer.toString(need), edge - 13, y + 6, need == 0 ? DIM : PAPER);
         }
         RenderHelper.enableGUIStandardItemLighting();
         for (int row = 0; row < rows && row + first < visible.size(); row++)
@@ -192,31 +191,31 @@ final class BuildScreen extends GuiContainer {
         int last = Math.max(0, visible.size() - rows);
         if (last > 0) {
             int pixels = rows * ROW - 1, thumb = Math.max(9, pixels * rows / visible.size());
-            rect(edge - 7, TOP, 2, pixels, 0xff29414e);
-            rect(edge - 7, TOP + (pixels - thumb) * first / last, 2, thumb, 0xff82c6d5);
+            rect(edge - 7, TOP, 2, pixels, LIFTED);
+            rect(edge - 7, TOP + (pixels - thumb) * first / last, 2, thumb, DIM);
         }
         if (visible.isEmpty()) {
             String status = display.paused ? "施工暂停" : display.installed ? "空间站已竣工"
                     : bill.complete() ? "正在对接" : menu.zone > 0 && !bill.trusses() ? "已齐 · 待安装" : "本区物资已齐";
-            center(status, (edge + rail) / 2, TOP + rows * ROW / 2, AQUA);
+            center(status, (edge + rail) / 2, TOP + rows * ROW / 2, display.paused ? LIVE : PAPER);
         }
     }
 
     private void inventory(StationBill bill, boolean over) {
-        if (wide) rect(edge, 34, xSize - edge - 4, ySize - 38, 0xff132737);
-        else rect(rail + 1, bagY - 21, xSize - rail - 5, 105, 0xff132737);
+        if (wide) rect(edge, 34, xSize - edge - 4, ySize - 38, CARD);
+        else rect(rail + 1, bagY - 21, xSize - rail - 5, 105, CARD);
         int room = StationBill.TOTAL[menu.zone < 0 ? StationBill.ZONES : menu.zone] - bill.delivered(menu.zone);
         ItemStack held = mc.player.inventory.getItemStack();
         int able = display.paused || display.installed ? 0 : bill.accept(held, menu.zone, true);
         boolean accepting = room > 0 && !display.paused && !display.installed;
-        int accent = !accepting ? DIM : held.isEmpty() || able > 0 ? AQUA : GOLD;
+        int accent = !accepting ? DIM : held.isEmpty() ? PAPER : able > 0 ? LIVE : DIM;
         String status = display.paused ? "暂停" : display.installed ? "已竣工" : room == 0 ? "已齐"
                 : !held.isEmpty() ? able > 0 ? "可交 " + able : "不接收"
                 : timeout > 0 ? ack > 0 ? "已交 " + ack : "不接收" : "缺 " + room;
         center("交料口", dropX, dropY - 36, PAPER);
         center(status, dropX, dropY + 26, accent);
-        rect(dropX - 19, dropY - 19, 38, 38, 0xff3b5a68);
-        rect(dropX - 18, dropY - 18, 36, 36, over ? 0xff274d5a : 0xff0a1722);
+        rect(dropX - 19, dropY - 19, 38, 38, EDGE);
+        rect(dropX - 18, dropY - 18, 36, 36, over ? LIFTED : BASE);
         for (int i : new int[]{-1, 1}) for (int j : new int[]{-1, 1}) {
             rect(dropX + (i < 0 ? -19 : 11), dropY + (j < 0 ? -19 : 17), 8, 2, accent);
             rect(dropX + (i < 0 ? -19 : 17), dropY + (j < 0 ? -19 : 11), 2, 8, accent);
@@ -225,11 +224,11 @@ final class BuildScreen extends GuiContainer {
             for (int i = 0; i < 2; i++) {
                 int y = dropY + (i == 0 ? -4 : 3);
                 for (int j = 0; j < 5; j++) {
-                    int color = i == 1 ? accent : 0xff457c86;
+                    int color = i == 1 ? accent : EDGE;
                     rect(dropX - 7 + j, y + j, 2, 2, color);
                     rect(dropX + 5 - j, y + j, 2, 2, color);
                 }
-                rect(dropX - 2, y + 5, 4, 2, i == 1 ? accent : 0xff457c86);
+                rect(dropX - 2, y + 5, 4, 2, i == 1 ? accent : EDGE);
             }
         } else rect(dropX - 5, dropY - 1, 10, 2, DIM);
         label("背包", bagX, bagY - 14, PAPER);
@@ -238,9 +237,9 @@ final class BuildScreen extends GuiContainer {
             Slot slot = menu.getSlot(i);
             int x = slot.xPos, y = slot.yPos;
             boolean needed = accepting && slot.getHasStack() && bill.accept(slot.getStack(), menu.zone, true) > 0;
-            rect(x - 1, y - 1, 18, 18, 0xff0c1a25);
-            rect(x, y, 16, 16, needed ? 0xff265762 : i >= 28 ? 0xff3e5264 : 0xff324759);
-            if (needed) rect(x, y + 15, 16, 1, AQUA);
+            rect(x - 1, y - 1, 18, 18, BASE);
+            rect(x, y, 16, 16, needed ? SOLID | EMBER : i >= 28 ? EDGE : LIFTED);
+            if (needed) rect(x, y + 15, 16, 1, LIVE);
         }
     }
 

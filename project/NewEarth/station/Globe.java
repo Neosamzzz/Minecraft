@@ -68,6 +68,61 @@ final class Globe {
         return rgb;
     }
 
+    static boolean ready(OrbitSurface body) { return colours(body) != null; }
+
+    /** The radius of the portrait below in its own pixels. Saturn leaves room for the rings. */
+    static double span(OrbitSurface body, int size) { return size / (body == OrbitSurface.SATURN ? 4.5 : body.belt() ? 2.9 : 2.2); }
+
+    /** A lit, coarse picture for the displays, meant to be enlarged without smoothing. */
+    static BufferedImage portrait(OrbitSurface body, int size) {
+        int[] rgb = colours(body);
+        BufferedImage out = new BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB);
+        double r = span(body, size);
+        if (body.belt()) for (int i = 0; i < 26; i++) {
+            double a = i * 2.39996, far = 1.12 + .3 * (i * .618 % 1), small = .02 + .07 * (i * .377 % 1);
+            ball(out, body, rgb, size / 2. + Math.cos(a) * far * r, size / 2. + Math.sin(a) * far * r, small * r, i);
+        }
+        ball(out, body, rgb, size / 2., size / 2., r, 0);
+        return out;
+    }
+
+    private static void ball(BufferedImage out, OrbitSurface body, int[] rgb, double cx, double cy, double r, double turn) {
+        int size = out.getWidth();
+        double s = Math.sin(LEAN), c = Math.cos(LEAN);
+        for (int py = 0; py < size; py++) for (int px = 0; px < size; px++) {
+            double x = (px + .5 - cx) / r, y = (cy - py - .5) / r, flat = x * x + y * y;
+            if (flat > 6) continue;
+            double edge = body.belt() ? lump(body, Math.atan2(y, x) + turn, Math.PI / 2) : 1;
+            double front = flat < edge * edge ? Math.sqrt(1 - flat / (edge * edge)) : -9;
+            if (body == OrbitSurface.SATURN) {
+                // The rings lie in the plane of the leaning equator.
+                double depth = -y * c / s, wide = Math.sqrt(flat + depth * depth);
+                if (wide > 1.28 && wide < 2.2 && Math.abs(wide - 1.93) > .035 && depth > front) {
+                    double shade = .62 + .3 * Math.sin(wide * 31) * Math.sin(wide * 12);
+                    out.setRGB(px, py, 0xff000000 | mix(0, 0xe0cba0, shade));
+                    continue;
+                }
+            }
+            if (front < 0) {
+                double rim = Math.sqrt(flat) - 1;
+                if (body.air && !body.belt() && rim < .05)
+                    out.setRGB(px, py, (int)(150 * (1 - rim / .05) * Math.max(0, .35 - x * .5 + y * .6)) << 24 & 0xff000000 | 0xbcdcec);
+                continue;
+            }
+            double ux = x, uy = y * c + front * s, uz = -y * s + front * c;
+            double row = Math.acos(Math.max(-1, Math.min(1, uy))) / Math.PI * LAT;
+            double column = ((Math.atan2(-ux, uz) + turn) / (2 * Math.PI) + 2) % 1 * LON;
+            int ground = 0x6d8794;
+            if (rgb != null) {
+                int j = (int)Math.min(LAT - 1, row), i = (int)column % LON, k = (i + 1) % LON;
+                ground = mix(mix(rgb[j * LON + i], rgb[j * LON + k], column - (int)column),
+                        mix(rgb[(j + 1) * LON + i], rgb[(j + 1) * LON + k], column - (int)column), row - j);
+            }
+            double sun = Math.max(0, -.58 * x + .56 * y + .59 * front);
+            out.setRGB(px, py, 0xff000000 | mix(0x05070a, ground, .05 + 1.1 * sun));
+        }
+    }
+
     static int mix(int from, int to, double t) {
         t = Math.max(0, Math.min(1, t));
         int rgb = 0;

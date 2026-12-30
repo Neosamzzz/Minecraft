@@ -33,40 +33,39 @@ import net.minecraft.world.WorldServer;
 import net.minecraft.world.World;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent;
 import net.minecraftforge.fml.client.registry.ClientRegistry;
+import org.lwjgl.input.Keyboard;
 import org.lwjgl.opengl.GL11;
+import static newearth.preview.StationStyle.*;
 
 /** GC owns the blocks, joining, channel persistence, network packets and frame rendering. */
 enum StationDisplays implements IGameScreen {
-    DECK("双环总览", "STATION"),
-    ORBIT("停靠天体", "ORBIT"),
-    LIFT("电梯接驳", "TRANSIT"),
-    PORT("发射调度", "CONTROL"),
-    WEST("西井遥测", "BAY  01"),
-    EAST("东井遥测", "BAY  02"),
-    GRID("能源母线", "POWER"),
-    AIR("生命维持", "HABITAT"),
-    DRIVE("主推进器", "PROPULSION"),
-    CARGO("物流路径", "FREIGHT"),
-    FLEET("飞行器泊位", "SHUTTLE"),
-    DATA("存储阵列", "STORAGE"),
-    CPU("制造工序", "FABRICATION"),
-    BOTANY("水培花园", "BOTANY"),
-    CREW("生活甲板", "QUARTERS"),
+    DECK("全站总览"),
+    ORBIT("停靠天体"),
+    LIFT("太空电梯"),
+    PORT("发射调度"),
+    WEST("西发射井"),
+    EAST("东发射井"),
+    GRID("站内储能"),
+    AIR("氧气储备"),
+    DRIVE("推进系统"),
+    CARGO("随梯货舱"),
+    FLEET("飞行器"),
+    DATA("存储阵列"),
+    CPU("合成机组"),
+    BOTANY("水培花园"),
+    CREW("在站船员"),
     // Appended after the selectable pages. Existing GC channel numbers stay stable.
-    AREA("区域名称", "");
+    AREA("区域名称");
 
     private static final String PRESET = "NewEarthScreen";
     private static final String RECT = "NewEarthDisplayRect";
     private static final Map<BlockPos, Integer> pending = new HashMap<>();
     private static final IdentityHashMap<IScreenManager, Boolean> drawn = new IdentityHashMap<>();
-    final String title, subtitle;
+    final String title;
     private int channel;
     private float border;
 
-    StationDisplays(String title, String subtitle) {
-        this.title = title;
-        this.subtitle = subtitle;
-    }
+    StationDisplays(String title) { this.title = title; }
 
     static void register() {
         for (StationDisplays page : values()) page.channel = GalacticraftRegistry.registerScreen(page);
@@ -293,7 +292,10 @@ enum StationDisplays implements IGameScreen {
         // GC can ask each visible corner to draw the same full panel. Keep the first,
         // even if the driver tile is outside the frustum. The block frame is still rendered.
         if (StationSky.shadowPass() || drawn.put(manager, Boolean.TRUE) != null) return;
-        if (this == AREA) {
+        // A display that was left on a station page elsewhere stays dark. Its next click moves it on.
+        World world = manager instanceof DrawGameScreen ? ((DrawGameScreen)manager).driver.getWorld() : null;
+        if (this != AREA && (world == null || !StationAir.station(world))) DisplayArt.bindName("");
+        else if (this == AREA) {
             if (!(manager instanceof DrawGameScreen)) return;
             DisplayArt.bindName(nameOf(((DrawGameScreen) manager).driver));
         } else DisplayArt.bind(this, w, h);
@@ -309,6 +311,31 @@ enum StationDisplays implements IGameScreen {
         b.pos(w - border, border, 0).tex(1, 0).endVertex();
         b.pos(border, border, 0).tex(0, 0).endVertex();
         Tessellator.getInstance().draw();
+    }
+
+    /**
+     * GC steps every display through all registered pages. The station pages have nothing to read
+     * outside the station, and the name card belongs to the signs, so step over them.
+     */
+    static void skip(PlayerInteractEvent.RightClickBlock event) {
+        World world = event.getWorld();
+        if (world.isRemote || event.getHand() != net.minecraft.util.EnumHand.MAIN_HAND
+                || event.getUseBlock() == net.minecraftforge.fml.common.eventhandler.Event.Result.DENY) return;
+        TileEntity tile = world.getTileEntity(event.getPos());
+        if (!(tile instanceof TileEntityScreen) || named(tile)) return;
+        TileEntityScreen screen = (TileEntityScreen)tile;
+        int next = screen.imageType + 1;
+        if (next < (StationAir.station(world) ? AREA : DECK).channel || next > AREA.channel) return;
+        // Leave wrenches, and whatever a sneaking player is placing, to GC and vanilla.
+        net.minecraft.item.ItemStack held = event.getItemStack();
+        net.minecraft.entity.player.EntityPlayer player = event.getEntityPlayer();
+        if (player.isSneaking() && !(held.isEmpty() && player.getHeldItemOffhand().isEmpty()) || held.getItem() == micdoodle8.mods.galacticraft.core.GCItems.wrench
+                || ((micdoodle8.mods.galacticraft.core.blocks.BlockAdvanced)world.getBlockState(event.getPos()).getBlock())
+                .isUsableWrench(player, held, event.getPos())) return;
+        screen.imageType = AREA.channel;
+        screen.changeChannel();
+        event.setCancellationResult(EnumActionResult.SUCCESS);
+        event.setCanceled(true);
     }
 
     static boolean open(PlayerInteractEvent.RightClickBlock event, TileEntity tile) {
@@ -356,11 +383,13 @@ enum StationDisplays implements IGameScreen {
 
     /** A local selector. Held tools and sneaking keep GC's own placement and wrench behaviour. */
     static final class Pages extends GuiScreen {
-        private static final int WIDTH = 288, HEIGHT = 212;
+        static final int WIDTH = 288, HEIGHT = 218;
         private final BlockPos target;
         private final int current, original;
         private final List<Integer> channels = new ArrayList<>();
         private final List<String> labels = new ArrayList<>();
+        /** The cell chosen with the arrow keys, hidden until they are used. */
+        private int cursor = -1;
 
         static void show(TileEntityScreen tile) {
             Minecraft.getMinecraft().displayGuiScreen(new Pages(tile));
@@ -375,7 +404,7 @@ enum StationDisplays implements IGameScreen {
             add(2, "星图");
             add(5, "遥测");
             add(0, "息屏");
-            add(original, "默认画面");
+            add(original, "恢复默认");
         }
 
         private void add(int id, String text) {
@@ -383,36 +412,60 @@ enum StationDisplays implements IGameScreen {
             labels.add(text);
         }
 
+        /** Fifteen station pages, a gap, then what any GC display can show. */
+        static int left(int i) { return 10 + i % 3 * 90; }
+        static int top(int i) { return 36 + i / 3 * 23 + (i >= 15 ? 12 : 0); }
+
         private int hit(int x, int y) {
-            int u = x - (width - WIDTH) / 2 - 9, v = y - (height - HEIGHT) / 2 - 32;
-            if (u < 0 || u >= 270 || u % 90 >= 86 || v < 0 || v >= 161 || v % 23 >= 20) return -1;
-            int i = v / 23 * 3 + u / 90;
-            return i < labels.size() ? i : -1;
+            x -= (width - WIDTH) / 2;
+            y -= (height - HEIGHT) / 2;
+            for (int i = 0; i < labels.size(); i++)
+                if (x >= left(i) && x < left(i) + 88 && y >= top(i) && y < top(i) + 21) return i;
+            return -1;
         }
 
         @Override public void drawScreen(int x, int y, float partial) {
             drawDefaultBackground();
             int u = (width - WIDTH) / 2, v = (height - HEIGHT) / 2;
-            drawRect(u, v, u + WIDTH, v + HEIGHT, 0xfc071625);
-            drawRect(u, v, u + WIDTH, v + 2, 0xff72e2db);
-            fontRenderer.drawString("显示频道", u + 10, v + 13, 0xf3fafc);
+            drawRect(u - 1, v - 1, u + WIDTH + 1, v + HEIGHT + 1, SOLID | LINE);
+            drawRect(u, v, u + WIDTH, v + HEIGHT, SOLID | INK);
+            fontRenderer.drawString("切换画面", u + 11, v + 14, BONE);
+            int showing = channels.indexOf(current);
+            String now = showing < 0 ? "" : "正在显示 " + labels.get(showing);
+            fontRenderer.drawString(now, u + WIDTH - 11 - fontRenderer.getStringWidth(now), v + 14, DUST);
+            drawRect(u + 10, v + top(15) - 8, u + WIDTH - 10, v + top(15) - 7, SOLID | LINE);
             int hover = hit(x, y);
             for (int i = 0; i < labels.size(); i++) {
-                int a = u + 9 + i % 3 * 90, b = v + 32 + i / 3 * 23;
-                boolean active = channels.get(i) == current && i != labels.size() - 1;
-                drawRect(a, b, a + 86, b + 20, hover == i ? 0xff315674 : active ? 0xff124644 : 0xff102839);
-                if (active) drawRect(a, b, a + 2, b + 20, 0xff6cf9cc);
-                fontRenderer.drawString(labels.get(i), a + 8, b + 6, active ? 0x7fffd7 : 0xdfecf7);
+                int a = u + left(i), b = v + top(i);
+                boolean active = i == showing;
+                if (i == cursor) drawRect(a - 1, b - 1, a + 89, b + 22, SOLID | ORANGE);
+                drawRect(a, b, a + 88, b + 21, SOLID | (active ? BONE : hover == i ? LINE : PLATE));
+                fontRenderer.drawString(labels.get(i), a + 8, b + 7, active ? INK : BONE);
             }
         }
 
-        @Override protected void mouseClicked(int x, int y, int button) {
-            int index = hit(x, y);
-            if (button != 0 || index < 0) return;
-            if (mc.player == null) return;
-            LiftLink.page(mc.player.dimension, target, channels.get(index));
+        private void choose(int i) {
+            if (mc.player == null || i < 0) return;
+            mc.getSoundHandler().playSound(net.minecraft.client.audio.PositionedSoundRecord.getMasterRecord(
+                    net.minecraft.init.SoundEvents.UI_BUTTON_CLICK, 1));
+            LiftLink.page(mc.player.dimension, target, channels.get(i));
             mc.displayGuiScreen(null);
         }
+
+        @Override protected void mouseClicked(int x, int y, int button) {
+            if (button == 0) choose(hit(x, y));
+        }
+
+        @Override protected void keyTyped(char typed, int code) throws IOException {
+            int step = code == Keyboard.KEY_RIGHT ? 1 : code == Keyboard.KEY_LEFT ? -1
+                    : code == Keyboard.KEY_DOWN ? 3 : code == Keyboard.KEY_UP ? -3 : 0;
+            if (step != 0) {
+                int next = cursor < 0 ? Math.max(0, channels.indexOf(current)) : cursor + step;
+                if (next >= 0 && next < labels.size()) cursor = next;
+            } else if (code == Keyboard.KEY_RETURN || code == Keyboard.KEY_NUMPADENTER) choose(cursor);
+            else super.keyTyped(typed, code);
+        }
+
         @Override public boolean doesGuiPauseGame() { return false; }
     }
 }

@@ -400,6 +400,18 @@ public final class StationProject extends WorldSavedData {
         return cargo == null ? null : cargo.fluids;
     }
 
+    /** The hold of the docked elevator for the station displays: one bit a slot, and the four tanks. */
+    static byte[] manifest(StationReadings.Tank[] tanks) {
+        if (current == null || !current.installed || current.sites.isEmpty()) return null;
+        Hold cargo = current.holds.get(current.sites.get(0));
+        if (cargo == null) return null;
+        byte[] used = new byte[(CAPACITY + 7) / 8];
+        for (int i = 0; i < CAPACITY; i++)
+            if (!cargo.getStackInSlot(i).isEmpty()) used[i >> 3] |= 1 << (i & 7);
+        for (int i = 0; i < tanks.length; i++) StationReadings.describe(tanks[i], cargo.fluids.tanks[i].getFluid());
+        return used;
+    }
+
     static void sendFreight(WorldServer world, BlockPos pos, EntityPlayerMP player) {
         Hold cargo = atPort(world, pos);
         if (cargo == null || player != null && !cargo.isUsableByPlayer(player)) return;

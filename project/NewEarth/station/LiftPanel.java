@@ -1,5 +1,6 @@
 package newearth.preview;
 import static org.lwjgl.opengl.GL11.*;
+import static newearth.preview.StationStyle.*;
 import net.minecraft.client.Minecraft;
 import static newearth.preview.OrbitalLift.*;
 import java.awt.*;
@@ -12,8 +13,7 @@ import net.minecraft.util.math.RayTraceResult;
 final class LiftPanel {
     static final double X = .8660254037844386, R = 4.362, Y = 1.73, W = 1.04, H = 1.67;
     static final int[] faces = new int[12];
-    static final int white = 0xe6f6ff, mist = 0x9ebdcb, aqua = 0x60eddf, amber = 0xffba60, deep = 0x07131f;
-    static final String sans = "Microsoft YaHei", mono = "Consolas";
+    static final String sans = "Microsoft YaHei";
     static double ray(EntityPlayer p) {
         if (p == null || !inside(p)) return -1;
         Vec3d eye = p.getPositionEyes(1), v = p.getLook(1);
@@ -60,52 +60,43 @@ final class LiftPanel {
         Graphics2D g = b.createGraphics();
         g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
         g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-        int signal = state == 2 || state == 4 ? amber : aqua, accent = state == 1 ? white : signal;
-        rectangle(g, 0x111e2b, 0, 0, 320, 512);
-        rectangle(g, 0x324855, 5, 5, 310, 502);
-        rectangle(g, 0x08111b, 11, 10, 298, 492);
-        g.setPaint(new GradientPaint(0, 20, new Color(0x183548), 0, 420, new Color(0x04101c)));
-        g.fillRect(17, 16, 286, 480);
-        rectangle(g, signal, 29, 29, 11, 22);
-        words(g, white, mono, 23, "LIFT  01", 53, 50, false);
-        for (int i = 0; i < 4; i++)
-            rectangle(g, i < 3 ? signal : 0x47636c, 246 + i * 12, 46 - i * 5, 7, 6 + i * 5);
-        rectangle(g, 0x436271, 29, 67, 262, 3);
+        rectangle(g, LINE, 0, 0, 320, 512);
+        rectangle(g, INK, 8, 8, 304, 496);
         String destination = up ? "双环空间站" : LiftLink.view.site.planet.title + "地面站";
-        words(g, white, sans, Math.min(48, 278 / destination.length()), destination, 160, 135, true);
-        words(g, mist, mono, 23, up ? "ORBITAL STATION" : "GROUND STATION", 160, 170, true);
-        // A luminous, stepped direction mark over a quiet line drawing of the horizon.
-        g.setColor(new Color(0x478294));
-        g.setStroke(new BasicStroke(3));
-        g.drawArc(-12, 286, 344, 174, 30, 120);
-        g.setColor(new Color(0x284a62));
-        g.drawArc(-12, 295, 344, 174, 30, 120);
-        for (int i = 0; i < 15; i++)
-            rectangle(g, i % 7 == 0 ? mist : 0x436271, 47 + i * 16, 319, 3, i % 7 == 0 ? 12 : 6);
+        words(g, DUST, sans, 26, state == 5 ? "客梯到达" : "客梯前往", 30, 62, false);
+        words(g, BONE, sans, Math.min(50, 258 / destination.length()), destination, 29, 122, false);
+        // The shaft between the ground and the rings, with an arrow for the way this trip goes.
+        int ink = state == 0 ? BONE : ORANGE;
+        g.setStroke(new BasicStroke(4));
+        g.setColor(new Color(up ? BONE : LINE));
+        g.drawOval(62, 164, 196, 34);
+        rectangle(g, LINE, 158, 199, 4, 122);
+        g.setColor(new Color(up ? LINE : BONE));
+        g.drawArc(-60, 316, 440, 440, 62, 56);
         if (state == 2) {
-            g.setColor(new Color(signal));
-            g.setStroke(new BasicStroke(11));
-            g.drawRoundRect(135, 204, 50, 66, 46, 46);
-            rectangle(g, signal, 120, 229, 80, 48);
-            rectangle(g, deep, 155, 239, 10, 24);
-        } else if (state == 5) {
-            stroke(g, signal, 12, 122, 235, 149, 259);
-            stroke(g, signal, 12, 149, 259, 203, 203);
+            rectangle(g, INK, 124, 212, 72, 92);
+            g.setColor(new Color(ink));
+            g.setStroke(new BasicStroke(9));
+            g.drawRoundRect(142, 218, 36, 50, 34, 34);
+            rectangle(g, ink, 130, 246, 60, 46);
+            rectangle(g, INK, 156, 259, 8, 20);
         } else {
-            int d = up ? -1 : 1;
-            for (int j = 0; j < 2; j++) {
-                int y = 237 + d * (j * 32 - 5), c = j == 0 ? 0x367887 : accent;
-                stroke(g, c, 11, 125, y - 21 * d, 160, y);
-                stroke(g, c, 11, 160, y, 195, y - 21 * d);
+            rectangle(g, INK, 114, 212, 92, 92);
+            if (state == 5) {
+                stroke(g, ink, 12, 126, 260, 150, 284);
+                stroke(g, ink, 12, 150, 284, 196, 232);
+            } else {
+                int d = up ? 1 : -1;
+                g.setColor(new Color(ink));
+                g.fillPolygon(new int[]{160, 204, 116}, new int[]{258 - 42 * d, 258 + 8 * d, 258 + 8 * d}, 3);
+                g.fillRect(146, d > 0 ? 264 : 216, 28, 36);
             }
         }
         String[] label = {up ? "确认上行" : "确认下行", up ? "确认上行" : "确认下行", "舱门锁定",
                 up ? "正在上行" : "正在下行", "正在对接", "已抵达"};
-        boolean hi = state == 1;
-        rectangle(g, signal, 31, 353, 258, 93);
-        if (!hi) rectangle(g, state == 0 ? 0x114353 : 0x102735, 35, 357, 250, 85);
-        words(g, hi ? deep : state == 0 ? white : signal, sans, 44, label[state], 160, 416, true);
-        for (int i = 0; i < 16; i++) rectangle(g, state == 5 ? signal : 0x345260, 33 + i * 16, 469, 12, 7);
+        if (state < 2) rectangle(g, state == 1 ? ORANGE : BONE, 29, 358, 262, 88);
+        words(g, state < 2 ? INK : ORANGE, sans, 44, label[state], 160, 418, true);
+        for (int i = 0; i < 16; i++) rectangle(g, state == 5 ? ORANGE : RAISED, 33 + i * 16, 469, 12, 7);
         g.dispose();
         return LiftRenderer.texture(b, true);
     }
@@ -137,9 +128,7 @@ final class LiftPanel {
         flat(0, 0, -.04, 1.104, 1.802, 0x111b29);
         for (int i : new int[] {-1, 1}) {
             flat(i * .544, .52, -.008, .021, .423,
-                    state == 2 || state == 4 ? amber
-                            : state == 1     ? white
-                                             : aqua);
+                    state == 0 ? BONE : ORANGE);
             flat(i * .47, -.878, -.002, .085, .018, 0x718993);
         }
         glEnable(GL_TEXTURE_2D);
@@ -158,8 +147,8 @@ final class LiftPanel {
         glDisable(GL_TEXTURE_2D);
         if (dir != 0)
             for (int i = 0; i < Math.round(16 * q); i++)
-                flat((39 + i * 16 - 160) * W / 320, (256 - 472) * H / 512, .002, .038, .023, aqua);
-        flat(0, -.88, -.01, .29, .017, state == 2 || state == 4 ? amber : aqua);
+                flat((39 + i * 16 - 160) * W / 320, (256 - 472) * H / 512, .002, .038, .023, ORANGE);
+        flat(0, -.88, -.01, .29, .017, state == 0 ? BONE : ORANGE);
         glColor4f(1, 1, 1, 1);
         glPopMatrix();
     }

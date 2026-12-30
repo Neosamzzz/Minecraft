@@ -5,6 +5,7 @@ import net.minecraft.client.gui.inventory.GuiContainer;
 import net.minecraft.inventory.Slot;
 import static newearth.preview.FreightMenu.*;
 import static newearth.preview.StationProject.CAPACITY;
+import static newearth.preview.StationStyle.*;
 
 final class FreightScreen extends GuiContainer {
     private final FreightMenu menu;
@@ -59,47 +60,60 @@ final class FreightScreen extends GuiContainer {
 
     @Override protected void drawGuiContainerBackgroundLayer(float delta, int mouseX, int mouseY) {
         int x = guiLeft, y = guiTop;
-        drawRect(x, y, x + xSize, y + ySize, 0xff101e2c);
-        drawRect(x, y, x + xSize, y + 1, 0xff73e1dc);
-        fontRenderer.drawString("随梯货舱", x + 8, y + 7, 0xffe0f4fa);
+        drawRect(x - 1, y - 1, x + xSize + 1, y + ySize + 1, SOLID | LINE);
+        drawRect(x, y, x + xSize, y + ySize, SOLID | INK);
+        fontRenderer.drawString("随梯货舱", x + 8, y + 7, BONE);
+        int[] filled = new int[PAGES];
+        int used = 0;
+        for (int i = 0; i < CAPACITY; i++) if (menu.getSlot(i).getHasStack()) {
+            filled[i / PAGE_SIZE]++;
+            used++;
+        }
         for (int i = 0; i <= SORT; i++) {
             int left = x + 70 + i * 18, right = left + (i == SORT ? 28 : 17);
-            boolean hover = mouseX >= left && mouseX < right && mouseY >= y + 3 && mouseY < y + 19;
-            drawRect(left, y + 3, right, y + 19, i == menu.page ? 0xff207a81 : hover ? 0xff386079 : 0xff233d52);
+            boolean hover = mouseX >= left && mouseX < right && mouseY >= y + 3 && mouseY < y + 19, open = i == menu.page;
+            drawRect(left, y + 3, right, y + 19, SOLID | (open ? BONE : hover ? LINE : PLATE));
+            // How full each sheet is, without having to open it.
+            if (i < PAGES && filled[i] > 0)
+                drawRect(left, y + 17, left + Math.max(1, 17 * filled[i] / PAGE_SIZE), y + 19, SOLID | (open ? ORANGE : DUST));
             String label = i == SORT ? "整理" : String.valueOf(i + 1);
-            fontRenderer.drawString(label, (left + right - fontRenderer.getStringWidth(label)) / 2, y + 7, 0xffe9fbff);
+            fontRenderer.drawString(label, (left + right - fontRenderer.getStringWidth(label)) / 2, y + 6, open ? INK : BONE);
         }
-        int used = 0;
         for (Slot slot : menu.inventorySlots) {
-            boolean cargo = slot.slotNumber < CAPACITY;
-            if (cargo && slot.getHasStack()) used++;
             if (!slot.isEnabled()) continue;
             int a = x + slot.xPos, b = y + slot.yPos;
-            drawRect(a, b, a + 16, b + 16, cargo ? 0xff294259 : 0xff223548);
+            drawRect(a, b, a + 16, b + 16, SOLID | (slot.slotNumber < CAPACITY ? RAISED : PLATE));
         }
-        fontRenderer.drawString("背包", x + 8, y + 135, 0xffb5cbdc);
-        String count = used + " / " + CAPACITY;
-        fontRenderer.drawString(count, x + 168 - fontRenderer.getStringWidth(count), y + 135, 0xff77dedb);
+        fontRenderer.drawString("背包", x + 8, y + 135, DUST);
+        String count = "已用 " + used + " / " + CAPACITY;
+        fontRenderer.drawString(count, x + 168 - fontRenderer.getStringWidth(count), y + 135, BONE);
         int left = x + 178;
-        fontRenderer.drawString("储液罐   32 B / 罐", left + 3, y + 7, 0xffb5cbdc);
+        fontRenderer.drawString("储液罐", left, y + 7, BONE);
+        String each = "每罐 32 桶";
+        fontRenderer.drawString(each, left + 104 - fontRenderer.getStringWidth(each), y + 7, DUST);
         for (int i = 0; i < FreightTanks.COUNT; i++) {
             int top = y + 20 + i * 39;
             net.minecraftforge.fluids.FluidStack fluid = menu.fluids.tanks[i].getFluid();
             int amount = fluid == null ? 0 : fluid.amount;
             boolean hover = mouseX >= left && mouseX < left + 104 && mouseY >= top && mouseY < top + 39;
-            drawRect(left, top, left + 104, top + 37, hover ? 0xff305068 : 0xff1b3043);
-            String name = fluid == null ? "空" : fluid.getLocalizedName();
-            fontRenderer.drawString((i + 1) + "  " + fontRenderer.trimStringToWidth(name, 76), left + 5, top + 4, 0xffe0f4fa);
-            fontRenderer.drawString(amount + " mB", left + 5, top + 16, 0xff92c3d4);
-            drawRect(left + 5, top + 29, left + 99, top + 33, 0xff101e2c);
-            if (amount > 0) drawRect(left + 5, top + 29,
-                    left + 5 + Math.max(1, 94 * amount / FreightTanks.LIMIT), top + 33, 0xff62d6cd);
+            drawRect(left, top, left + 104, top + 37, SOLID | (hover ? RAISED : PLATE));
+            String name = fluid == null ? "空罐" : fluid.getLocalizedName();
+            fontRenderer.drawString(fontRenderer.trimStringToWidth(name, 82), left + 5, top + 4, amount > 0 ? BONE : DUST);
+            String number = String.valueOf(i + 1);
+            fontRenderer.drawString(number, left + 99 - fontRenderer.getStringWidth(number), top + 4, DUST);
+            if (amount > 0) fontRenderer.drawString(StationStyle.number(amount) + " mB", left + 5, top + 16, DUST);
+            drawRect(left + 5, top + 29, left + 99, top + 33, SOLID | INK);
+            if (amount > 0) {
+                int level = Math.max(1, (int)(94L * amount / FreightTanks.LIMIT));
+                drawRect(left + 5, top + 29, left + 5 + level, top + 33, SOLID | BONE);
+                drawRect(left + 4 + level, top + 29, left + 5 + level, top + 33, SOLID | ORANGE);
+            }
         }
-        fontRenderer.drawString("单桶  左存  右取", left + 4, y + 181, 0xffb5cbdc);
+        fontRenderer.drawString("手持容器左存右取", left, y + 182, DUST);
         boolean send = mouseX >= left && mouseX < left + 104 && mouseY >= y + 198 && mouseY < y + 222;
-        drawRect(left, y + 198, left + 104, y + 222, send ? 0xff218d90 : 0xff196268);
+        drawRect(left, y + 198, left + 104, y + 222, SOLID | (send ? ORANGE : BONE));
         String route = mc.player.dimension == (LiftLink.view == null ? Integer.MIN_VALUE : LiftLink.view.orbit)
                 ? "无人下行" : "无人上行";
-        fontRenderer.drawString(route, left + 52 - fontRenderer.getStringWidth(route) / 2, y + 206, 0xffe9fbff);
+        fontRenderer.drawString(route, left + 52 - fontRenderer.getStringWidth(route) / 2, y + 206, INK);
     }
 }

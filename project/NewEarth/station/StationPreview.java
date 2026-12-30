@@ -395,6 +395,12 @@ public final class StationPreview {
         }
     }
 
+    // Last, so that anything protecting the block has had its say.
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public static void pages(PlayerInteractEvent.RightClickBlock e) {
+        if (SURVIVAL || TOUR) StationDisplays.skip(e);
+    }
+
     @SubscribeEvent
     public static void destinations(PlayerInteractEvent.RightClickBlock e) {
         if (!running() || e.getHand() != EnumHand.MAIN_HAND) return;
@@ -410,7 +416,7 @@ public final class StationPreview {
                 openOrbitScreen();
             return;
         }
-        if (control && e.getWorld().provider instanceof WorldProviderOverworldOrbit)
+        if (control && StationAir.station(e.getWorld()))
             StationDisplays.open(e, tile);
     }
 

@@ -117,6 +117,10 @@ final class StationSky extends SkyProviderOrbit {
 
     static String status() { return voyage == null ? "已停靠" : voyage.status(); }
 
+    /** What the main engine and the attitude thrusters are doing, 0 to 1. The plumes read the same values. */
+    static double thrust() { return voyage == null ? 0 : voyage.thrust; }
+    static double jets() { return voyage == null ? 0 : voyage.jets; }
+
     static boolean showing(Minecraft mc) {
         return mc.world != null && mc.world.provider.getSkyRenderer() instanceof StationSky;
     }
