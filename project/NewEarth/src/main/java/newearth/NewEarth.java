@@ -87,6 +87,7 @@ public final class NewEarth {
         if (event.getSide().isClient()) {
             ItemCatalogue.repairLegacyIcons();
             newearth.client.DrawerIconCulling.install();
+            EnergyUnits.showForgeEnergy();
         }
     }
 }

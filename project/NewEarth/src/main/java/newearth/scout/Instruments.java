@@ -123,7 +123,7 @@ public class Instruments {
         center(pct+"%",62,42,4,empty?CORAL:W);
         rect(12,85,96,30,power);rect(108,93,6,14,power);rect(15,88,90,24,INK);
         for(int j=0;j<10;j++)rect(17+j*9,90,6,20,j*10<pct?power:GRID);
-        center(""+r.energy(),62,131,2,power);
+        center(r.energy()+" FE",62,131,2,power);
         // Main readout and speed tape. Keep the largest type clear of the microdata.
         String state=empty?"F9 RESET":braking?"BRAKE":(r.pedals()&33)==33?"BOOST":"4WD  NAV";
         txt(state,141,7,2,empty?CORAL:braking?A:T);
@@ -238,7 +238,7 @@ public class Instruments {
         surface(280,170,228,140);
         int pct=r.percent(),tick=(int)r.pose(1);
         txt("BAT",8,8,2,C);txt(pct+"%",61,6,3,batteryColor(pct));
-        txt(""+r.energy(),158,8,2,W);
+        txt(r.energy()+"FE",138,8,2,W);
         for(int j=0;j<25;j++)rect(8+8*j,37,6,13,4*j<pct?batteryColor(pct):GRID);
         if(r.expanded()){
             txt("AGL",8,62,2,C);

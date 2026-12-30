@@ -83,14 +83,14 @@ EP专属模块及素材随宇航服移除；改装采用GS接口。
 
 | 源码字段 | 取舍 | 用途与依赖 |
 | --- | --- | --- |
-| `BATTERY_NICKEL` | 保留 | 容量85000，电力等级2；用于机器供电 |
-| `BATTERY_ZINC` | 保留 | 容量125000，电力等级2；用于机器供电 |
-| `BATTERY_MERCURY` | 保留 | 容量100000，电力等级2；用于机器供电 |
-| `BATTERY_ADVANCED` | 保留 | 容量150000，电力等级2；用于机器供电 |
-| `BATTERY_ULTIMATE` | 保留 | 容量200000，电力等级2；用于机器供电 |
-| `BATTERY_MASSIVE` | 保留 | 容量500000，电力等级2；用于机器供电 |
+| `BATTERY_NICKEL` | 保留 | 容量 53,125 FE，电力等级2；用于机器供电 |
+| `BATTERY_ZINC` | 保留 | 容量 78,125 FE，电力等级2；用于机器供电 |
+| `BATTERY_MERCURY` | 保留 | 容量 62,500 FE，电力等级2；用于机器供电 |
+| `BATTERY_ADVANCED` | 保留 | 容量 93,750 FE，电力等级2；用于机器供电 |
+| `BATTERY_ULTIMATE` | 保留 | 容量 125,000 FE，电力等级2；用于机器供电 |
+| `BATTERY_MASSIVE` | 保留 | 容量 312,500 FE，电力等级2；用于机器供电 |
 
-GS高级电池容量60000。手持电池与漫游车配方中的电池部件分别维护。
+GS 高级电池容量 37,500 FE。手持电池与漫游车配方中的电池部件分别维护。
 
 ### 环境检测与处理
 
@@ -214,7 +214,7 @@ EP铀锭与GS铀碎片没有统一。EP水晶与GS未知晶体、EP火山锭与G
 | --- | --- | --- |
 | `REFINERY_ADVANCED`、`REFINERY_ULTIMATE` | 保留 | GC精炼功能升级；制造材料包含钯、锌 |
 | `OXYGEN_COMPRESSOR_ADVANCED`、`OXYGEN_COMPRESSOR_ULTIMATE` | 保留 | 每个字段含 meta0压缩、meta1解压，承担基地供氧补给 |
-| `SOLAR_PANEL` | 提高发电量 | 物品元数据 0 为混合型，4 为最终混合型。主世界晴天无遮挡时，一天分别约产出 250 万和 1,100 万 gJ。配方仍使用压缩镁／压缩水晶。 |
+| `SOLAR_PANEL` | 提高发电量 | 物品元数据 0 为混合型，4 为最终混合型。主世界晴天无遮挡时，一天分别约产出 156 万和 687 万 FE。配方仍使用压缩镁／压缩水晶。 |
 | `FUEL_LOADER_ADVANCED`、`FUEL_LOADER_ULTIMATE` | 保留 | 承担燃料装载 |
 | `BASIC_SMASHER` | 保留 | 原注册配方：钾盐矿→3碎片；不等于支持多原料合金 |
 | `BASIC_SOLAR_EVAPORTATION_CHAMBER` | 保留 | 原注册配方：12钾盐碎片→1钾；同样有独立配方表 |

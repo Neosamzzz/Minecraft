@@ -40,6 +40,7 @@ public final class EnergyStoreProbe {
             checks += (Integer) play.invoke(null);
         } finally { mods.set(net.minecraftforge.fml.common.Loader.instance(), loaded); }
         installed();
+        display();
         return checks;
     }
 
@@ -220,6 +221,47 @@ public final class EnergyStoreProbe {
             }
         }
         check(found == TARGETS.size(), "Every installed energy store class is found: " + found);
+    }
+
+    /** Every installed class with energy text accepts its patch, and GC prints FE. */
+    private static void display() throws Exception {
+        check(EnergyUnits.format(312500).equals("312,500 FE") && EnergyUnits.fromJoules(120) == 75, "gJ readings convert to FE");
+        check(EnergyUnits.label("RF").equals("FE") && EnergyUnits.label("AE").equals("AE"), "Only the RF label is renamed");
+        String directory = System.getenv("NEWEARTH_RUNTIME_MODS");
+        File[] jars = directory == null ? null : new File(directory).listFiles((folder, name) -> name.endsWith(".jar"));
+        if (jars == null) return;
+        String helper = "micdoodle8.mods.galacticraft.core.energy.EnergyDisplayHelper", machines = "galaxyspace.systems.SolarSystem.planets.overworld.blocks.machines.";
+        List<String> names = Arrays.asList(helper, machines + "BlockPanelController", machines + "BlockSolarWindPanel",
+                "com.mjr.extraplanets.tileEntities.machines.TileEntityBasicDecontaminationUnit", "appeng.util.Platform",
+                "appeng.items.tools.powered.powersink.AEBasePoweredItem", "appeng.block.AEBaseItemBlockChargeable");
+        int found = 0;
+        for (File file : jars) try (JarFile jar = new JarFile(file)) {
+            for (String name : names) {
+                JarEntry entry = jar.getJarEntry(name.replace('.', '/') + ".class");
+                if (entry == null) continue;
+                found++;
+                byte[] bytes;
+                try (InputStream in = jar.getInputStream(entry)) { bytes = new EnergyDisplayTransformer().transform(name, name, read(in)); }
+                ClassNode node = new ClassNode(); new ClassReader(bytes).accept(node, ClassReader.EXPAND_FRAMES);
+                for (MethodNode method : node.methods) {
+                    if ((method.access & (Opcodes.ACC_ABSTRACT | Opcodes.ACC_NATIVE)) != 0) continue;
+                    new Analyzer<BasicValue>(new BasicVerifier()).analyze(node.name, method);
+                    for (AbstractInsnNode step : method.instructions.toArray())
+                        check(!(step instanceof LdcInsnNode) || name.equals(helper) || !String.valueOf(((LdcInsnNode) step).cst).contains("gJ"), name + " has no gJ text left");
+                }
+                if (!name.equals(helper)) continue;
+                Class<?> type = new ClassLoader(EnergyStoreProbe.class.getClassLoader()) {
+                    Class<?> define() { return defineClass(helper, bytes, 0, bytes.length); }
+                }.define();
+                boolean before = EnergyConfigHandler.displayEnergyUnitsRF;
+                EnergyConfigHandler.displayEnergyUnitsRF = true;
+                try {
+                    java.lang.reflect.Method show = type.getMethod("getEnergyDisplayS", float.class);
+                    check(show.invoke(null, 500000F).equals("312,500 FE") && show.invoke(null, 5500000F).equals("3,437,500 FE"), "GC shows stored power in FE");
+                } finally { EnergyConfigHandler.displayEnergyUnitsRF = before; }
+            }
+        }
+        check(found == names.size(), "Every class with energy text is found: " + found);
     }
 
     private static byte[] read(InputStream in) throws IOException {

@@ -176,3 +176,4 @@ item.appliedenergistics2.material.logic_processor_print.name=逻辑电路板
 item.appliedenergistics2.material.calculation_processor_print.name=运算电路板
 item.appliedenergistics2.material.engineering_processor_print.name=工程电路板
 achievement.ae2.CraftingCPU.desc=制作 CPU 框架
+gui.appliedenergistics2.units.rf=FE

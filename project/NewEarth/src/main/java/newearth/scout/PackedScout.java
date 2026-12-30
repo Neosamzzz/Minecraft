@@ -27,7 +27,7 @@ public final class PackedScout extends Item {
             n=factoryState();
         }
         info.add(n.getBoolean("FlightUpgrade")?"§b已安装飞行改装件，驾驶时按 R 切换形态":"§7安装飞行改装件后可以飞行");
-        info.add("§b电量  "+(int)n.getDouble("Energy")+" / "+Rover.CAPACITY);
+        info.add("§b电量  "+(int)n.getDouble("Energy")+" / "+Rover.CAPACITY+" FE");
         info.add("§7后备箱  "+n.getCompoundTag("Cargo").getTagList("Items",10).tagCount()+" / "+Cargo.SIZE+" 格");
         info.add("§7对地面右键放车，空手潜行右键收车");
     }
