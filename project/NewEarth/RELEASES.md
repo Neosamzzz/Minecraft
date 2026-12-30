@@ -3,6 +3,7 @@
 各节记录对应版本的功能变化；当前用法与已知问题以[物品与制造](items/README.md)及[终章维度](dimension/README.md)为准。
 
 ## 4.1.1(Stable)
+- 客户端更新器加入 Litematica 建筑投影和前置 MaLiLib。把 `.litematic` 蓝图放进游戏实例的 `schematics/`，进世界按 `M` → **Load Schematics**，选中蓝图并勾选 **Create a placement** 后加载。用 **Material List** 查看材料清单。
 - 羊毛制造机每批白色羊毛需要 1 张纸，彩色仍只需 1 份对应染料。两者共用原染料槽，空槽停机。每批仍用 1 桶石油和 4000 FE，产出 8 个羊毛。原有白色羊毛生产线需补给纸张。
 - 修复连锁挖矿将矿石和围岩一起挖掉的问题，区分地球矿物、小行星带方块、GalaxySpace 地层和特殊冰块。
 

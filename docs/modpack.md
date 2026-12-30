@@ -23,7 +23,11 @@
 | Saplanting | `saplanting-forge-1.12.2-0.2.jar` | 服务端改用 `saplanting-forge-1.12.2-0.2-serverfix.jar`，见[落苗生根服务端修复](../project/Saplanting/README.md) |
 | FTB Ultimine | `ftb-ultimine-1202.3.5.jar` | 连锁挖掘，客户端与服务端安装 |
 | XRay | `XRay-Mod-v58-Modded-1.12.2-java25-fix.jar` | 矿物透视，仅客户端 |
+| Litematica | [Forge 1.12.2 · 0.0.0-dev.20191217.195055](https://modrinth.com/mod/litematica/version/puzJfE7s) | 建筑投影，仅客户端，[源码](https://github.com/maruohon/litematica/tree/073fd1ff62d2d05ac07d01ad7f846606546dd839) |
+| MaLiLib | [Forge 1.12.2 · 0.10.0-dev.23](https://modrinth.com/mod/malilib/version/dDzb9CtH) | Litematica 前置，仅客户端，[源码](https://github.com/maruohon/malilib/tree/82fae82205e6deae1f8aceb7c459a1287c2b30aa) |
 | Infinity with Mending | `infwithmend-1.12.2-1.0.0.jar` | 允许弓的无限与经验修补共存，客户端与服务端安装 |
+
+Litematica 和 MaLiLib 均以原版 JAR 分发，采用 LGPL-3.0。许可证文本和对应版本源码见上表的源码链接。
 
 ### 高版本移植内容
 
