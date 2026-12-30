@@ -271,3 +271,5 @@ tile.liquid_extractor.desc=Gathers liquid from below. Drains a whole oil pool la
 jei.newearth.info.wool_machine=Makes wool from oil. One bucket gives 8 wool, and one dye colours them. Put an oil canister or oil bucket in the top left slot, right-click the machine with one, or connect a fluid pipe. Wires, fluid pipes and item pipes work on every side.
 jei.newearth.info.gas_extractor=Carry empty canisters or buckets and hold right-click on oil. Connected oil is collected too. Each bucket uses 100 energy. Canisters are filled before buckets. Natural gas still needs a canister.
 jei.newearth.info.liquid_extractor=Place it above an oil pool and power it. It drains connected oil from the top layer down, one bucket every 1.5 seconds, without being moved. It reaches 16 blocks sideways and down. Facing the front, power goes in on the left and the fluid pipe connects on the right. Use a wrench on the pipe next to the machine so that it pulls the oil out.
+newearth.crew.pilot=%s is flying this ship
+newearth.crew.full=All seats are taken

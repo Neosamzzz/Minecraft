@@ -281,3 +281,5 @@ tile.liquid_extractor.desc=抽取下方的液体。放在油池上方时逐层�
 jei.newearth.info.wool_machine=每 1 桶石油制造 8 个羊毛，加入 1 份染料可以染色。石油罐或石油桶可放入左上角的格子，也可以手持右键机器，或连接流体管道。电线和管道可以连接任意一面。
 jei.newearth.info.gas_extractor=背包中需有空罐或空桶，对准石油按住右键连续抽取，相连的石油也会被抽取。每桶耗电 100，优先装入空罐。天然气只能装入空罐。
 jei.newearth.info.liquid_extractor=放在油池上方，通电后逐层抽取相连的石油，每 1.5 秒 1 桶。水平和向下的范围均为 16 格。面向机器正面时，左侧接电，右侧接流体管道。与机器相连的管道需用扳手右键切换到抽取模式。
+newearth.crew.pilot=由 %s 驾驶和点火
+newearth.crew.full=座位已满

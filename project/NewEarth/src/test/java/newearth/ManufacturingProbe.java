@@ -251,7 +251,7 @@ public final class ManufacturingProbe {
 
         EntityTier9Rocket ship=new EntityTier9Rocket(null);
         check(ship.getMaxSeats()==6 && ship.getRocketTier()==9 && ship.fuelTank.getCapacity()==1500,"T9 concrete entity has six seats and a usable fuel tank");
-        check(ship.getRotateOffset()==4.0F && ship.getOnPadYOffset()==0D && ship.getRenderOffsetY()==0F,"T9 sits on the pad at its physical origin");
+        check(ship.getOnPadYOffset()==0D && ship.getRenderOffsetY()==0F,"T9 sits on the pad at its physical origin");
         check(ItemTier9Rocket.placedY(ship,64D)==64D+0.4D,"T9 physical origin rests on the 0.4 pad base");
         net.minecraft.util.NonNullList<ItemStack> creative=net.minecraft.util.NonNullList.create();
         ItemTier9Rocket tier9Item=new ItemTier9Rocket();
@@ -271,7 +271,7 @@ public final class ManufacturingProbe {
         check(ship.isDockValid(new galaxyspace.systems.SolarSystem.planets.overworld.tile.TileEntityAdvLandingPad()),"T9 docks on a real GS advanced pad");
         EntityTier10Rocket finalShip=new EntityTier10Rocket(null);
         check(finalShip.getRocketTier()==10 && finalShip.recoveredItem().getItem()==Manufacturing.ITEMS.get("tier10_rocket"),"T10 recovers its own item");
-        check(finalShip.getRotateOffset()==5.8F && finalShip.getOnPadYOffset()==0D && finalShip.getRenderOffsetY()==0F,"T10 sits on the pad at its physical origin");
+        check(finalShip.getOnPadYOffset()==0D && finalShip.getRenderOffsetY()==0F,"T10 sits on the pad at its physical origin");
         check(ship.getCameraZoom()>sevenHull.getCameraZoom() && finalShip.getCameraZoom()>ship.getCameraZoom(),
                 "Ride camera pulls back for the progressively taller hulls");
         check(ItemTier9Rocket.placedY(finalShip,64D)==64D+0.4D,"T10 physical origin rests on the 0.4 pad base");

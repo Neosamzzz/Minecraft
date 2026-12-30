@@ -4,7 +4,9 @@ import java.util.List;
 import galaxyspace.core.prefab.entities.EntityMultiSeatRocket;
 import micdoodle8.mods.galacticraft.api.entity.IRocketType.EnumRocketType;
 import micdoodle8.mods.galacticraft.api.vector.Vector3;
+import micdoodle8.mods.galacticraft.core.GalacticraftCore;
 import micdoodle8.mods.galacticraft.core.entities.player.GCPlayerStats;
+import micdoodle8.mods.galacticraft.core.network.PacketSimple;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.player.EntityPlayerMP;
@@ -13,10 +15,14 @@ import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.util.EnumHand;
 import net.minecraft.util.NonNullList;
 import net.minecraft.util.math.RayTraceResult;
+import net.minecraft.util.text.TextComponentTranslation;
 import net.minecraft.world.World;
 
 /** Shared six-seat hull, inventory and recovery for the two propulsion tiers. */
 public class EntityTier9Rocket extends EntityMultiSeatRocket {
+    /** When each player last clicked the hull. */
+    private final java.util.Map<java.util.UUID, Integer> clicks = new java.util.HashMap<>();
+
     public EntityTier9Rocket(World world) {
         super(world);
         setSize(2F, 10F);
@@ -37,7 +43,7 @@ public class EntityTier9Rocket extends EntityMultiSeatRocket {
     @Override public int getMaxSeats() { return 6; }
     @Override public int getRocketTier() { return 9; }
     @Override public double getYOffset() { return 1.5D; }
-    @Override public float getRotateOffset() { return 4.0F; }
+    @Override public float getRotateOffset() { return newearth.client.CrewView.pivot(this); }
     // GC/GS rediscover parked rockets only within the first block above the pad.
     @Override public double getOnPadYOffset() { return 0D; }
     @Override public double getMountedYOffset(Entity passenger) {
@@ -49,7 +55,11 @@ public class EntityTier9Rocket extends EntityMultiSeatRocket {
     @Override public boolean processInitialInteract(EntityPlayer player, EnumHand hand) {
         if (hand != EnumHand.MAIN_HAND) return false;
         if (launchPhase >= micdoodle8.mods.galacticraft.api.prefab.entity.EntitySpaceshipBase.EnumLaunchPhase.LAUNCHED.ordinal()) return false;
-        if (!world.isRemote && isPassenger(player)) {
+        if (world.isRemote || !(player instanceof EntityPlayerMP)) return false;
+        // One long press must not board and leave again.
+        Integer last = clicks.put(player.getUniqueID(), ticksExisted);
+        if (last != null && ticksExisted - last < CrewSeats.CLICK) return true;
+        if (isPassenger(player)) {
             // Same height trick as the GS tier-6 rocket, so the rider is not dropped from the nose.
             float heightBefore = height;
             height = height / 2.0F;
@@ -57,7 +67,22 @@ public class EntityTier9Rocket extends EntityMultiSeatRocket {
             height = heightBefore;
             return true;
         }
-        return super.processInitialInteract(player, hand);
+        if (getPassengers().size() >= getMaxSeats()) {
+            player.sendStatusMessage(new TextComponentTranslation("newearth.crew.full"), true);
+            return true;
+        }
+        if (!player.startRiding(this)) return false;
+        GCPlayerStats.get(player).setChatCooldown(0);
+        if (getDriver() == player) GalacticraftCore.packetPipeline.sendTo(new PacketSimple(PacketSimple.EnumSimplePacket.C_DISPLAY_ROCKET_CONTROLS,
+                world.provider.getDimension(), new Object[]{}), (EntityPlayerMP) player);
+        else player.sendStatusMessage(new TextComponentTranslation("newearth.crew.pilot", getDriver().getDisplayName()), true);
+        return true;
+    }
+    @Override public void turnYaw(float angle) { if (!world.isRemote || newearth.client.CrewView.pilot(this)) super.turnYaw(angle); }
+    @Override public void turnPitch(float angle) { if (!world.isRemote || newearth.client.CrewView.pilot(this)) super.turnPitch(angle); }
+    @Override public void getNetworkedData(java.util.ArrayList<Object> status) {
+        super.getNetworkedData(status);
+        if (!world.isRemote) CrewSeats.leaveRiders(status);
     }
     @Override public boolean defaultThirdPerson() { return true; }
     @Override public int getFuelTankCapacity() { return 1500; }
@@ -80,6 +105,7 @@ public class EntityTier9Rocket extends EntityMultiSeatRocket {
         // The upstream single-rider remount loop removes every other seat.
         if (getWaitForPlayer() && !getPassengers().isEmpty()) setWaitForPlayer(false);
         super.onUpdate();
+        if (!world.isRemote && !isDead && ticksExisted % 10 == 0) JumpNetwork.seats(this);
     }
     @Override public void onReachAtmosphere() {
         if (destinationFrequency == -1 && !world.isRemote) JumpNetwork.board(this);

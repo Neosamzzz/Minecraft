@@ -100,6 +100,10 @@ public final class WarpTravel extends newearth.JumpNetwork.ClientBridge {
         Minecraft.getMinecraft().addScheduledTask(() -> crew(message, received));
     }
 
+    @Override public void seats(newearth.CrewSeats.Crew crew) {
+        Minecraft.getMinecraft().addScheduledTask(() -> CrewView.seats(crew));
+    }
+
     /** The pilot already watches the jump and only takes over the common start. The passengers begin here. */
     private static void crew(newearth.JumpNetwork.Jump message, long received) {
         Minecraft mc = Minecraft.getMinecraft();

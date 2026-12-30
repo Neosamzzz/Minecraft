@@ -32,6 +32,7 @@ public final class JumpNetwork {
     public static class ClientBridge {
         /** @param received System.nanoTime() when the message came in, before the game thread was free to handle it */
         public void receive(Jump jump, long received) { }
+        public void seats(CrewSeats.Crew crew) { }
     }
 
     private static final CrewFlights FLIGHTS = new CrewFlights(new CrewFlights.Port() {
@@ -55,7 +56,11 @@ public final class JumpNetwork {
 
     private JumpNetwork() { }
 
-    static void init() { CHANNEL.registerMessage(JumpHandler.class, Jump.class, 0, Side.CLIENT); }
+    static void init() {
+        CHANNEL.registerMessage(JumpHandler.class, Jump.class, 0, Side.CLIENT);
+        CHANNEL.registerMessage(CrewSeats.CrewHandler.class, CrewSeats.Crew.class, 1, Side.CLIENT);
+    }
+    static void seats(EntityTier9Rocket ship) { CHANNEL.sendToAllTracking(new CrewSeats.Crew(ship), ship); }
 
     private static MinecraftServer server() { return FMLCommonHandler.instance().getMinecraftServerInstance(); }
     private static EntityPlayerMP player(UUID id) { return server().getPlayerList().getPlayerByUUID(id); }

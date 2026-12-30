@@ -49,6 +49,7 @@ public final class SolarSystemProbe {
         crewClocks();
         crewWaiting();
         crewPatches();
+        crewSeats();
         List<Planet> gs = new ArrayList<>(), ep = new ArrayList<>();
         for (String name : new String[] {"jupiter", "saturn", "uranus", "neptune", "pluto"}) {
             gs.add(new Planet(name));
@@ -314,9 +315,58 @@ public final class SolarSystemProbe {
         } finally { bytes.release(); }
     }
 
+    /** A server world with nothing in it but the ship and its crew. */
+    private static final class Pad extends net.minecraft.world.World {
+        Pad() {
+            super(null, new net.minecraft.world.storage.WorldInfo(new net.minecraft.nbt.NBTTagCompound()),
+                    new net.minecraft.world.WorldProviderSurface(), new net.minecraft.profiler.Profiler(), false);
+        }
+        @Override protected net.minecraft.world.chunk.IChunkProvider createChunkProvider() { return null; }
+        @Override protected boolean isChunkLoaded(int x, int z, boolean allowEmpty) { return true; }
+        @Override public net.minecraft.util.math.BlockPos getSpawnPoint() { return net.minecraft.util.math.BlockPos.ORIGIN; }
+    }
+
+    private static final class Rider extends net.minecraft.entity.player.EntityPlayer {
+        Rider(net.minecraft.world.World world, String name) { super(world, new com.mojang.authlib.GameProfile(UUID.randomUUID(), name)); }
+        @Override public void dismountEntity(net.minecraft.entity.Entity ship) { }
+        @Override public boolean isSpectator() { return false; }
+        @Override public boolean isCreative() { return false; }
+    }
+
+    private static void crewSeats() {
+        net.minecraft.init.Bootstrap.register();
+        Pad pad = new Pad();
+        for (EntityTier9Rocket ship : new EntityTier9Rocket[]{new EntityTier9Rocket(pad), new EntityTier10Rocket(pad)}) {
+            Rider first = new Rider(pad, "first"), second = new Rider(pad, "second"), third = new Rider(pad, "third"), ashore = new Rider(pad, "ashore");
+            for (Rider rider : new Rider[]{first, second, third}) check(rider.startRiding(ship, true), "Boarding");
+            check(ship.getDriver() == first && CrewSeats.flies(first, ship) && !CrewSeats.flies(second, ship) && !CrewSeats.flies(third, ship)
+                    && !CrewSeats.flies(ashore, ship), "Only the first aboard flies the ship");
+            check(CrewSeats.accepts(first, "S_IGNITE_ROCKET", null) && CrewSeats.accepts(first, "S_UPDATE_SHIP_YAW", null)
+                    && !CrewSeats.accepts(third, "S_UPDATE_SHIP_PITCH", null) && CrewSeats.accepts(third, "S_OPEN_FUEL_GUI", null),
+                    "Passengers keep every order that does not fly the ship");
+            for (Rider rider : new Rider[]{first, second, third})
+                check(newearth.client.CrewView.pivot(ship, rider) == (float) ship.getMountedYOffset(rider), "Everybody tilts with the hull");
+            ArrayList<Object> status = new ArrayList<>();
+            ship.getNetworkedData(status);
+            check(Collections.frequency(status, CrewSeats.NOBODY) == 1 && !status.contains(third.getEntityId())
+                    && status.get(status.indexOf(CrewSeats.NOBODY) + 1) instanceof String, "GC's status packet moves no rider");
+            io.netty.buffer.ByteBuf bytes = io.netty.buffer.Unpooled.buffer();
+            try {
+                new CrewSeats.Crew(ship).toBytes(bytes);
+                CrewSeats.Crew got = new CrewSeats.Crew(); got.fromBytes(bytes);
+                check(got.ship == ship.getEntityId() && Arrays.equals(got.riders, new int[]{third.getEntityId(), second.getEntityId(), first.getEntityId()})
+                        && bytes.readableBytes() == 0, "The seat order survives the network round trip");
+            } finally { bytes.release(); }
+            first.dismountRidingEntity();
+            check(ship.getDriver() == second && CrewSeats.flies(second, ship), "The next in line takes over when the pilot leaves");
+            check(first.startRiding(ship) && ship.getDriver() == second, "A pilot who comes back takes a passenger seat");
+        }
+    }
+
     private static void crewPatches() throws Exception {
-        String[] names = {"micdoodle8.mods.galacticraft.core.tick.TickHandlerServer", "galaxyspace.core.network.trackers.MultiSeatRocketDriverTracker"};
-        String[] calls = {"newearth/JumpNetwork.scheduled", "com/google/common/collect/Maps.newConcurrentMap"};
+        String[] names = {"micdoodle8.mods.galacticraft.core.tick.TickHandlerServer", "galaxyspace.core.network.trackers.MultiSeatRocketDriverTracker",
+                "micdoodle8.mods.galacticraft.core.network.PacketRotateRocket", "micdoodle8.mods.galacticraft.core.network.PacketSimple"};
+        String[] calls = {"newearth/JumpNetwork.scheduled", "com/google/common/collect/Maps.newConcurrentMap", "newearth/CrewSeats.steers", "newearth/CrewSeats.accepts"};
         for (int i = 0; i < names.length; i++) {
             ClassNode node = new ClassNode();
             try (java.io.InputStream in = SolarSystemProbe.class.getResourceAsStream("/" + names[i].replace('.', '/') + ".class")) {
@@ -351,6 +401,7 @@ public final class SolarSystemProbe {
                 "micdoodle8.mods.galacticraft.core.client.gui.screen.GuiCelestialSelection",
                 "micdoodle8.mods.galacticraft.core.util.WorldUtil",
                 "micdoodle8.mods.galacticraft.core.tick.TickHandlerServer", "galaxyspace.core.network.trackers.MultiSeatRocketDriverTracker",
+                "micdoodle8.mods.galacticraft.core.network.PacketRotateRocket", "micdoodle8.mods.galacticraft.core.network.PacketSimple",
                 "galaxyspace.core.prefab.items.rockets.ItemTier6Rocket", "galaxyspace.core.prefab.entities.EntityTier6Rocket",
                 "com.mjr.extraplanets.planets.Neptune.WorldProviderNeptune", "com.mjr.extraplanets.planets.Pluto.WorldProviderPluto",
                 "com.mjr.extraplanets.planets.Eris.WorldProviderEris",

@@ -50,6 +50,8 @@ public final class PlanetTransformer implements IClassTransformer, Opcodes {
         boolean rocket = "galaxyspace.core.prefab.entities.EntityTier6Rocket".equals(n);
         boolean schedule = "micdoodle8.mods.galacticraft.core.tick.TickHandlerServer".equals(n);
         boolean crew = "galaxyspace.core.network.trackers.MultiSeatRocketDriverTracker".equals(n);
+        boolean turn = "micdoodle8.mods.galacticraft.core.network.PacketRotateRocket".equals(n);
+        boolean order = "micdoodle8.mods.galacticraft.core.network.PacketSimple".equals(n);
         boolean orbit = "com.mjr.extraplanets.planets.Saturn.spacestation.WorldProviderSaturnOrbit".equals(n)
                 || "com.mjr.extraplanets.planets.Neptune.spacestation.WorldProviderNeptuneOrbit".equals(n)
                 || "com.mjr.extraplanets.planets.Pluto.spacestation.WorldProviderPlutoOrbit".equals(n)
@@ -57,7 +59,7 @@ public final class PlanetTransformer implements IClassTransformer, Opcodes {
         boolean provider = n != null && (n.equals("com.mjr.extraplanets.planets.Neptune.WorldProviderNeptune")
                 || n.equals("com.mjr.extraplanets.planets.Pluto.WorldProviderPluto")
                 || n.equals("com.mjr.extraplanets.planets.Eris.WorldProviderEris"));
-        if (!(registry || core || gui || epGui || gsBodies || world || item || rocket || schedule || crew || provider || orbit)) return bytes;
+        if (!(registry || core || gui || epGui || gsBodies || world || item || rocket || schedule || crew || turn || order || provider || orbit)) return bytes;
         ClassNode c = new ClassNode();
         new ClassReader(bytes).accept(c, epGui ? ClassReader.EXPAND_FRAMES : 0);
         int changes = 0;
@@ -77,6 +79,25 @@ public final class PlanetTransformer implements IClassTransformer, Opcodes {
                 hook.add(new VarInsnNode(ALOAD, 0));
                 hook.add(new MethodInsnNode(INVOKESTATIC, "newearth/JumpNetwork", "scheduled",
                         "(Lmicdoodle8/mods/galacticraft/core/wrappers/ScheduledDimensionChange;)V", false));
+                m.instructions.insert(hook); changes++;
+            }
+            // Only the pilot of a multi-seat ship steers it and gives it orders.
+            if ((turn || order) && m.name.equals("handleServerSide")) {
+                String self = n.replace('.', '/');
+                InsnList hook = new InsnList(); LabelNode proceed = new LabelNode();
+                hook.add(new VarInsnNode(ALOAD, 1));
+                hook.add(new VarInsnNode(ALOAD, 0));
+                if (turn) hook.add(new FieldInsnNode(GETFIELD, self, "entityID", "I"));
+                else {
+                    hook.add(new FieldInsnNode(GETFIELD, self, "type", "L" + self + "$EnumSimplePacket;"));
+                    hook.add(new VarInsnNode(ALOAD, 0));
+                    hook.add(new FieldInsnNode(GETFIELD, self, "data", "Ljava/util/List;"));
+                }
+                hook.add(new MethodInsnNode(INVOKESTATIC, "newearth/CrewSeats", turn ? "steers" : "accepts", turn
+                        ? "(Lnet/minecraft/entity/player/EntityPlayer;I)Z"
+                        : "(Lnet/minecraft/entity/player/EntityPlayer;Ljava/lang/Object;Ljava/util/List;)Z", false));
+                hook.add(new JumpInsnNode(IFNE, proceed)); hook.add(new InsnNode(RETURN));
+                hook.add(proceed); hook.add(new FrameNode(F_SAME, 0, null, 0, null));
                 m.instructions.insert(hook); changes++;
             }
             // GS removes a pilot while walking through this map, which fails as soon as a second crew is choosing.
