@@ -362,7 +362,7 @@ tasks.register('stationVoyageCheck', JavaExec) {
 check.dependsOn stationVoyageCheck
 tasks.register('stationTelemetryCheck', JavaExec) {
     dependsOn stationTestClasses, 'stationLayout'
-    classpath = sourceSets.stationTest.output + sourceSets.stationTest.compileClasspath + files(stationLayout.parentFile)
+    classpath = sourceSets.stationTest.output + sourceSets.stationTest.compileClasspath + files(stationLayout.parentFile, "src/main/resources")
     main = 'newearth.preview.TelemetryCheck'
 }
 check.dependsOn stationTelemetryCheck

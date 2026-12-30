@@ -113,10 +113,8 @@ public final class StationPreview {
             StationDisplays.register();
             LiftLink.install();
             TelemetryLink.install();
-            if (event.getSide().isClient()) TelemetryKey.register();
             if (TOUR) net.minecraftforge.client.ClientCommandHandler.instance.registerCommand(new StationOrbit.Jump());
-            if (CONSTRUCTION)
-                net.minecraftforge.fml.common.network.NetworkRegistry.INSTANCE.registerGuiHandler(this, new BuildMenu.Handler());
+            net.minecraftforge.fml.common.network.NetworkRegistry.INSTANCE.registerGuiHandler(this, new BuildMenu.Handler());
         }
     }
 

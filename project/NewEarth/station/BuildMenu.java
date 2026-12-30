@@ -29,6 +29,7 @@ final class BuildMenu extends Container {
             return menu.canInteractWith(p) ? menu : null;
         }
         @Override public Object getServerGuiElement(int id, EntityPlayer p, World w, int x, int y, int z) {
+            if (id == TelemetryMenu.ID) return TelemetryMenu.open(p, w, new BlockPos(x, y, z));
             if (id == FreightMenu.ID && p.world == w) {
                 BlockPos pos = new BlockPos(x, y, z);
                 InventoryBasic cargo = StationProject.freightAt(p, pos);
@@ -37,6 +38,10 @@ final class BuildMenu extends Container {
             return open(id, p, w, new BlockPos(x, y, z));
         }
         @Override public Object getClientGuiElement(int id, EntityPlayer p, World w, int x, int y, int z) {
+            if (id == TelemetryMenu.ID) {
+                TelemetryMenu unit = TelemetryMenu.open(p, w, new BlockPos(x, y, z));
+                return unit == null ? null : new TelemetryScreen(unit);
+            }
             if (id == FreightMenu.ID)
                 return new FreightScreen(new FreightMenu(p, new BlockPos(x, y, z),
                         new InventoryBasic("随梯货舱", true, StationProject.CAPACITY)));

@@ -3,4 +3,4 @@ container.oxygencollector.name=氧气收集器
 tile.machine4.11.name=高级压缩机（GC）
 tile.magnetic_table.description=关闭界面后，放入的材料会保留。按住 Shift 点击可以快速放入物品。使用漏斗输入和输出时，自动重复上一次的合成。
 jei.magnetic_crafting.info=能保存物品的工作台，亦能使用漏斗输入的原料自动合成上次合成的物品。
-tile.telemetry.description=放在停机坪 16 格内会自动接上。右键选择停机坪、车辆、玩家或空间站，改名和红石输出也在这里。
+tile.telemetry.description=放入绑定好的频率模块，附近的显示屏切到遥测就会显示它的目标。槽里空着时，自动看 16 格内的停机坪。

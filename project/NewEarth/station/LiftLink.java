@@ -84,7 +84,6 @@ public final class LiftLink {
         if (world.getTotalWorldTime() % 10 != 0 || world.playerEntities.isEmpty()) return;
         StationReadings data = new StationReadings();
         data.sample(world);
-        Telemetry.aboard(data);
         channel.sendToDimension(data, world.provider.getDimension());
     }
 

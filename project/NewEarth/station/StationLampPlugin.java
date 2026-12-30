@@ -64,7 +64,7 @@ public final class StationLampPlugin implements IFMLLoadingPlugin, IClassTransfo
             return lampDisplay(bytes);
         if (RENDERER.equals(mapped)) return renderMaterials(bytes);
         if ("micdoodle8.mods.galacticraft.core.tile.TileEntityTelemetry".equals(mapped)) return telemetryUnit(bytes);
-        if ("micdoodle8.mods.galacticraft.core.blocks.BlockTelemetry".equals(mapped)) return telemetrySignal(bytes);
+        if ("micdoodle8.mods.galacticraft.core.blocks.BlockTelemetry".equals(mapped)) return telemetryDrop(bytes);
         if ("micdoodle8.mods.galacticraft.core.client.screen.GameScreenText".equals(mapped)) return telemetryPage(bytes);
         if (!SURVIVAL && LOD_QUEUE.equals(mapped)) return deferredLod(bytes);
         if (!LAMP.equals(mapped)) return bytes;
@@ -129,26 +129,16 @@ public final class StationLampPlugin implements IFMLLoadingPlugin, IClassTransfo
         return writer.toByteArray();
     }
 
-    // Hand GC the entity its unit is bound to before it reports, and let a display name its own unit.
+    // Hand GC the entity its unit is bound to before it reports.
     private static byte[] telemetryUnit(byte[] bytes) {
         ClassNode node = new ClassNode();
         new ClassReader(bytes).accept(node, 0);
-        String self = "L" + node.name + ";", tile = "Lnet/minecraft/tileentity/TileEntity;";
+        String self = "L" + node.name + ";";
         for (MethodNode method : node.methods) {
             InsnList head = new InsnList();
             if ((method.name.equals("update") || method.name.equals("func_73660_a")) && method.desc.equals("()V")) {
                 head.add(new VarInsnNode(Opcodes.ALOAD, 0));
                 head.add(new MethodInsnNode(Opcodes.INVOKESTATIC, "newearth/preview/Telemetry", "update", "(" + self + ")V", false));
-            } else if (method.name.equals("getNearest") && method.desc.equals("(" + tile + ")" + self)) {
-                LabelNode search = new LabelNode();
-                head.add(new VarInsnNode(Opcodes.ALOAD, 0));
-                head.add(new MethodInsnNode(Opcodes.INVOKESTATIC, "newearth/preview/TelemetryLink", "chosen", "(" + tile + ")" + self, false));
-                head.add(new InsnNode(Opcodes.DUP));
-                head.add(new JumpInsnNode(Opcodes.IFNULL, search));
-                head.add(new InsnNode(Opcodes.ARETURN));
-                head.add(search);
-                head.add(new FrameNode(Opcodes.F_SAME1, 0, null, 1, new Object[]{node.name}));
-                head.add(new InsnNode(Opcodes.POP));
             } else continue;
             method.instructions.insert(head);
             method.maxStack = Math.max(2, method.maxStack);
@@ -158,24 +148,11 @@ public final class StationLampPlugin implements IFMLLoadingPlugin, IClassTransfo
         return out.toByteArray();
     }
 
-    // GC's unit has no redstone side. Forge's two questions keep the block a normal solid cube: declaring it a
-    // power source outright would drop whatever is attached to it.
-    private static byte[] telemetrySignal(byte[] bytes) {
+    // GC's unit has no inventory of its own to drop.
+    private static byte[] telemetryDrop(byte[] bytes) {
         ClassNode node = new ClassNode();
         new ClassReader(bytes).accept(node, 0);
-        String state = "Lnet/minecraft/block/state/IBlockState;", access = "Lnet/minecraft/world/IBlockAccess;",
-                pos = "Lnet/minecraft/util/math/BlockPos;", side = "Lnet/minecraft/util/EnumFacing;",
-                asked = "(" + state + access + pos + side + ")", hook = "newearth/preview/Telemetry";
-        for (String name : new String[]{"getWeakPower", "func_180656_a"}) {
-            MethodNode power = new MethodNode(Opcodes.ACC_PUBLIC, name, asked + "I", null, null);
-            power.instructions.add(new VarInsnNode(Opcodes.ALOAD, 2));
-            power.instructions.add(new VarInsnNode(Opcodes.ALOAD, 3));
-            power.instructions.add(new MethodInsnNode(Opcodes.INVOKESTATIC, hook, "power", "(" + access + pos + ")I", false));
-            power.instructions.add(new InsnNode(Opcodes.IRETURN));
-            power.maxStack = 2;
-            power.maxLocals = 5;
-            node.methods.add(power);
-        }
+        String state = "Lnet/minecraft/block/state/IBlockState;", pos = "Lnet/minecraft/util/math/BlockPos;", hook = "newearth/preview/Telemetry";
         // GC calls this for every way a block can go, before its tile does.
         String gone = "(Lnet/minecraft/world/World;" + pos + state + ")V";
         MethodNode drop = new MethodNode(Opcodes.ACC_PUBLIC, "dropEntireInventory", gone, null, null);
@@ -188,25 +165,6 @@ public final class StationLampPlugin implements IFMLLoadingPlugin, IClassTransfo
         drop.maxStack = 4;
         drop.maxLocals = 4;
         node.methods.add(drop);
-        for (String name : new String[]{"canConnectRedstone", "shouldCheckWeakPower"}) {
-            boolean through = name.equals("shouldCheckWeakPower");
-            LabelNode other = new LabelNode();
-            MethodNode ask = new MethodNode(Opcodes.ACC_PUBLIC, name, asked + "Z", null, null);
-            ask.instructions.add(new VarInsnNode(Opcodes.ALOAD, 2));
-            ask.instructions.add(new VarInsnNode(Opcodes.ALOAD, 3));
-            ask.instructions.add(new MethodInsnNode(Opcodes.INVOKESTATIC, hook, "wired", "(" + access + pos + ")Z", false));
-            ask.instructions.add(new JumpInsnNode(Opcodes.IFEQ, other));
-            ask.instructions.add(new InsnNode(through ? Opcodes.ICONST_0 : Opcodes.ICONST_1));
-            ask.instructions.add(new InsnNode(Opcodes.IRETURN));
-            ask.instructions.add(other);
-            ask.instructions.add(new FrameNode(Opcodes.F_SAME, 0, null, 0, null));
-            for (int i = 0; i < 5; i++) ask.instructions.add(new VarInsnNode(Opcodes.ALOAD, i));
-            ask.instructions.add(new MethodInsnNode(Opcodes.INVOKESPECIAL, node.superName, name, asked + "Z", false));
-            ask.instructions.add(new InsnNode(Opcodes.IRETURN));
-            ask.maxStack = 5;
-            ask.maxLocals = 5;
-            node.methods.add(ask);
-        }
         ClassWriter out = new ClassWriter(0);
         node.accept(out);
         return out.toByteArray();

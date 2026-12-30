@@ -13,6 +13,7 @@ import micdoodle8.mods.galacticraft.core.GCItems;
 import micdoodle8.mods.galacticraft.core.entities.EntityTier1Rocket;
 import micdoodle8.mods.galacticraft.core.tile.TileEntityLandingPad;
 import micdoodle8.mods.galacticraft.core.tile.TileEntityTelemetry;
+import micdoodle8.mods.galacticraft.planets.asteroids.entities.EntityAstroMiner;
 import net.minecraft.block.Block;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.entity.Entity;
@@ -167,108 +168,142 @@ public final class TelemetryCheck {
     }
 
     private static Telemetry.Unit measure(TileEntityTelemetry tile) {
+        // Readings are shared for half a second.
+        for (World w : DimensionManager.getWorlds()) ((Ground)w).time += 40;
         Telemetry.Unit u = Telemetry.get().adopt(tile);
         Telemetry.get().measure(u);
         return u;
     }
 
+    private static ItemStack card(Entity target) {
+        ItemStack stack = new ItemStack(GCItems.basicItem, 1, 19);
+        TelemetryLink.remember(stack, Telemetry.identify(target));
+        return stack;
+    }
+
+    private static TileEntityTelemetry reload(Ground w, TileEntityTelemetry tile) {
+        TileEntityTelemetry again = new TileEntityTelemetry();
+        again.readFromNBT(tile.writeToNBT(new NBTTagCompound()));
+        return put(w, UNIT, again);
+    }
+
     private static void pads(Ground w) throws Exception {
         TileEntityTelemetry tile = put(w, UNIT, new TileEntityTelemetry());
         Telemetry.Unit u = measure(tile);
-        check(u.link.kind == Telemetry.NONE && !u.settled, "A unit on its own waits for a pad");
+        check(u.link.kind == Telemetry.NONE, "A unit on its own shows nothing");
         TileEntityLandingPad pad = put(w, PAD, new TileEntityLandingPad());
         u = measure(tile);
-        check(u.link.kind == Telemetry.PAD && u.link.pos.equals(PAD), "A pad beside the unit binds by itself");
-        check(u.reading.present && u.reading.percent < 0 && tile.linkedEntity == null, "An empty pad reads as empty");
-        check(u.mode == 0 && Telemetry.power(w, UNIT) == 0 && !Telemetry.wired(w, UNIT), "No unit starts to power anything by itself");
+        check(u.link.kind == Telemetry.PAD && u.link.pos.equals(PAD) && u.auto(), "With no module it watches the pad beside it");
+        Telemetry.Track t = Telemetry.get().look(u.link);
+        check(t.reading.present && t.reading.percent < 0 && t.reading.status.equals("空着") && tile.linkedEntity == null, "An empty pad reads as empty");
 
-        Telemetry.get().cycle(u);
-        check(u.mode == Telemetry.DOCKED && Telemetry.wired(w, UNIT), "First signal is a settled rocket");
         EntityTier1Rocket first = rocket(w);
         pad.dockEntity(first);
+        ItemStack card = card(first);
+        check(TelemetryLink.remembered(card).same(u.link), "A manned rocket stands for its pad");
+        Telemetry.get().keep(u, card);
         measure(tile);
-        check(tile.linkedEntity == first && u.reading.facts == Telemetry.DOCKED && u.reading.title.equals("一阶火箭"), "The docked rocket is read");
-        check(Telemetry.power(w, UNIT) == 15 && w.updates > 0, "A settled rocket powers the unit");
+        check(!u.auto() && tile.linkedEntity == first && t.reading.title.equals("一阶火箭") && t.reading.status.equals("已停稳"), "The docked rocket is read");
         first.launchPhase = 2;
         pad.dockEntity(null);
         measure(tile);
-        check(tile.linkedEntity == first && u.reading.facts == Telemetry.LAUNCHED && Telemetry.power(w, UNIT) == 0, "It is followed after launch");
-        Telemetry.get().cycle(u);
-        check(u.mode == Telemetry.LAUNCHED && Telemetry.power(w, UNIT) == 15, "Launch signal");
+        check(tile.linkedEntity == first && t.reading.status.equals("飞行中"), "It is followed after launch");
         w.entities.remove(first.getUniqueID());
         measure(tile);
-        check(tile.linkedEntity == null && u.reading.present && u.reading.percent < 0 && Telemetry.power(w, UNIT) == 0, "Once gone the pad waits");
+        check(tile.linkedEntity == null && t.reading.present && t.reading.percent < 0, "Once gone the pad waits");
         EntityTier1Rocket second = rocket(w);
         pad.dockEntity(second);
         measure(tile);
         check(tile.linkedEntity == second, "The next rocket needs no new link");
-        Telemetry.get().cycle(u);
-        check(u.mode == 0, "Signals end at off");
 
         w.loaded = false;
         measure(tile);
-        check(!u.reading.present && u.reading.live && u.reading.percent >= 0, "An unloaded pad keeps its last readings and says so");
-        w.loaded = true;
-        Telemetry.get().bind(u, new Telemetry.Link());
+        check(!t.reading.present && t.reading.status.equals("信号中断") && t.reading.percent >= 0, "An unloaded pad keeps its last readings and says so");
+        w.time += 20 * 60 * 7;
         measure(tile);
-        check(u.link.kind == Telemetry.NONE && tile.linkedEntity == null, "Disconnecting is final");
+        check(t.age.equals("7 分钟前"), "And how old they are, " + t.age);
+        w.loaded = true;
 
-        // The block carries its own settings through a save.
-        Telemetry.get().bind(u, new Telemetry.Link(Telemetry.PAD, 0, PAD, "停机坪"));
-        Telemetry.get().rename(u, " 东\u00a7发射井一二三四五六七八九十 ");
-        check(u.name.equals("东发射井一二三四五六七八"), "Name " + u.name);
-        NBTTagCompound saved = tile.writeToNBT(new NBTTagCompound());
-        TileEntityTelemetry again = new TileEntityTelemetry();
-        again.readFromNBT(saved);
-        put(w, UNIT, again);
+        TileEntityTelemetry again = reload(w, tile);
         Telemetry.Unit back = measure(again);
-        check(back != u && back.link.same(u.link) && back.name.equals(u.name) && again.linkedEntity == second, "Saved with the block");
-        Telemetry.get().bind(back, new Telemetry.Link());
+        check(back != u && ItemStack.areItemStacksEqual(back.module, card) && again.linkedEntity == second, "The module is saved with the block");
+        Telemetry copy = new Telemetry("copy");
+        copy.readFromNBT(Telemetry.get().writeToNBT(new NBTTagCompound()));
+        w.loaded = false;
+        Telemetry.Track old = copy.look(back.link);
+        check(!old.reading.present && old.reading.percent == t.reading.percent && old.at > 0, "Last readings survive a restart");
+        w.loaded = true;
+
+        ItemStack taken = back.module;
         w.tiles.remove(PAD);
+        Telemetry.get().keep(back, ItemStack.EMPTY);
+        measure(again);
+        check(back.link.kind == Telemetry.NONE && again.linkedEntity == null && TelemetryLink.remembered(taken) != null, "Taken out, the unit stops and the module still knows");
     }
 
     private static void people(Ground w, Ground moon) throws Exception {
-        TileEntityTelemetry tile = (TileEntityTelemetry)w.tiles.get(UNIT);
+        TileEntityTelemetry tile = put(w, UNIT, new TileEntityTelemetry());
         Telemetry.Unit u = Telemetry.get().adopt(tile);
         GameProfile alex = new GameProfile(new UUID(3, 4), "Alex");
         EntityPlayerMP p = person(w, alex);
-        Telemetry.get().bind(u, Telemetry.identify(p));
-        check(tile.linkedEntity == p && u.reading.present && u.reading.title.equals("Alex"), "A person is read");
+        Telemetry.get().keep(u, card(p));
+        measure(tile);
+        Telemetry.Track t = Telemetry.get().look(u.link);
+        check(tile.linkedEntity == p && t.reading.present && t.reading.title.equals("Alex"), "A person is read");
         p.isDead = true;
         EntityPlayerMP next = person(moon, alex);
         measure(tile);
         check(tile.linkedEntity == next, "Respawning or changing planet keeps the link");
         online.clear();
         measure(tile);
-        check(tile.linkedEntity == null && !u.reading.present && u.link.kind == Telemetry.PLAYER && u.reading.title.equals("Alex"), "Logged out");
+        check(tile.linkedEntity == null && t.reading.status.equals("不在线") && t.reading.title.equals("Alex"), "Logged out");
         EntityPlayerMP back = person(w, alex);
         measure(tile);
         check(tile.linkedEntity == back, "Back without a new link");
 
-        // GC's older way: someone puts on a module that points at this unit.
-        EntityPlayerMP worn = person(w, new GameProfile(new UUID(5, 6), "Steve"));
-        worn.ticksExisted = 20;
-        tile.addTrackedEntity(worn);
+        // GC's older way: someone puts on a module that GC tied to this unit.
+        EntityPlayerMP steve = person(w, new GameProfile(new UUID(5, 6), "Steve"));
+        tile.addTrackedEntity(steve);
         measure(tile);
-        check(tile.linkedEntity == back, "Logging in with a module on takes nothing over");
-        worn.ticksExisted = 500;
-        tile.addTrackedEntity(worn);
-        measure(tile);
-        check(tile.linkedEntity == worn && u.link.kind == Telemetry.NONE && u.settled, "Putting one on does");
-        tile.removeTrackedEntity();
-        measure(tile);
-        check(tile.linkedEntity == null && u.link.kind == Telemetry.NONE, "And taking it off lets go");
-
-        put(w, PAD, new TileEntityLandingPad());
-        tile = put(w, UNIT, new TileEntityTelemetry());
-        u = measure(tile);
-        check(u.link.kind == Telemetry.PAD, "Bound to the pad meanwhile");
-        worn.ticksExisted = 20;
-        tile.addTrackedEntity(worn);
-        measure(tile);
-        check(tile.linkedEntity == worn && u.link.kind == Telemetry.NONE, "A pad found automatically gives way to a returning module");
+        check(tile.linkedEntity == back && u.link.id.equals(alex.getId()), "The module in the unit comes first");
     }
 
+    /** Any planet and any distance, whatever moves. */
+    private static void machines(Ground w, Ground moon) throws Exception {
+        TileEntityTelemetry tile = put(w, UNIT, new TileEntityTelemetry());
+        Telemetry.Unit u = Telemetry.get().adopt(tile);
+        EntityAstroMiner miner = make(EntityAstroMiner.class);
+        set(miner, Entity.class, UUID.class, new String[]{"entityUniqueID", "field_96093_i"}, new UUID(7, 8));
+        miner.world = moon;
+        miner.dimension = moon.provider.getDimension();
+        miner.posX = 90000;
+        miner.energyLevel = 6000;
+        miner.AIstate = EntityAstroMiner.AISTATE_MINING;
+        moon.entities.put(miner.getUniqueID(), miner);
+        ItemStack card = card(miner);
+        Telemetry.get().keep(u, card);
+        measure(tile);
+        Telemetry.Track t = Telemetry.get().look(u.link);
+        check(tile.linkedEntity == miner && t.reading.title.equals("太空采矿机") && t.reading.status.equals("采矿中")
+                && t.reading.percent == 50, "A mining machine on another planet, " + t.reading.status + t.reading.percent);
+        moon.entities.clear();
+        measure(tile);
+        check(tile.linkedEntity == null && t.reading.status.equals("信号中断") && t.reading.percent == 50, "Its chunk unloads");
+        moon.entities.put(miner.getUniqueID(), miner);
+        measure(tile);
+        check(tile.linkedEntity == miner && t.reading.present, "And loads again");
+
+        Entity buggy = new micdoodle8.mods.galacticraft.core.entities.EntityBuggy(w), cow = new net.minecraft.entity.passive.EntityCow(w),
+                zombie = new net.minecraft.entity.monster.EntityZombie(w), rover = new newearth.scout.Rover(w);
+        check(Telemetry.identify(buggy).kind == Telemetry.ENTITY && Telemetry.identify(rover).kind == Telemetry.VEHICLE, "Vehicles");
+        check(Telemetry.identify(cow) == null && Telemetry.identify(zombie) == null, "No animals, no monsters");
+        w.entities.put(buggy.getUniqueID(), buggy);
+        check(Telemetry.get().look(Telemetry.identify(buggy)).reading.gauge.equals("燃料"), "A buggy has fuel");
+        w.entities.put(rover.getUniqueID(), rover);
+        check(Telemetry.get().look(Telemetry.identify(rover)).reading.gauge.equals("电量"), "A rover has charge");
+    }
+
+    /** Units as GC and as 4.1 left them. */
     private static void inheritance(Ground w) throws Exception {
         TileEntityLandingPad pad = put(w, PAD, new TileEntityLandingPad());
         EntityTier1Rocket r = rocket(w);
@@ -280,92 +315,95 @@ public final class TelemetryCheck {
         tile.readFromNBT(old);
         put(w, UNIT, tile);
         Telemetry.Unit u = measure(tile);
-        check(u.link.kind == Telemetry.ENTITY && tile.linkedEntity == r, "A link saved before this version still holds");
+        check(u.kept.kind == Telemetry.ENTITY && tile.linkedEntity == r, "A link saved by GC still holds");
         r.launchPhase = 0;
         pad.dockEntity(r);
         measure(tile);
-        check(u.link.kind == Telemetry.PAD && tile.linkedEntity == r, "And moves to the pad once the rocket stands on one");
+        check(u.kept.kind == Telemetry.PAD && !u.auto() && tile.linkedEntity == r, "And moves to the pad once the rocket stands on one");
+        measure(reload(w, tile));
+        check(Telemetry.get().adopt((TileEntityTelemetry)w.tiles.get(UNIT)).kept.kind == Telemetry.PAD, "It is saved");
 
-        old.setLong("entityUUIDMost", 3);
-        old.setLong("entityUUIDLeast", 4);
-        TileEntityTelemetry worn = new TileEntityTelemetry();
-        worn.readFromNBT(old);
-        put(w, UNIT, worn);
-        u = measure(worn);
-        check(u.link.kind == Telemetry.NONE && u.settled, "A worn module leaves its link to GC, pad or no pad");
-    }
+        Entity cow = new net.minecraft.entity.passive.EntityCow(w);
+        w.entities.put(cow.getUniqueID(), cow);
+        ItemStack hit = new ItemStack(GCItems.basicItem, 1, 19);
+        hit.setTagCompound(new NBTTagCompound());
+        hit.getTagCompound().setUniqueId("linkedUUID", cow.getUniqueID());
+        check(TelemetryLink.refresh(hit) && !hit.hasTagCompound(), "A module written with an animal turns blank");
+        hit.setTagCompound(new NBTTagCompound());
+        hit.getTagCompound().setUniqueId("linkedUUID", r.getUniqueID());
+        check(TelemetryLink.refresh(hit) && TelemetryLink.remembered(hit).kind == Telemetry.PAD && !TelemetryLink.refresh(hit), "One written with a rocket moves to its pad");
 
-    private static void relays(Ground w, Ground moon) throws Exception {
-        TileEntityTelemetry tile = (TileEntityTelemetry)w.tiles.get(UNIT), far = put(moon, UNIT, new TileEntityTelemetry());
-        TileEntityLandingPad pad = put(moon, PAD, new TileEntityLandingPad());
-        EntityTier1Rocket r = rocket(moon);
-        pad.dockEntity(r);
-        Telemetry.Unit source = measure(far), u = Telemetry.get().adopt(tile);
-        Telemetry.get().rename(source, "月球发射井");
-        Telemetry.Link link = new Telemetry.Link(Telemetry.RELAY, moon.provider.getDimension(), UNIT, source.name);
-        Telemetry.get().bind(u, link);
-        check(!u.reading.present, "No relay without a station");
-        StationProject project = make(StationProject.class);
-        Field installed = StationProject.class.getDeclaredField("installed");
-        installed.setAccessible(true);
-        installed.setBoolean(project, true);
-        set(null, StationProject.class, null, new String[]{"current"}, project);
-        measure(tile);
-        check(u.reading.present && u.reading.title.equals("月球发射井") && u.reading.facts == Telemetry.DOCKED && tile.linkedEntity == null, "Relayed");
-        w.time += 20 * 60 * 7;
-        measure(tile);
-        check(!u.reading.present && u.reading.facts == 0 && u.age.equals("7 分钟前") && u.reading.percent >= 0, "A silent unit shows how old its readings are, " + u.age);
-
-        NBTTagCompound saved = Telemetry.get().writeToNBT(new NBTTagCompound());
-        Telemetry copy = new Telemetry("copy");
-        copy.readFromNBT(saved);
-        check(copy.all().size() == 1 && copy.at(moon.provider.getDimension(), UNIT).name.equals("月球发射井")
-                && copy.at(moon.provider.getDimension(), UNIT).reading.percent == source.reading.percent, "Named units survive a restart");
-        moon.tiles.remove(UNIT);
-        Telemetry.get().sweep();
-        measure(tile);
-        check(!u.reading.present && u.reading.status.equals("已经拆除"), "A removed unit is reported as such");
-        set(null, StationProject.class, null, new String[]{"current"}, null);
+        // 4.1: kind, automatic, module inside, powering its surroundings -> what is kept.
+        UUID alex = new UUID(3, 4);
+        for (int kind = 1; kind <= 6; kind++) for (int with = 0; with < 2; with++) for (int auto = 0; auto < 2; auto++) {
+            if (auto == 1 && kind != Telemetry.PAD) continue;
+            Telemetry.Link link = kind == Telemetry.PAD ? new Telemetry.Link(0, PAD) : new Telemetry.Link((byte)kind, alex, "Alex");
+            NBTTagCompound n = new NBTTagCompound();
+            n.setTag("Link", link.save());
+            n.setString("Name", "旧名");
+            n.setByte("Mode", (byte)1);
+            n.setBoolean("Settled", true);
+            n.setBoolean("On", true);
+            n.setBoolean("Auto", auto == 1);
+            ItemStack inside = new ItemStack(GCItems.basicItem, 1, 19);
+            if (with == 1) n.setTag("Module", inside.writeToNBT(new NBTTagCompound()));
+            tile = new TileEntityTelemetry();
+            tile.getTileData().setTag("NewEarthLink", n);
+            put(w, UNIT, tile);
+            int updates = w.updates;
+            u = Telemetry.get().adopt(tile);
+            boolean lasts = kind <= Telemetry.ENTITY && auto == 0;
+            Telemetry.Link inModule = TelemetryLink.remembered(u.module);
+            check(u.module.isEmpty() == (with == 0), "No module is lost or made, kind " + kind);
+            check(with == 0 ? lasts == (u.kept.kind == kind) : lasts == (inModule != null && inModule.same(link)) && u.kept.kind == Telemetry.NONE,
+                    "What 4.1 showed stays, kind " + kind + " module " + with + " auto " + auto);
+            check(w.updates == updates + 1 && !tile.getTileData().getCompoundTag("NewEarthLink").hasKey("Settled"), "Old redstone output is switched off once");
+        }
     }
 
     private static void module(Ground w) throws Exception {
-        GCItems.basicItem = Item.getItemFromBlock(Blocks.WOOL);
         ItemStack stack = new ItemStack(GCItems.basicItem, 1, 19);
         check(TelemetryLink.module(stack) && TelemetryLink.remembered(stack) == null, "A new module is empty");
-        TileEntityLandingPad pad = (TileEntityLandingPad)w.tiles.get(PAD);
         EntityTier1Rocket r = rocket(w);
-        r.launchPhase = 0;
-        pad.dockEntity(r);
-        TelemetryLink.remember(stack, r);
-        check(TelemetryLink.remembered(stack).kind == Telemetry.PAD, "A manned rocket stands for its pad");
-        check(stack.getTagCompound().hasKey("linkedUUIDMost") && stack.getTagCompound().hasKey("linkedUUIDLeast"), "GC's own fields are kept");
-        stack.getTagCompound().removeTag("NewEarthTarget");
-        check(TelemetryLink.remembered(stack).kind == Telemetry.PAD, "A module from an older version still counts");
+        ((TileEntityLandingPad)w.tiles.get(PAD)).dockEntity(r);
+        TelemetryLink.remember(stack, Telemetry.identify(r));
+        check(TelemetryLink.remembered(stack).kind == Telemetry.PAD, "Written");
         TelemetryLink.remember(stack, null);
         check(!stack.hasTagCompound(), "Cleared, it stacks and wears like a new one");
 
-        // A module left in a unit serves whoever is near, and is saved with the block.
-        TelemetryLink.remember(stack, r);
-        Telemetry.Unit u = Telemetry.get().adopt((TileEntityTelemetry)w.tiles.get(UNIT));
-        check(Telemetry.get().shared(w, 0, 64, 0) == null, "No module here yet");
-        Telemetry.get().keep(u, stack);
-        check(Telemetry.get().shared(w, 0, 64, 0) == u && Telemetry.get().shared(w, 200, 64, 0) == null, "Shared within reach");
-        TelemetryLink.remember(stack, null);
-        Telemetry.get().changed(stack);
-        NBTTagCompound config = w.tiles.get(UNIT).getTileData().getCompoundTag("NewEarthLink");
-        check(config.hasKey("Module", 10) && !config.getCompoundTag("Module").hasKey("tag"), "What it remembers is saved with it");
+        // The slot, with real clicks.
+        TileEntityTelemetry tile = put(w, UNIT, new TileEntityTelemetry());
+        EntityPlayerMP p = person(w, new GameProfile(new UUID(9, 9), "Hand"));
+        p.setPosition(UNIT.getX(), UNIT.getY(), UNIT.getZ());
+        p.inventory = new net.minecraft.entity.player.InventoryPlayer(p);
+        TelemetryMenu menu = TelemetryMenu.open(p, w, UNIT);
+        ItemStack three = card(r);
+        three.setCount(3);
+        p.inventory.setInventorySlotContents(0, three);
+        p.inventory.setInventorySlotContents(1, new ItemStack(Blocks.STONE, 5));
+        menu.transferStackInSlot(p, 29);
+        check(Telemetry.get().adopt(tile).module.isEmpty(), "Only a module fits");
+        menu.transferStackInSlot(p, 28);
+        Telemetry.Unit u = Telemetry.get().adopt(tile);
+        check(u.module.getCount() == 1 && p.inventory.getStackInSlot(0).getCount() == 2 && u.link.kind == Telemetry.PAD && !u.auto(), "One module goes in");
+        menu.slotClick(0, 0, net.minecraft.inventory.ClickType.PICKUP, p);
+        check(u.module.isEmpty() && p.inventory.getItemStack().getCount() == 1, "And is picked up again");
+        menu.slotClick(0, 0, net.minecraft.inventory.ClickType.PICKUP, p);
+        check(u.module.getCount() == 1 && p.inventory.getItemStack().isEmpty(), "And put back");
+        check(tile.getTileData().getCompoundTag("NewEarthLink").hasKey("Module", 10), "Every move is saved in the block");
+
         w.dropped = 0;
         Telemetry.removed(w, UNIT);
         Telemetry.removed(w, UNIT);
         check(w.dropped == 1 && u.module.isEmpty(), "Breaking the unit drops exactly one module, not " + w.dropped);
-        String[] sides = {"东", "南", "西", "北"};
-        for (int i = 0; i < 4; i++) check(TelemetryLink.bearing(BlockPos.ORIGIN, .5 + (i == 0 ? 9 : i == 2 ? -9 : 0), 0,
-                .5 + (i == 1 ? 9 : i == 3 ? -9 : 0)).equals(sides[i] + "侧  9 格"), sides[i]);
+        w.tiles.remove(UNIT);
+        menu.slotClick(28, 0, net.minecraft.inventory.ClickType.QUICK_MOVE, p);
+        check(u.module.isEmpty() && p.inventory.getStackInSlot(0).getCount() == 2, "A late click puts nothing into a broken unit");
     }
 
     private static void hooks() throws Exception {
         String[] names = {"core.tile.TileEntityTelemetry", "core.blocks.BlockTelemetry", "core.client.screen.GameScreenText"};
-        int[] calls = {2, 5, 1};
+        int[] calls = {1, 1, 1};
         for (int i = 0; i < names.length; i++) {
             String name = "micdoodle8.mods.galacticraft." + names[i];
             ByteArrayOutputStream bytes = new ByteArrayOutputStream();
@@ -395,10 +433,11 @@ public final class TelemetryCheck {
         server();
         Ground earth = ground(0), moon = ground(-28);
         set(null, Telemetry.class, null, new String[]{"current"}, new Telemetry("check"));
+        GCItems.basicItem = Item.getItemFromBlock(Blocks.WOOL);
         pads(earth);
         people(earth, moon);
+        machines(earth, moon);
         inheritance(earth);
-        relays(earth, moon);
         module(earth);
         hooks();
         System.out.println("Telemetry bindings: " + checks + " checks passed");

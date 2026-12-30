@@ -30,7 +30,6 @@ public class Rover extends Entity {
     static final double COST_PER_BLOCK=3.0;
     private double stored=CAPACITY;
     net.minecraft.inventory.InventoryBasic trunk;
-    public net.minecraft.inventory.IInventory trunk(){return trunk;}
     public double speed,odometer,prevWheel;
     public float turn,lastTurn;
     static final String[] GEARS={"P","R","N","D"};

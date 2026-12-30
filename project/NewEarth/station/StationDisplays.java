@@ -54,11 +54,10 @@ enum StationDisplays implements IGameScreen {
     CPU("合成机组"),
     BOTANY("水培花园"),
     CREW("在站船员"),
-    // Appended after the first pages. Existing GC channel numbers stay stable.
+    // Appended after the selectable pages. Existing GC channel numbers stay stable.
     AREA("区域名称"),
-    LINKS("遥感总览");
-
-    private static final int LAST = values().length - 1;
+    /** 4.1 had an overview of telemetry units here. Displays left on it show the station instead. */
+    RETIRED("全站总览");
 
     private static final String PRESET = "NewEarthScreen";
     private static final String RECT = "NewEarthDisplayRect";
@@ -255,7 +254,7 @@ enum StationDisplays implements IGameScreen {
         private static TileEntitySpecialRenderer<TileEntityScreen> original;
         private static final TileEntityScreenRenderer ONCE = new TileEntityScreenRenderer() {
             @Override public void render(TileEntityScreen tile, double x, double y, double z, float t, int damage, float alpha) {
-                if (damage < 0 && tile.imageType >= DECK.channel && tile.imageType <= LINKS.channel) {
+                if (damage < 0 && tile.imageType >= DECK.channel && tile.imageType <= RETIRED.channel) {
                     if (drawn.containsKey(tile.screen) || StationSky.shadowPass()) return;
                     // A rear view shows the GC casing. Never cull a whole joined
                     // screen just because one of its cells is behind a wall.
@@ -301,7 +300,7 @@ enum StationDisplays implements IGameScreen {
         else if (this == AREA) {
             if (!(manager instanceof DrawGameScreen)) return;
             DisplayArt.bindName(nameOf(((DrawGameScreen) manager).driver));
-        } else DisplayArt.bind(this, w, h);
+        } else DisplayArt.bind(this == RETIRED ? DECK : this, w, h);
         draw(w, h, border);
     }
 
@@ -328,15 +327,14 @@ enum StationDisplays implements IGameScreen {
         if (!(tile instanceof TileEntityScreen) || named(tile)) return;
         TileEntityScreen screen = (TileEntityScreen)tile;
         int next = screen.imageType + 1;
-        boolean aboard = StationAir.station(world);
-        if (aboard ? next != AREA.channel : next < DECK.channel || next > LINKS.channel) return;
+        if (next < (StationAir.station(world) ? AREA : DECK).channel || next > RETIRED.channel) return;
         // Leave wrenches, and whatever a sneaking player is placing, to GC and vanilla.
         net.minecraft.item.ItemStack held = event.getItemStack();
         net.minecraft.entity.player.EntityPlayer player = event.getEntityPlayer();
         if (player.isSneaking() && !(held.isEmpty() && player.getHeldItemOffhand().isEmpty()) || held.getItem() == micdoodle8.mods.galacticraft.core.GCItems.wrench
                 || ((micdoodle8.mods.galacticraft.core.blocks.BlockAdvanced)world.getBlockState(event.getPos()).getBlock())
                 .isUsableWrench(player, held, event.getPos())) return;
-        screen.imageType = (aboard ? AREA : LINKS).channel;
+        screen.imageType = RETIRED.channel;
         screen.changeChannel();
         event.setCancellationResult(EnumActionResult.SUCCESS);
         event.setCanceled(true);
@@ -357,12 +355,27 @@ enum StationDisplays implements IGameScreen {
         if (!StationAir.station(world) || !world.isBlockLoaded(pos)
                 || pos.distanceSqToCenter(p.posX, p.posY, p.posZ) > 64) return;
         boolean allowed = page == 0 || page == 1 || page == 2 || page == 5;
-        for (StationDisplays screen : values()) if (screen != AREA && page == screen.channel) allowed = true;
+        for (StationDisplays screen : values()) if (screen != AREA && screen != RETIRED && page == screen.channel) allowed = true;
         if (!allowed) return;
         TileEntity tile = world.getTileEntity(pos);
         if (!(tile instanceof TileEntityScreen) || !tile.getTileData().hasKey(PRESET)) return;
-        List<TileEntityScreen> group = group((TileEntityScreen)tile);
-        if (group == null) return;
+        TileEntityScreen g = (TileEntityScreen) tile;
+        EnumFacing axis = g.byIndex().rotateY();
+        List<TileEntityScreen> group = new ArrayList<>();
+        for (int x = -g.connectionsLeft; x <= g.connectionsRight; ++x) {
+            for (int y = -g.connectionsDown; y <= g.connectionsUp; ++y) {
+                BlockPos q = pos.offset(axis, x).up(y);
+                if (!world.isBlockLoaded(q)) return;
+                TileEntity member = world.getTileEntity(q);
+                if (!(member instanceof TileEntityScreen)) return;
+                TileEntityScreen side = (TileEntityScreen) member;
+                if (!side.getTileData().getString(PRESET).equals(g.getTileData().getString(PRESET))
+                        || side.byIndex() != g.byIndex() || side.connectionsLeft != g.connectionsLeft + x
+                        || side.connectionsRight != g.connectionsRight - x || side.connectionsDown != g.connectionsDown + y
+                        || side.connectionsUp != g.connectionsUp - y) return;
+                group.add(side);
+            }
+        }
         for (TileEntityScreen member : group) {
             member.imageType = page;
             member.markDirty();
@@ -370,33 +383,9 @@ enum StationDisplays implements IGameScreen {
         }
     }
 
-    /** Every panel of the joined display this one belongs to, or null while it is not completely loaded. */
-    static List<TileEntityScreen> group(TileEntityScreen g) {
-        World world = g.getWorld();
-        EnumFacing axis = g.byIndex().rotateY();
-        List<TileEntityScreen> group = new ArrayList<>();
-        for (int x = -g.connectionsLeft; x <= g.connectionsRight; ++x) {
-            for (int y = -g.connectionsDown; y <= g.connectionsUp; ++y) {
-                BlockPos q = g.getPos().offset(axis, x).up(y);
-                if (!world.isBlockLoaded(q)) return null;
-                TileEntity member = world.getTileEntity(q);
-                if (!(member instanceof TileEntityScreen)) return null;
-                TileEntityScreen side = (TileEntityScreen) member;
-                if (!side.getTileData().getString(PRESET).equals(g.getTileData().getString(PRESET))
-                        || side.byIndex() != g.byIndex() || side.connectionsLeft != g.connectionsLeft + x
-                        || side.connectionsRight != g.connectionsRight - x || side.connectionsDown != g.connectionsDown + y
-                        || side.connectionsUp != g.connectionsUp - y) return null;
-                group.add(side);
-            }
-        }
-        return group;
-    }
-
     /** A local selector. Held tools and sneaking keep GC's own placement and wrench behaviour. */
     static final class Pages extends GuiScreen {
         static final int WIDTH = 288, HEIGHT = 218;
-        /** The station's own pages come first, then what any GC display can show. */
-        private static final int OWN = LAST;
         private final BlockPos target;
         private final int current, original;
         private final List<Integer> channels = new ArrayList<>();
@@ -412,7 +401,7 @@ enum StationDisplays implements IGameScreen {
             target = tile.getPos();
             current = tile.imageType;
             original = valueOf(tile.getTileData().getString(PRESET)).channel;
-            for (StationDisplays page : values()) if (page != AREA) add(page.channel, page.title);
+            for (StationDisplays page : values()) if (page != AREA && page != RETIRED) add(page.channel, page.title);
             add(1, "地球影像");
             add(2, "星图");
             add(5, "遥测");
@@ -425,21 +414,15 @@ enum StationDisplays implements IGameScreen {
             labels.add(text);
         }
 
-        static int left(int i) { return 10 + (i < OWN ? i : i - OWN) % 3 * 90; }
-        static int top(int i) { return 36 + (i < OWN ? i / 3 * 21 : (OWN + 2) / 3 * 21 + (i - OWN) / 3 * 21 + 12); }
-
-        /** One row up or down in the same column, across the gap and past the short row above it. */
-        private static int step(int i, int rows) {
-            int next = i + 3 * rows;
-            if (i < OWN && next >= OWN) return OWN + i % 3;
-            return i >= OWN && next < OWN ? Math.min(OWN - 1, (OWN - 1) / 3 * 3 + (i - OWN) % 3) : next;
-        }
+        /** Fifteen station pages, a gap, then what any GC display can show. */
+        static int left(int i) { return 10 + i % 3 * 90; }
+        static int top(int i) { return 36 + i / 3 * 23 + (i >= 15 ? 12 : 0); }
 
         private int hit(int x, int y) {
             x -= (width - WIDTH) / 2;
             y -= (height - HEIGHT) / 2;
             for (int i = 0; i < labels.size(); i++)
-                if (x >= left(i) && x < left(i) + 88 && y >= top(i) && y < top(i) + 19) return i;
+                if (x >= left(i) && x < left(i) + 88 && y >= top(i) && y < top(i) + 21) return i;
             return -1;
         }
 
@@ -452,14 +435,14 @@ enum StationDisplays implements IGameScreen {
             int showing = channels.indexOf(current);
             String now = showing < 0 ? "" : "正在显示 " + labels.get(showing);
             fontRenderer.drawString(now, u + WIDTH - 11 - fontRenderer.getStringWidth(now), v + 14, DUST);
-            drawRect(u + 10, v + top(OWN) - 8, u + WIDTH - 10, v + top(OWN) - 7, SOLID | LINE);
+            drawRect(u + 10, v + top(15) - 8, u + WIDTH - 10, v + top(15) - 7, SOLID | LINE);
             int hover = hit(x, y);
             for (int i = 0; i < labels.size(); i++) {
                 int a = u + left(i), b = v + top(i);
                 boolean active = i == showing;
-                if (i == cursor) drawRect(a - 1, b - 1, a + 89, b + 20, SOLID | ORANGE);
-                drawRect(a, b, a + 88, b + 19, SOLID | (active ? BONE : hover == i ? LINE : PLATE));
-                fontRenderer.drawString(labels.get(i), a + 8, b + 6, active ? INK : BONE);
+                if (i == cursor) drawRect(a - 1, b - 1, a + 89, b + 22, SOLID | ORANGE);
+                drawRect(a, b, a + 88, b + 21, SOLID | (active ? BONE : hover == i ? LINE : PLATE));
+                fontRenderer.drawString(labels.get(i), a + 8, b + 7, active ? INK : BONE);
             }
         }
 
@@ -476,10 +459,10 @@ enum StationDisplays implements IGameScreen {
         }
 
         @Override protected void keyTyped(char typed, int code) throws IOException {
-            int side = code == Keyboard.KEY_RIGHT ? 1 : code == Keyboard.KEY_LEFT ? -1 : 0;
-            int rows = code == Keyboard.KEY_DOWN ? 1 : code == Keyboard.KEY_UP ? -1 : 0;
-            if (side != 0 || rows != 0) {
-                int next = cursor < 0 ? Math.max(0, channels.indexOf(current)) : rows == 0 ? cursor + side : step(cursor, rows);
+            int step = code == Keyboard.KEY_RIGHT ? 1 : code == Keyboard.KEY_LEFT ? -1
+                    : code == Keyboard.KEY_DOWN ? 3 : code == Keyboard.KEY_UP ? -3 : 0;
+            if (step != 0) {
+                int next = cursor < 0 ? Math.max(0, channels.indexOf(current)) : cursor + step;
                 if (next >= 0 && next < labels.size()) cursor = next;
             } else if (code == Keyboard.KEY_RETURN || code == Keyboard.KEY_NUMPADENTER) choose(cursor);
             else super.keyTyped(typed, code);
