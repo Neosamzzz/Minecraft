@@ -215,7 +215,7 @@ public final class OutpostScreen extends GuiContainer {
         text("加载范围（区块）",116,29,LABEL);
         for (int i=0;i<=ChunkLoader.REACH;i++) key(i,116+i*35,42,33,18,(2*i+1)+"×"+(2*i+1),i==radius);
         text(held==0?"没有加载":"正在加载 "+held+" 个区块",116,72,held<wanted?AMBER:OK);
-        text(held<wanted?"已达服务器加载上限":"离线时照常运行",116,87,held<wanted?AMBER:TEXT);
+        text(held<wanted?"已达服务器加载上限":"有人在线时持续运行",116,87,held<wanted?AMBER:TEXT);
     }
     private void beacon(NBTTagCompound d) {
         if (!named) { label.setText(d.getString("Name"));named=true; }
