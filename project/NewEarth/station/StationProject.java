@@ -282,6 +282,8 @@ public final class StationProject extends WorldSavedData {
         orbit = tag.getInteger("Orbit");
         installed = tag.getBoolean("Installed");
         construction = tag.getString("Construction");
+        // The orbit is reserved only after the whole bill was paid.
+        if (installed || !construction.isEmpty()) bill.settle();
         paused = orbit != 0 && !installed && construction.isEmpty();
         changed = true;
     }

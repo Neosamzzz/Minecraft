@@ -159,6 +159,11 @@ final class StationBill {
         return root;
     }
 
+    /** A station already paid for owes nothing when a later manifest asks for more. */
+    void settle() {
+        for (Line line : LINES) System.arraycopy(line.need, 0, amounts, line.offset, ZONES);
+    }
+
     void load(NBTTagCompound root) {
         for (Line line : LINES) {
             NBTTagCompound counts = root.getCompoundTag(line.key);

@@ -174,11 +174,12 @@ final class BuildScreen extends GuiContainer {
                     over ? LIFTED : (row & 1) == 0 ? CARD : BASE);
             if (over) hover = line;
             String title = line.name;
-            int limit = delivered - left - 24 - fontRenderer.getStringWidth("4096 / 4096") - 5;
+            String count = given + " / " + want;
+            int limit = delivered - left - 24 - fontRenderer.getStringWidth(count) - 5;
             if (fontRenderer.getStringWidth(title) > limit)
                 title = fontRenderer.trimStringToWidth(title, limit - 8) + "…";
             label(title, left + 21, y + 6, need == 0 ? DIM : PAPER);
-            number(given + " / " + want, delivered, y + 6, DIM);
+            number(count, delivered, y + 6, DIM);
             number(need == 0 ? "已齐" : Integer.toString(need), edge - 13, y + 6, need == 0 ? DIM : PAPER);
         }
         RenderHelper.enableGUIStandardItemLighting();

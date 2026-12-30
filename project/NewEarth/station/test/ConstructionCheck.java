@@ -62,7 +62,7 @@ final class ConstructionCheck {
         }
         LOG.info("ELIGIBLE {} landed surfaces", supported);
         check(LiftSite.FRAME.size() == 160 && new HashSet<>(LiftSite.FRAME).size() == 160, "Bad frame");
-        check(StationBill.LINES.size() == 92 && Arrays.equals(StationBill.BY_GRADE, new int[]{6992,7906,84}),
+        check(StationBill.LINES.size() == 94 && Arrays.equals(StationBill.BY_GRADE, new int[]{16192,55289,147}),
                 "Wrong total " + Arrays.toString(StationBill.BY_GRADE));
         int entries = 0;
         List<ItemStack> outputs = new ArrayList<>(FurnaceRecipes.instance().getSmeltingList().values());
@@ -101,10 +101,13 @@ final class ConstructionCheck {
                 check(scratch.accept(icon, z, false) == 0, "Overpayment " + line.key);
             }
         }
-        check(entries == 146 && scratch.complete(), "Bill not settled");
+        check(entries == 241 && scratch.complete(), "Bill not settled");
         StationBill copy = new StationBill();
         copy.load(scratch.save());
         check(copy.complete(), "Ledger roundtrip");
+        StationBill paid = new StationBill();
+        paid.settle();
+        check(paid.complete() && Arrays.equals(paid.amounts, scratch.amounts), "Paid station owes again");
         IRecipe recipe = ForgeRegistries.RECIPES.getValue(LiftBlocks.base.getRegistryName());
         check(recipe != null && recipe.getRecipeOutput().getCount() == 4
                 && recipe.getRecipeOutput().getCount() * 40 == LiftSite.FRAME.size(), "Frame recipe");
