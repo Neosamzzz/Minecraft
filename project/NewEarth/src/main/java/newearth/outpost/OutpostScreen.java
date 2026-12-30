@@ -108,6 +108,7 @@ public final class OutpostScreen extends GuiContainer {
         else if(tile instanceof EnvironmentMonitor) monitor(data);
         else if(tile instanceof PlanetProjector) projector(data);
         else if(tile instanceof VehicleLoader) loader(data);
+        else if(tile instanceof ChunkLoader) chunks(data);
         GlStateManager.enableDepth();
         GlStateManager.enableLighting();
         GlStateManager.color(1,1,1,1);
@@ -201,6 +202,20 @@ public final class OutpostScreen extends GuiContainer {
         key(0,83,60,67,20,"暂停",mode==0);
         key(2,154,60,67,20,"卸到缓存",mode==2);
         text("停稳后装卸，下方为缓存",36,118,LABEL);
+    }
+    private void chunks(NBTTagCompound d) {
+        int radius=d.getInteger("Radius"), held=d.getInteger("Held"), wanted=(2*radius+1)*(2*radius+1);
+        for (int i=0;i<25;i++) {
+            int dx=i%5-2, dz=i/5-2, x=14+i%5*17, y=27+i/5*17;
+            boolean on=held>0 && Math.max(Math.abs(dx),Math.abs(dz))<=radius;
+            drawRect(x,y,x+16,y+16,dx==0&&dz==0?AMBER:on?OK:EDGE);
+            drawRect(x+1,y+1,x+15,y+15,on?0xff285459:INK);
+        }
+        text("上北，橙框为本机区块",14,118,LABEL);
+        text("加载范围（区块）",116,29,LABEL);
+        for (int i=0;i<=ChunkLoader.REACH;i++) key(i,116+i*35,42,33,18,(2*i+1)+"×"+(2*i+1),i==radius);
+        text(held==0?"没有加载":"正在加载 "+held+" 个区块",116,72,held<wanted?AMBER:OK);
+        text(held<wanted?"已达服务器加载上限":"离线时照常运行",116,87,held<wanted?AMBER:TEXT);
     }
     private void beacon(NBTTagCompound d) {
         if (!named) { label.setText(d.getString("Name"));named=true; }

@@ -21,12 +21,14 @@ import net.minecraftforge.common.ForgeChunkManager.Type;
 import net.minecraftforge.event.world.WorldEvent;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
+import newearth.outpost.ChunkLoader;
 
-/** Separate Forge tickets keep overlapping base and miner requests independent. */
+/** Forge allows one restore callback per mod, so every ticket is kept here. Overlapping requests stay independent. */
 @Mod.EventBusSubscriber(modid = NewEarth.MOD_ID)
 public final class AstroMiningChunks {
-    private static final String DOCK_POS = "AstroMinerDock";
+    private static final String DOCK_POS = "AstroMinerDock", LOADER_POS = "ChunkLoader";
     private static final Map<World, Map<BlockPos, Ticket>> DOCKS = new IdentityHashMap<>();
+    private static final Map<World, Map<BlockPos, Ticket>> LOADERS = new IdentityHashMap<>();
     private static final Map<World, Map<EntityAstroMiner, MinerTicket>> MINERS = new IdentityHashMap<>();
 
     private static final class MinerTicket {
@@ -95,17 +97,42 @@ public final class AstroMiningChunks {
         if (state != null) ForgeChunkManager.releaseTicket(state.ticket);
     }
 
+    /** Returns how many chunks the loader really has, or 0 when Forge has no ticket left for this dimension. */
+    public static int hold(ChunkLoader loader) {
+        World world = loader.getWorld();
+        Map<BlockPos, Ticket> tickets = LOADERS.computeIfAbsent(world, key -> new HashMap<>());
+        Ticket ticket = tickets.get(loader.getPos());
+        if (ticket == null) {
+            ticket = ForgeChunkManager.requestTicket(NewEarth.instance, world, Type.NORMAL);
+            if (ticket == null) return 0;
+            ticket.getModData().setLong(LOADER_POS, loader.getPos().toLong());
+            tickets.put(loader.getPos(), ticket);
+        }
+        Set<ChunkPos> needed = loader.chunks();
+        if (!ticket.getChunkList().equals(needed)) retain(world, ticket, needed);
+        return ticket.getChunkList().size();
+    }
+
+    public static void release(ChunkLoader loader) {
+        Map<BlockPos, Ticket> tickets = LOADERS.get(loader.getWorld());
+        Ticket ticket = tickets == null ? null : tickets.remove(loader.getPos());
+        if (ticket != null) ForgeChunkManager.releaseTicket(ticket);
+    }
+
     @SubscribeEvent
     public static void unload(WorldEvent.Unload event) {
         DOCKS.remove(event.getWorld());
+        LOADERS.remove(event.getWorld());
         MINERS.remove(event.getWorld());
     }
 
-    static Set<ChunkPos> dockChunks(ChunkPos centre) {
+    static Set<ChunkPos> dockChunks(ChunkPos centre) { return square(centre, 1); }
+
+    public static Set<ChunkPos> square(ChunkPos centre, int radius) {
         Set<ChunkPos> chunks = new LinkedHashSet<>();
         chunks.add(centre);
-        for (int x = -1; x <= 1; x++) {
-            for (int z = -1; z <= 1; z++) chunks.add(new ChunkPos(centre.x + x, centre.z + z));
+        for (int x = -radius; x <= radius; x++) {
+            for (int z = -radius; z <= radius; z++) chunks.add(new ChunkPos(centre.x + x, centre.z + z));
         }
         return chunks;
     }
@@ -145,6 +172,7 @@ public final class AstroMiningChunks {
 
     private static void restore(List<Ticket> saved, World world) {
         Map<BlockPos, Ticket> docks = DOCKS.computeIfAbsent(world, key -> new HashMap<>());
+        Map<BlockPos, Ticket> loaders = LOADERS.computeIfAbsent(world, key -> new HashMap<>());
         Map<EntityAstroMiner, MinerTicket> miners = MINERS.computeIfAbsent(world, key -> new IdentityHashMap<>());
         for (Ticket ticket : saved) {
             if (ticket.getEntity() instanceof EntityAstroMiner) {
@@ -160,6 +188,14 @@ public final class AstroMiningChunks {
                 if (tile instanceof TileEntityMinerBase && ((TileEntityMinerBase) tile).isMaster
                         && docks.putIfAbsent(pos, ticket) == null) {
                     retain(world, ticket, dockChunks(new ChunkPos(pos)));
+                    continue;
+                }
+            } else if (ticket.getModData().hasKey(LOADER_POS)) {
+                BlockPos pos = BlockPos.fromLong(ticket.getModData().getLong(LOADER_POS));
+                world.getChunkProvider().provideChunk(pos.getX() >> 4, pos.getZ() >> 4);
+                TileEntity tile = world.getTileEntity(pos);
+                if (tile instanceof ChunkLoader && loaders.putIfAbsent(pos, ticket) == null) {
+                    retain(world, ticket, ((ChunkLoader) tile).chunks());
                     continue;
                 }
             }

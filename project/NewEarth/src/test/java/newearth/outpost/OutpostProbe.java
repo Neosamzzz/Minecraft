@@ -28,10 +28,12 @@ public final class OutpostProbe {
         TileEntity.register("newearth:power_panel", PowerPanel.class);
         TileEntity.register("newearth:sample_case", SampleCase.class);
         TileEntity.register("newearth:planet_projector", PlanetProjector.class);
+        TileEntity.register("newearth:chunk_loader", ChunkLoader.class);
         batch();
         loader();
         power();
         display();
+        chunks();
         handling();
         partialTransfer();
         fullOrder();
@@ -189,6 +191,24 @@ public final class OutpostProbe {
         gone.invalidate();
         open.slotClick(0, 0, net.minecraft.inventory.ClickType.PICKUP, player);
         check(gone.empty() && player.inventory.getItemStack().getCount() == 10, "a removed machine takes no items");
+    }
+    private static void chunks() {
+        ChunkLoader loader=new ChunkLoader();
+        loader.setPos(new BlockPos(-1,70,33));
+        check(loader.chunks().size()==9 && loader.chunks().iterator().next().equals(new net.minecraft.util.math.ChunkPos(-1,2)),
+                "a new loader keeps 3x3 and its own chunk comes first");
+        loader.radius=2;
+        ChunkLoader copy=new ChunkLoader();
+        copy.readFromNBT(loader.writeToNBT(new NBTTagCompound()));
+        check(copy.radius==2 && copy.chunks().equals(loader.chunks()) && copy.chunks().size()==25,"loader range survives a restart");
+        ChunkLoader.Directory index=new ChunkLoader.Directory("qa"), reloaded=new ChunkLoader.Directory("qa");
+        index.add(-29,new BlockPos(5,70,5));
+        index.add(-29,new BlockPos(900,70,5));
+        index.add(0,BlockPos.ORIGIN);
+        index.remove(0,BlockPos.ORIGIN);
+        reloaded.readFromNBT(index.writeToNBT(new NBTTagCompound()));
+        check(reloaded.entries.equals(index.entries) && reloaded.entries.keySet().equals(java.util.Collections.singleton(-29))
+                && reloaded.entries.get(-29).size()==2,"planets to load after a restart");
     }
     private static void display() {
         SampleCase c=new SampleCase();

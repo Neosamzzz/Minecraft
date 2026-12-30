@@ -37,6 +37,7 @@ public final class OutpostBlock extends BlockHorizontal {
         add(event, blocks, "vehicle_loader", VehicleLoader::new, 16, false);
         add(event, blocks, "sample_case", SampleCase::new, 16, false);
         add(event, blocks, "planet_projector", PlanetProjector::new, 8, false);
+        add(event, blocks, "chunk_loader", ChunkLoader::new, 16, false);
     }
 
     private static void add(RegistryEvent.Register<Block> event, Map<String, Block> blocks, String id,

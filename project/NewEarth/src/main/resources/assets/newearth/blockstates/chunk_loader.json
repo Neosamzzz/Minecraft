@@ -1,0 +1,8 @@
+{
+  "variants": {
+    "facing=north": { "model": "newearth:chunk_loader" },
+    "facing=east": { "model": "newearth:chunk_loader", "y": 90 },
+    "facing=south": { "model": "newearth:chunk_loader", "y": 180 },
+    "facing=west": { "model": "newearth:chunk_loader", "y": 270 }
+  }
+}

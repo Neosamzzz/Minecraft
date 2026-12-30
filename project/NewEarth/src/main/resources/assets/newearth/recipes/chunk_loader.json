@@ -1,0 +1,10 @@
+{
+  "type": "forge:ore_shaped",
+  "pattern": ["SRS", "RWR", "SRS"],
+  "key": {
+    "S": {"type": "forge:ore_dict", "ore": "compressedSteel"},
+    "R": {"item": "minecraft:redstone"},
+    "W": {"item": "galacticraftcore:basic_item", "data": 13}
+  },
+  "result": { "item": "newearth:chunk_loader" }
+}

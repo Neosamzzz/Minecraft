@@ -77,6 +77,7 @@ public final class NewEarth {
     public void serverStarted(FMLServerStartedEvent event) {
         EndDimension.start(FMLCommonHandler.instance().getMinecraftServerInstance());
         newearth.worldgen.IslandHooks.ensureSpawn(FMLCommonHandler.instance().getMinecraftServerInstance());
+        newearth.outpost.ChunkLoader.wake(FMLCommonHandler.instance().getMinecraftServerInstance());
     }
 
     @Mod.EventHandler
