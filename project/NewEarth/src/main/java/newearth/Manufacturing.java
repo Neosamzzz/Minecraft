@@ -163,6 +163,7 @@ public final class Manufacturing {
                 ItemStack output = resolve(recipe.getAsJsonObject("output"));
                 String machine = recipe.get("machine").getAsString();
                 if (machine.equals("material_station") || machine.equals("engine_station")) BATCHES.add(new Batch(machine, output, inputs));
+                else if (machine.equals("core_bench")) CoreBench.configure(inputs);
                 else if (processingRecipe(machine,output,inputs)) { }
                 else {
                     if (recipe.has("layout")) addShapedGsRecipe(machine,output,recipe.getAsJsonArray("layout"));

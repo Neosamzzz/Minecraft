@@ -4,16 +4,16 @@ import io.netty.buffer.ByteBuf;
 import net.minecraft.block.Block;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.item.EntityItem;
-import net.minecraft.inventory.IInventory;
+import net.minecraft.util.math.BlockPos;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
-import net.minecraft.tileentity.TileEntity;
+import micdoodle8.mods.galacticraft.core.tile.TileEntityNasaWorkbench;
 import net.minecraft.util.SoundCategory;
 import net.minecraft.init.SoundEvents;
 import net.minecraft.world.World;
 import net.minecraftforge.fml.common.registry.IEntityAdditionalSpawnData;
 
-/** Owns the finished stack between removal of the assembler and release of the drop. */
+/** Owns the finished stack between removal of the workbench and release of the drop. */
 public final class CoreCollapse extends Entity implements IEntityAdditionalSpawnData {
     public static final int BURST = 46, END = 80;
     public int elapsed, stateId;
@@ -26,26 +26,32 @@ public final class CoreCollapse extends Entity implements IEntityAdditionalSpawn
         setEntityInvulnerable(true);
     }
 
-    // Called immediately after GS consumes the inputs, within its server tick.
-    public static void finish(Object machine) {
-        TileEntity tile = (TileEntity) machine;
-        IInventory inv = (IInventory) machine;
-        World world = tile.getWorld();
-        ItemStack stack = inv.getStackInSlot(1);
-        if (world.isRemote || stack.isEmpty() || stack.getItem() != Manufacturing.ITEMS.get("final_energy_core")
-                || world.getTileEntity(tile.getPos()) != tile) return;
+    static boolean finish(World world, BlockPos pos) {
+        if (world.isRemote || !(world.getTileEntity(pos) instanceof TileEntityNasaWorkbench)) return false;
         CoreCollapse effect = new CoreCollapse(world);
-        effect.setPosition(tile.getPos().getX()+.5, tile.getPos().getY()+.5, tile.getPos().getZ()+.5);
-        effect.stateId = Block.getStateId(world.getBlockState(tile.getPos()));
-        effect.result = stack.copy();
-        inv.setInventorySlotContents(1, ItemStack.EMPTY);
-        // BlockAdvancedTile.breakBlock returns the remaining grid, battery and upgrades.
-        if (!world.spawnEntity(effect) || !world.setBlockToAir(tile.getPos())) {
+        effect.setPosition(pos.getX()+.5, pos.getY()+1.5, pos.getZ()+.5);
+        effect.stateId = Block.getStateId(world.getBlockState(pos));
+        effect.result = Manufacturing.own("final_energy_core");
+        // GC removes the dummy blocks when its base is replaced.
+        if (!world.spawnEntity(effect) || !world.setBlockToAir(pos)) {
             effect.setDead();
-            inv.setInventorySlotContents(1, stack);
-            return;
+            return false;
         }
-        world.playSound(null, tile.getPos(), SoundEvents.BLOCK_END_PORTAL_SPAWN, SoundCategory.BLOCKS, .6f, 1.6f);
+        world.playSound(null,pos,SoundEvents.BLOCK_END_PORTAL_SPAWN,SoundCategory.BLOCKS,.6f,1.6f);
+        return true;
+    }
+
+    /** Hold the reward in place even with modded item gravity. Normal pickup and age animation still tick. */
+    public static final class Reward extends EntityItem {
+        public Reward(World world) { super(world); }
+        Reward(World world,double x,double y,double z,ItemStack stack) { super(world,x,y,z,stack); }
+
+        @Override public void onUpdate() {
+            double x=posX,y=posY,z=posZ;
+            super.onUpdate();
+            setPosition(x,y,z);
+            motionX=motionY=motionZ=0;
+        }
     }
 
     @Override public void onUpdate() {
@@ -55,7 +61,7 @@ public final class CoreCollapse extends Entity implements IEntityAdditionalSpawn
         if (elapsed == BURST)
             world.playSound(null, posX,posY,posZ, SoundEvents.ENTITY_GENERIC_EXPLODE, SoundCategory.BLOCKS, 1.6f,.65f);
         if (elapsed >= BURST && !result.isEmpty()) {
-            EntityItem drop = new EntityItem(world,posX,posY-.15,posZ,result.copy());
+            EntityItem drop = new Reward(world,posX,posY-.25,posZ,result.copy());
             drop.motionX = drop.motionY = drop.motionZ = 0;
             drop.setNoGravity(true);
             drop.lifespan = Integer.MAX_VALUE;

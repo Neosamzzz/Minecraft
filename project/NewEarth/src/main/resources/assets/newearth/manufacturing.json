@@ -1329,7 +1329,7 @@
     ]
   },
   {
-    "machine": "AssemblyRecipes",
+    "machine": "core_bench",
     "output": {
       "item": "newearth:final_energy_core"
     },

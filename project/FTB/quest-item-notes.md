@@ -26,7 +26,7 @@
 | D08 | GS 地质勘探仪 `galaxyspace:geo_scanner` | `GSItems` 注册；`CraftingRecipesOverworld` 的装配配方；`ItemGeologicalScanner.onItemUse` | 工具消耗电量，存在岩层和地下流体等扫描逻辑；不声称能标出全部矿物 |
 | D09 | GS 电力喷气背包 `galaxyspace:jetpack` | `GSItems` 注册；`CraftingRecipesOverworld` 普通合成；`ItemJetpack.canFly` 与电量检查 | 需要电量和对应使用状态；不承诺无限飞行、免除氧气或完全替代宇航装备 |
 | G07 | EP 铂锭 `extraplanets:tier11_items:5` | `ItemTier11Items.getItemList`；Kepler 的 `BiomeDecoratorKepler22bOres` 有铂矿生成分支 | 压缩铂为同物品元数据 6，不能混成铂锭 |
-| G08 | EP 彩色钻石 `extraplanets:tier11_items:0～4` | `ItemTier11Items.getItemList`；Kepler 地形装饰器有多色材料树和材料球实现 | 样本目标任一种即可，不接受普通钻石；最终核心配方另要求五色全部参与 |
+| G08 | EP 彩色钻石 `extraplanets:tier11_items:0～4` | `ItemTier11Items.getItemList`；Kepler 地形装饰器有多色材料树和材料球实现 | 五种颜色各检测一次，不消耗物品。工程台按个人背包中同时持有的五种颜色解锁 |
 
 ## 未采用的候选
 

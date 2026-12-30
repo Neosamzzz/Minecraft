@@ -1,0 +1,53 @@
+{
+  "title": "彩钻样本（旧条件）",
+  "description": "获得任意一种 EP 彩色钻石",
+  "icon": "extraplanets:tier11_items 1 0",
+  "x": 7.5,
+  "y": 6.5,
+  "text": [
+    "保留旧版任一彩钻的检测记录。"
+  ],
+  "optional": true,
+  "tasks": [
+    {
+      "uid": "6a220022",
+      "title": "获得任意一种 EP 彩色钻石",
+      "type": "ftbquests:item",
+      "items": [
+        {
+          "id": "extraplanets:tier11_items",
+          "Count": 1,
+          "Damage": 0
+        },
+        {
+          "id": "extraplanets:tier11_items",
+          "Count": 1,
+          "Damage": 1
+        },
+        {
+          "id": "extraplanets:tier11_items",
+          "Count": 1,
+          "Damage": 2
+        },
+        {
+          "id": "extraplanets:tier11_items",
+          "Count": 1,
+          "Damage": 3
+        },
+        {
+          "id": "extraplanets:tier11_items",
+          "Count": 1,
+          "Damage": 4
+        }
+      ],
+      "count": 1,
+      "consume_items": false,
+      "ignore_damage": false,
+      "ignore_nbt": 1,
+      "only_from_crafting": false
+    }
+  ],
+  "size": 1.05,
+  "shape": "circle",
+  "disable_toast": true
+}

@@ -489,7 +489,7 @@ GS 木星原为展示母星；当前固定配置改用可登陆的 EP 木星，�
 
 依据：[材料子项](../../dependencies/ExtraPlanets/src/main/java/com/mjr/extraplanets/items/planetAndMoonItems/ItemTier11Items.java)、[矿物生成](../../dependencies/ExtraPlanets/src/main/java/com/mjr/extraplanets/planets/Kepler22b/worldgen/BiomeDecoratorKepler22bOres.java)、[冶炼与压缩配方](../../dependencies/ExtraPlanets/src/main/java/com/mjr/extraplanets/recipes/ExtraPlanets_Recipes.java)。
 
-**进度关系：** 九阶火箭抵达后，取得五色钻石各 1 与压缩铂 4，在 GS 元件装配机制造最终能源核心，用于黑洞引擎。原 EP 的火箭与图纸路线已移除。
+**进度关系：** 九阶火箭抵达后，取得五色钻石各 1 与压缩铂 4，在集齐五色后解锁的 CNSA工程台页面制造最终能源核心（消耗工程台），用于黑洞引擎。原 EP 的火箭与图纸路线已移除。
 
 依据：[Kepler Provider](../../dependencies/ExtraPlanets/src/main/java/com/mjr/extraplanets/planets/Kepler22b/WorldProviderKepler22b.java)、[行星等级注册](../../dependencies/ExtraPlanets/src/main/java/com/mjr/extraplanets/planets/ExtraPlanets_Planets.java)、[T10 物品注册](../../dependencies/ExtraPlanets/src/main/java/com/mjr/extraplanets/items/ExtraPlanets_Items.java)。版本对应边界见 [EP 源码说明](../../dependencies/ExtraPlanets/LOCAL-NOTES.md)。
 

@@ -364,7 +364,7 @@ public final class ManufacturingProbe {
             check(galaxyspace.systems.SolarSystem.planets.overworld.recipes.AssemblyRecipes.findMatchingRecipe(grid,null).isEmpty(),"Real GS assembler rejects missing shaped ingredient");
         }
         galaxyspace.systems.SolarSystem.planets.overworld.recipes.AssemblyRecipes.getRecipeList().clear();
-        check(machines.equals(new HashSet<>(Arrays.asList("AssemblyRecipes", "circuit", "compressor", "engine_station", "material_station", "smelting"))),
+        check(machines.equals(new HashSet<>(Arrays.asList("AssemblyRecipes", "core_bench", "circuit", "compressor", "engine_station", "material_station", "smelting"))),
                 "Manufacturing data contains only the supported part and material machines");
         JsonObject wafer=null,plasma=null;
         int smelting=0;
@@ -405,20 +405,15 @@ public final class ManufacturingProbe {
         check(((ItemStack)circuits.get(0).get(1)).getItem()==Items.SLIME_BALL && ((ItemStack)circuits.get(0).get(2)).getItem()==Items.SLIME_BALL,"Two resin inputs occupy independent circuit slots");
         check(micdoodle8.mods.galacticraft.api.recipe.CircuitFabricatorRecipes.getOutput(0).getCount()==3,"Circuit output quantity preserved");
         micdoodle8.mods.galacticraft.api.recipe.CircuitFabricatorRecipes.removeRecipe(recycledWafer);
-        String assembler="galaxyspace.systems.SolarSystem.planets.overworld.tile.TileEntityAssembler";
-        try(InputStream in=ManufacturingProbe.class.getResourceAsStream("/"+assembler.replace('.','/')+".class")) {
-            byte[] original=com.google.common.io.ByteStreams.toByteArray(in);
-            byte[] patched=new ManufacturingTransformer().transform(assembler,assembler,original);
-            ClassNode node=new ClassNode();
-            new ClassReader(patched).accept(node,ClassReader.EXPAND_FRAMES);
-            int calls=0;
-            for(MethodNode method:node.methods) if(method.name.equals("compressIntoSlot")) {
-                new Analyzer<BasicValue>(new BasicVerifier()).analyze(node.name,method);
-                for(AbstractInsnNode i:method.instructions.toArray()) if(i instanceof MethodInsnNode
-                        && ((MethodInsnNode)i).owner.equals("newearth/CoreCollapse")) calls++;
-            }
-            check(calls==1,"Exactly one collapse hook after GS assembly");
-        }
+        check("core_bench".equals(core.get("machine").getAsString()),"Core belongs to the personal CNSA page");
+        net.minecraft.item.Item sample=new net.minecraft.item.Item();
+        List<ItemStack> gems=new ArrayList<>();
+        for(int i=0;i<4;i++) gems.add(new ItemStack(sample,1,i));
+        gems.add(new ItemStack(sample,2,0));
+        gems.add(new ItemStack(sample,1,6));
+        check(!CoreBench.collected(gems,sample),"Duplicates and platinum cannot replace a colour");
+        gems.add(new ItemStack(sample,1,4));
+        check(CoreBench.collected(gems,sample),"Five distinct diamonds unlock the page");
         verifyModels();
         String directory=System.getenv("NEWEARTH_RUNTIME_MODS");
         if(directory!=null) verifyInstalled(new File(directory),recipes);
@@ -744,7 +739,7 @@ public final class ManufacturingProbe {
     private static void verifyInstalled(File directory,JsonArray recipes) throws Exception {
         Set<String> required=new HashSet<>(Arrays.asList("micdoodle8.mods.galacticraft.core.entities.EntitySkeletonBoss","galaxyspace.core.prefab.items.rockets.ItemTier6Rocket","galaxyspace.core.prefab.entities.EntityTier6Rocket","galaxyspace.systems.SolarSystem.moons.io.entities.EntityBossGhast"));
         required.add("micdoodle8.mods.galacticraft.core.entities.EntityBossBase");
-        required.add("galaxyspace.systems.SolarSystem.planets.overworld.tile.TileEntityAssembler");
+
         required.add("galaxyspace.core.events.GSEventHandler");
         required.add("galaxyspace.systems.SolarSystem.planets.overworld.items.armor.ItemSpaceSuit");
         Map<String,Set<String>> fields=new HashMap<>();int bosses=0;

@@ -46,6 +46,8 @@ public final class NewEarth {
         }
         EntityRegistry.registerModEntity(new net.minecraft.util.ResourceLocation(MOD_ID, "core_collapse"),
             CoreCollapse.class, "core_collapse", 4, this, 80, 10, false);
+        EntityRegistry.registerModEntity(new net.minecraft.util.ResourceLocation(MOD_ID, "core_reward"),
+            CoreCollapse.Reward.class, "core_reward", 5, this, 80, 10, true);
         // Register T9/T10 multi-seat rocket entities
         EntityRegistry.registerModEntity(new net.minecraft.util.ResourceLocation(MOD_ID, "tier7_rocket"),
             EntityTier7Rocket.class, "tier7_rocket", 2, this, 256, 1, true);
@@ -58,6 +60,7 @@ public final class NewEarth {
     @Mod.EventHandler
     public void init(FMLInitializationEvent event) {
         newearth.scout.ScoutBench.register();
+        CoreBench.register();
         NetworkRegistry.INSTANCE.registerGuiHandler(this, new ManufacturingGuiHandler());
         net.minecraftforge.fml.common.registry.GameRegistry.registerWorldGenerator(new newearth.worldgen.IslandVillage(), 10);
     }

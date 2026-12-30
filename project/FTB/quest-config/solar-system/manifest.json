@@ -1312,15 +1312,22 @@
       "code": "G08",
       "chapter": "6a010009",
       "quest": "6a120022",
-      "task": "6a220022",
-      "target": "获得任意一种 EP 彩色钻石",
+      "task": "6a22f010",
+      "target": "集齐五色钻石",
       "type": "ftbquests:item",
       "optional": false,
       "x": 1.25,
       "y": -2.5,
       "source_spec": "extraplanets:tier11_items@0,1,2,3,4",
       "shape": "circle",
-      "size": 1.05
+      "size": 1.05,
+      "task_ids": [
+        "6a22f010",
+        "6a22f011",
+        "6a22f012",
+        "6a22f013",
+        "6a22f014"
+      ]
     },
     {
       "code": "J02",
@@ -1650,6 +1657,23 @@
       "source_spec": "galaxyspace:gs_basic@23,galaxyspace:gs_basic@24,galaxyspace:gs_basic@27",
       "original_chapter": "6a010006",
       "original_optional": true,
+      "disable_toast": true
+    },
+    {
+      "code": "G08-legacy",
+      "chapter": "6a01ff00",
+      "quest": "6a12f022",
+      "task": "6a220022",
+      "target": "获得任意一种 EP 彩色钻石",
+      "type": "ftbquests:item",
+      "optional": true,
+      "x": 7.5,
+      "y": 6.5,
+      "source_spec": "extraplanets:tier11_items@0,1,2,3,4",
+      "shape": "circle",
+      "size": 1.05,
+      "original_chapter": "6a010009",
+      "original_optional": false,
       "disable_toast": true
     }
   ],

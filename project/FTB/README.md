@@ -16,7 +16,7 @@
 
 ## 任务内容
 
-任务配置位于 `quest-config/solar-system/normal/`：十一章、98 个公开目标，终章在正式降落后揭示；另有 16 项旧定义与 1 项隐藏落地条件，无奖励。
+任务配置位于 `quest-config/solar-system/normal/`：十一章、98 个公开目标，终章在正式降落后揭示；另有 16 项旧定义、1 项旧彩钻记录与 1 项隐藏落地条件，无奖励。
 
 - [任务定稿](ftb-quest-content.md)：采用的文字、目标和编排。
 - [关键行星节点](../NewEarth/items/route-manuscript.md#关键行星节点ftb-任务编写参考)：各阶段的探索目标、资源用途与图纸解锁，供任务编写参考。

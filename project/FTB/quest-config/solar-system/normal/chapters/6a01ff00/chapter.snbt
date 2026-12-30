@@ -2,7 +2,7 @@
   "title": "历史节点（存档兼容）",
   "icon": "minecraft:book",
   "description": [
-    "保留被并入的 16 项定义及原 ID，仅供编辑维护。"
+    "保留 16 项历史定义和旧版彩钻样本条件，仅供编辑维护。"
   ],
   "always_invisible": true,
   "disable_toast": true,

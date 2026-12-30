@@ -1,39 +1,87 @@
 {
   "title": "钻石也有调色盘",
-  "description": "获得任意一种 EP 彩色钻石",
+  "description": "集齐五色钻石",
   "icon": "extraplanets:tier11_items 1 0",
   "x": 1.25,
   "y": -2.5,
   "text": [
-    "蓝、红、紫、黄、绿，先带回一种。能源核心要五种凑齐。"
+    "蓝、红、紫、黄、绿，各带一颗。把五种钻石同时放在自己的背包里，CNSA工程台就会解锁最终能源核心。"
   ],
   "optional": false,
   "tasks": [
     {
-      "uid": "6a220022",
-      "title": "获得任意一种 EP 彩色钻石",
+      "uid": "6a22f010",
+      "title": "获得蓝钻石",
       "type": "ftbquests:item",
       "items": [
         {
           "id": "extraplanets:tier11_items",
           "Count": 1,
           "Damage": 0
-        },
+        }
+      ],
+      "count": 1,
+      "consume_items": false,
+      "ignore_damage": false,
+      "ignore_nbt": 1,
+      "only_from_crafting": false
+    },
+    {
+      "uid": "6a22f011",
+      "title": "获得红钻石",
+      "type": "ftbquests:item",
+      "items": [
         {
           "id": "extraplanets:tier11_items",
           "Count": 1,
           "Damage": 1
-        },
+        }
+      ],
+      "count": 1,
+      "consume_items": false,
+      "ignore_damage": false,
+      "ignore_nbt": 1,
+      "only_from_crafting": false
+    },
+    {
+      "uid": "6a22f012",
+      "title": "获得紫钻石",
+      "type": "ftbquests:item",
+      "items": [
         {
           "id": "extraplanets:tier11_items",
           "Count": 1,
           "Damage": 2
-        },
+        }
+      ],
+      "count": 1,
+      "consume_items": false,
+      "ignore_damage": false,
+      "ignore_nbt": 1,
+      "only_from_crafting": false
+    },
+    {
+      "uid": "6a22f013",
+      "title": "获得黄钻石",
+      "type": "ftbquests:item",
+      "items": [
         {
           "id": "extraplanets:tier11_items",
           "Count": 1,
           "Damage": 3
-        },
+        }
+      ],
+      "count": 1,
+      "consume_items": false,
+      "ignore_damage": false,
+      "ignore_nbt": 1,
+      "only_from_crafting": false
+    },
+    {
+      "uid": "6a22f014",
+      "title": "获得绿钻石",
+      "type": "ftbquests:item",
+      "items": [
         {
           "id": "extraplanets:tier11_items",
           "Count": 1,

@@ -18,20 +18,9 @@ public final class ManufacturingTransformer implements IClassTransformer, Opcode
         boolean table="galaxyspace.systems.SolarSystem.planets.overworld.gui.GuiModificationTable".equals(n);
         boolean consume="galaxyspace.core.events.GSEventHandler".equals(n);
         boolean suit="galaxyspace.systems.SolarSystem.planets.overworld.items.armor.ItemSpaceSuit".equals(n);
-        boolean assembler="galaxyspace.systems.SolarSystem.planets.overworld.tile.TileEntityAssembler".equals(n);
-        if(!(assembler||boss||bossBase||item||rocket||table||consume||suit)) return bytes;
+        if(!(boss||bossBase||item||rocket||table||consume||suit)) return bytes;
         ClassNode c=new ClassNode();new ClassReader(bytes).accept(c,0);int changes=0;
         for(MethodNode m:c.methods) {
-            if(assembler && m.name.equals("compressIntoSlot") && m.desc.equals("(I)V")) {
-                for(AbstractInsnNode i:m.instructions.toArray()) if(i instanceof MethodInsnNode
-                        && ((MethodInsnNode)i).name.equals("updateInput") && ((MethodInsnNode)i).owner.equals(c.name)) {
-                    InsnList hook=new InsnList();
-                    hook.add(new VarInsnNode(ALOAD,0));
-                    hook.add(new MethodInsnNode(INVOKESTATIC,"newearth/CoreCollapse","finish","(Ljava/lang/Object;)V",false));
-                    m.instructions.insert(i,hook);
-                    changes++;
-                }
-            }
             if(suit) {
                 boolean book=m.name.equals("isBookEnchantable") && m.desc.equals("(Lnet/minecraft/item/ItemStack;Lnet/minecraft/item/ItemStack;)Z");
                 if(book || m.name.equals("canApplyAtEnchantingTable") && m.desc.equals("(Lnet/minecraft/item/ItemStack;Lnet/minecraft/enchantment/Enchantment;)Z")) {
@@ -108,7 +97,6 @@ public final class ManufacturingTransformer implements IClassTransformer, Opcode
             }
         }
         if(table && changes==0) return bytes;
-        if(assembler && changes!=1) throw new IllegalStateException("GS assembler completion changed: "+changes);
         if(suit && changes!=2) throw new IllegalStateException("GS suit enchanting changed: "+changes);
         if(!boss && changes==0) throw new IllegalStateException("Missing manufacturing hooks: "+n);
         if(changes==0) return bytes;
