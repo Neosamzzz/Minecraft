@@ -29,15 +29,24 @@ public final class ContentPruning {
         if (origin == candidate) return true;
         Block block = origin.getBlock();
         if (block != candidate.getBlock()) return false;
-        // These terrain blocks share one ID across rock, ores and building materials.
+        // GC, GS and EP store terrain, ore and ice variants in block metadata.
         String type = block.getClass().getName();
         if (type.startsWith("com.mjr.extraplanets.blocks.planetAndMoonBlocks.BlockBasic")
+                || isGalaxySpaceTerrain(type)
+                || type.equals("micdoodle8.mods.galacticraft.core.blocks.BlockBasic")
                 || type.equals("micdoodle8.mods.galacticraft.core.blocks.BlockBasicMoon")
+                || type.equals("micdoodle8.mods.galacticraft.planets.asteroids.blocks.BlockBasicAsteroids")
                 || type.equals("micdoodle8.mods.galacticraft.planets.mars.blocks.BlockBasicMars")
                 || type.equals("micdoodle8.mods.galacticraft.planets.venus.blocks.BlockBasicVenus")) {
             return block.getMetaFromState(origin) == block.getMetaFromState(candidate);
         }
         return true;
+    }
+
+    private static boolean isGalaxySpaceTerrain(String type) {
+        if (!type.startsWith("galaxyspace.systems.") || !type.contains(".blocks.")) return false;
+        return type.endsWith("Blocks") || type.endsWith(".Barnarda_C_Ores")
+                || type.endsWith(".BlockOres") || type.endsWith(".BlockSurfaceIce");
     }
 
     public static boolean retiredItem(String name) {
