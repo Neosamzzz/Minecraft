@@ -178,6 +178,8 @@ py -3 -B project/NewEarth/station/playtest.py --attach port orbit
 
 双人检查使用独立服和两个不同玩家，三端装相同的生存合并包，仅客户端加测试驱动和 `-Dnewearth.station.test=true`。驱动只在带 `.isolated`、`.station-test` 的 `station-multiplayer/one` 和 `station-multiplayer/two` 工作目录连接 `127.0.0.1:34726` 时操作游戏。在各目录的 `crew.txt` 写一条 UTF-8 指令，等日志出现 `CREW` 再发下一条。用 `status` 核对位置和背包，`open x y z SOUTH` 打开终端或货仓，`dispatch` 调站，`freight 0` 到 `freight 3` 切换货舱页，`freight 4` 整理，`shift 1` 快捷取第二格，`close` 关闭界面。两人进轿厢后由一人依次执行 `aim`、`depart`。发车前可向一个客户端发送 `loading`，模拟跨维度后停在加载画面，或发送 `chat`，模拟打开聊天框。前者应在约 15 秒后继续行程，后者不应阻塞到站。用 `quit` 退出测试客户端。
 
+同船测试在同一对独立客户端上操作。准备好满油的九阶或十阶火箭，两人靠近船体依次发送 `ship` 登船，用 `vessel` 查看双方乘员数、发射阶段、跃迁、界面与维度。先让乘客发送 `ignite` 确认不能点火，再由驾驶员点火，收到降落伞提示后再发一次。驾驶员进入星图后用 `route` 列出可用目的地，用 `route kepler22b` 或 `route trars9` 调用当前星图的出发操作。终章文字出现后，一端先发 `skippoem`，确认进入等待界面。另一端跳过后核对双方共同落地，界面释放。
+
 | 路线 | 操作 |
 | --- | --- |
 | `--survival build-start build-finish build-ride build-route` | 独立目录 `station-survival-check` 加载合并包，地球施工、往返、建立月球梯、换泊并核对两处库存与 GC 母星，截取月球大厅投影的真实航程 |

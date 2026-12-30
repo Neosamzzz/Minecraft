@@ -10,6 +10,10 @@ import java.util.Deque;
 import java.util.Locale;
 import java.util.UUID;
 import java.util.function.Consumer;
+import micdoodle8.mods.galacticraft.api.galaxies.CelestialBody;
+import micdoodle8.mods.galacticraft.core.client.gui.screen.GuiCelestialSelection;
+import micdoodle8.mods.galacticraft.core.network.PacketSimple;
+import newearth.EntityTier9Rocket;
 import javax.imageio.ImageIO;
 import micdoodle8.mods.galacticraft.api.GalacticraftRegistry;
 import micdoodle8.mods.galacticraft.core.dimension.WorldProviderOverworldOrbit;
@@ -132,6 +136,58 @@ public final class StationPlaytest {
             net.minecraft.inventory.Container menu = mc.player.openContainer;
             switch (args[0]) {
                 case "status": break;
+                case "ship":
+                    for (EntityTier9Rocket ship : mc.world.getEntitiesWithinAABB(EntityTier9Rocket.class,
+                            mc.player.getEntityBoundingBox().grow(5))) {
+                        mc.playerController.interactWithEntity(mc.player, ship, EnumHand.MAIN_HAND);
+                        break;
+                    }
+                    break;
+                case "ignite":
+                    require(mc.player.getRidingEntity() instanceof EntityTier9Rocket, "Board first");
+                    micdoodle8.mods.galacticraft.core.GalacticraftCore.packetPipeline.sendToServer(
+                            new PacketSimple(PacketSimple.EnumSimplePacket.S_IGNITE_ROCKET, mc.player.dimension, new Object[0]));
+                    break;
+                case "route":
+                    require(mc.currentScreen instanceof GuiCelestialSelection, "Open rocket chart first");
+                    GuiCelestialSelection chart = (GuiCelestialSelection)mc.currentScreen;
+                    CelestialBody choice = null;
+                    for (CelestialBody body : chart.possibleBodies) {
+                        LOG.info("CHOICE {} {}", body.getName(), body.getDimensionID());
+                        if (args.length == 2 && body.getName().equalsIgnoreCase(args[1])) choice = body;
+                    }
+                    if (args.length == 2) {
+                        require(choice != null && choice.getReachable(), "Destination unavailable");
+                        java.lang.reflect.Field field = GuiCelestialSelection.class.getDeclaredField("selectedBody");
+                        field.setAccessible(true);
+                        field.set(chart, choice);
+                        Method launch = GuiCelestialSelection.class.getDeclaredMethod("teleportToSelectedBody");
+                        launch.setAccessible(true);
+                        launch.invoke(chart);
+                    }
+                    break;
+                case "vessel":
+                    net.minecraft.entity.Entity mount = mc.player.getRidingEntity();
+                    java.lang.reflect.Field jump = newearth.client.WarpTravel.class.getDeclaredField("jump");
+                    jump.setAccessible(true);
+                    LOG.info("VESSEL screen={} warp={} mount={} phase={} crew={}",
+                            mc.currentScreen == null ? "-" : mc.currentScreen.getClass().getName(), jump.get(null) != null,
+                            mount == null ? "-" : mount.getClass().getSimpleName(),
+                            mount instanceof EntityTier9Rocket ? ((EntityTier9Rocket)mount).launchPhase : -1,
+                            mount == null ? 0 : mount.getPassengers().size());
+                    break;
+                case "skippoem":
+                    require(mc.currentScreen instanceof net.minecraft.client.gui.GuiWinGame
+                            && newearth.dimension.EndDimension.isDestination(mc.world), "Wait for arrival text");
+                    Method escape;
+                    try {
+                        escape = GuiScreen.class.getDeclaredMethod("func_73869_a", char.class, int.class);
+                    } catch (NoSuchMethodException dev) {
+                        escape = GuiScreen.class.getDeclaredMethod("keyTyped", char.class, int.class);
+                    }
+                    escape.setAccessible(true);
+                    escape.invoke(mc.currentScreen, (char)0, org.lwjgl.input.Keyboard.KEY_ESCAPE);
+                    break;
                 case "respawn":
                     if (mc.player.getHealth() <= 0) mc.player.respawnPlayer();
                     break;
