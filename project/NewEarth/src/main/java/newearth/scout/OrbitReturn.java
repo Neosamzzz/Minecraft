@@ -28,11 +28,28 @@ import newearth.NewEarth;
  */
 @Mod.EventBusSubscriber(modid=NewEarth.MOD_ID)
 public final class OrbitReturn {
+    public interface Route { boolean handle(WorldServer world); }
+    public static Route route;
+
+    // GC's zero-gravity path can put sneak back after the normal input event.
+    // On a flying craft Shift is a descent request, never an EVA command.
+    @SubscribeEvent(priority=EventPriority.HIGHEST)
+    public static void descent(net.minecraftforge.event.entity.EntityMountEvent event){
+        if(!event.isDismounting()||!(event.getEntityBeingMounted() instanceof Rover))return;
+        Rover car=(Rover)event.getEntityBeingMounted();
+        Entity rider=event.getEntityMounting();
+        if(car.isDead||!car.airborne()||!rider.isEntityAlive()||!rider.isSneaking()
+                ||!(car.world.provider instanceof IOrbitDimension))return;
+        if(rider instanceof EntityPlayerMP&&!((EntityPlayerMP)rider).connection.netManager.isChannelOpen())return;
+        event.setCanceled(true);
+    }
     private static final int REACH=7, HOVER=40;
 
     @SubscribeEvent(priority=EventPriority.HIGHEST)
     public static void tick(TickEvent.WorldTickEvent event){
-        if(event.phase!=TickEvent.Phase.START||!(event.world instanceof WorldServer)||!(event.world.provider instanceof IOrbitDimension))return;
+        if(event.phase!=TickEvent.Phase.START||!(event.world instanceof WorldServer))return;
+        if(route!=null && route.handle((WorldServer)event.world))return;
+        if(!(event.world.provider instanceof IOrbitDimension))return;
         WorldServer orbit=(WorldServer)event.world;
         int floor=((IOrbitDimension)orbit.provider).getYCoordToTeleportToPlanet();
         List<Rover> falling=new ArrayList<>();
@@ -47,6 +64,46 @@ public final class OrbitReturn {
         if(car.posY<=floor)return true;
         for(Entity e:car.getPassengers())if(e.posY<=floor)return true;
         return false;
+    }
+
+    /** Run before either world's entity update, outside the vehicle tick. */
+    public static Rover fly(Rover car,WorldServer target,double x,double y,double z,boolean up){
+        WorldServer from=(WorldServer)car.world;
+        if(car.isDead||from==target||target.getEntityFromUuid(car.getUniqueID())!=null)return null;
+        List<EntityPlayerMP> crew=new ArrayList<>();
+        for(Entity e:car.getPassengers()){
+            if(!(e instanceof EntityPlayerMP)||!e.isEntityAlive()||e.world!=from||car.seat(e)<0)return null;
+            EntityPlayerMP player=(EntityPlayerMP)e;
+            if(player.connection==null||!player.connection.netManager.isChannelOpen()
+                    ||!net.minecraftforge.common.ForgeHooks.onTravelToDimension(player,target.provider.getDimension()))return null;
+            crew.add(player);
+        }
+        for(EntityPlayerMP player:crew)player.closeScreen();
+        Rover next=copy(car,target,x,y,z);
+        next.transferDelay=40;
+        next.motionX=MathHelper.clamp(car.motionX,-.25,.25);
+        next.motionZ=MathHelper.clamp(car.motionZ,-.25,.25);
+        next.motionY=up?.15:-.12;
+        next.forceSpawn=true;
+        if(!target.spawnEntity(next))return null;
+        for(EntityPlayerMP p:crew)p.setSneaking(false);
+        car.removePassengers();
+        from.removeEntityDangerously(car);
+        for(EntityPlayerMP p:crew){
+            float yaw=p.rotationYaw,pitch=p.rotationPitch;
+            p.changeDimension(target.provider.getDimension(),(world,e,a)->e.setPositionAndRotation(x,y,z,yaw,pitch));
+            if(p.world!=target){
+                // A late dimension veto must never mount a rider across worlds.
+                p.connection.setPlayerLocation(car.posX,car.posY,car.posZ,yaw,pitch);
+                continue;
+            }
+            p.connection.setPlayerLocation(x,y,z,yaw,pitch);
+            p.sendPlayerAbilities();
+            p.fallDistance=0;
+            p.startRiding(next,true);
+            next.updatePassenger(p);
+        }
+        return next;
     }
 
     private static WorldServer planet(WorldServer orbit){

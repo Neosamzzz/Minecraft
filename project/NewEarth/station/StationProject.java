@@ -38,6 +38,18 @@ public final class StationProject extends WorldSavedData {
     private int orbit;
     private boolean installed, paused, changed;
     private int startAfter;
+    private final FlightTraffic traffic = new FlightTraffic(this::dirty);
+
+    @SubscribeEvent public static void cabin(micdoodle8.mods.galacticraft.api.event.oxygen.GCCoreOxygenSuffocationEvent.Pre event) {
+        net.minecraft.entity.Entity craft = event.getEntity().getRidingEntity();
+        if (craft instanceof newearth.scout.Rover && ((newearth.scout.Rover)craft).aircraft()
+                && StationAir.station(craft.world)) event.setCanceled(true);
+    }
+
+    private boolean flights(WorldServer world) {
+        return installed && !sites.isEmpty() && traffic.tick(world, sites.get(0), orbit,
+                paused || dispatching() || !OrbitalLift.linked(sites.get(0), orbit));
+    }
 
     // Sites[0] is the connected shaft. All other cars are parked at their own bases.
     private LiftSite destination;
@@ -64,6 +76,10 @@ public final class StationProject extends WorldSavedData {
             if (dispatching()) { LiftSite.tell(player, "换泊中"); return; }
             LiftSite origin = project.sites.get(0);
             if (s == origin) { LiftSite.tell(player, "已对接"); return; }
+            if (project.traffic.blocked(net.minecraftforge.common.DimensionManager.getWorld(project.orbit))) {
+                LiftSite.tell(player, "等待归航  " + project.traffic.flights()[0]);
+                return;
+            }
             if (s.dimension != origin.dimension && project.reserve < 1) {
                 LiftSite.tell(player, "推进储备不足"); return;
             }
@@ -129,6 +145,10 @@ public final class StationProject extends WorldSavedData {
             return;
         }
         if (server.getTickCounter() % 10 != 0) return;
+        if (traffic.blocked(net.minecraftforge.common.DimensionManager.getWorld(orbit))) {
+            stopVoyage(server, "离港取消  ·  等待飞行器归航");
+            return;
+        }
         if (!OrbitalLift.clearForDeparture(server)) {
             if (server.getTickCounter() % 80 == 0) announce(server, "等待客梯回站或接驳口清空");
             return;
@@ -207,9 +227,10 @@ public final class StationProject extends WorldSavedData {
             current = new StationProject(KEY);
             surface.getPerWorldStorage().setData(KEY, current);
         }
+        newearth.scout.OrbitReturn.route = current::flights;
     }
 
-    static void reset() { current = null; placements.clear(); }
+    static void reset() { newearth.scout.OrbitReturn.route = null; current = null; placements.clear(); }
 
     @Override public NBTTagCompound writeToNBT(NBTTagCompound tag) {
         NBTTagList stations = new NBTTagList();
@@ -220,6 +241,7 @@ public final class StationProject extends WorldSavedData {
             stations.appendTag(entry);
         }
         tag.setTag("Sites", stations);
+        tag.setTag("Airborne", traffic.save());
         tag.setTag("Delivered", bill.save());
         tag.setInteger("Orbit", orbit);
         tag.setBoolean("Installed", installed);
@@ -234,6 +256,7 @@ public final class StationProject extends WorldSavedData {
 
     @Override public void readFromNBT(NBTTagCompound tag) {
         NBTTagList stations = tag.getTagList("Sites", 10);
+        traffic.load(tag.getTagList("Airborne", 10));
         sites.clear();
         holds.clear();
         for (int i = 0; i < stations.tagCount(); i++) {
@@ -445,7 +468,7 @@ public final class StationProject extends WorldSavedData {
     }
 
     private void sync(EntityPlayerMP player, int accepted) {
-        LiftLink.project(player, sites, bill.amounts, installed, paused, accepted, sites.indexOf(destination), countdown, sailing, reserve);
+        LiftLink.project(player, sites, bill.amounts, installed, paused, accepted, sites.indexOf(destination), countdown, sailing, reserve, traffic.flights());
     }
 
     @SubscribeEvent public static void login(PlayerEvent.PlayerLoggedInEvent e) {

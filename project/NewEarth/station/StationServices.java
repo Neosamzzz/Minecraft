@@ -58,7 +58,16 @@ public final class StationServices {
     private StationServices() {}
 
     public static boolean cabinAir(World world, AxisAlignedBB bounds) {
-        return StationPreview.constructing() && world != null && bounds != null && OrbitalLift.enclosed(world, bounds);
+        if (!StationPreview.constructing() || world == null || bounds == null) return false;
+        if (OrbitalLift.enclosed(world, bounds)) return true;
+        if (!StationAir.station(world)) return false;
+        // GC and EP query either a rider's head or their full body. Never pressurise the wings.
+        for (net.minecraft.entity.player.EntityPlayer rider : world.playerEntities) {
+            if (rider.getRidingEntity() instanceof newearth.scout.Rover
+                    && ((newearth.scout.Rover)rider.getRidingEntity()).aircraft()
+                    && rider.getEntityBoundingBox().intersects(bounds)) return true;
+        }
+        return false;
     }
 
     static void stop() {

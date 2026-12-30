@@ -24,6 +24,8 @@ final class Atmosphere {
     };
     private final Rover r;
     private int input,fresh;
+    int climbing;
+    boolean descending;
     private float targetYaw,targetPitch,yawRate,pitchRate;
     float pitch,bank,prevPitch,prevBank;
     boolean grounded=true;
@@ -40,7 +42,7 @@ final class Atmosphere {
         targetPitch=MathHelper.clamp(desiredPitch,-LIMIT,LIMIT);
         fresh=5;
     }
-    void release(){fresh=input=0;targetYaw=r.rotationYaw;targetPitch=0;dock=null;}
+    void release(){fresh=input=climbing=0;descending=false;targetYaw=r.rotationYaw;targetPitch=0;dock=null;}
     void reset(){
         release();pitch=prevPitch=bank=prevBank=yawRate=pitchRate=0;
         grounded=true;clearance=0;
@@ -218,6 +220,8 @@ final class Atmosphere {
         boolean powered=pilot!=null&&r.energy()>0;
         if(fresh>0)fresh--;else release();
         int keys=powered?input:DOWN;
+        climbing=powered && (keys & (UP|DOWN))==UP && r.posY>=r.world.getHeight()-20 ? climbing+1 : 0;
+        descending=powered && (keys & (UP|DOWN))==DOWN;
         if(dock!=null){
             if(!powered||moored&&((keys&UP)!=0||!ScoutPad.complete(r.world,dock)))dock=null;
             else if(!moored){approachPad(pilot);return;}

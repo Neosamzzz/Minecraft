@@ -130,9 +130,12 @@ public final class LiftLink {
         final StationBill bill = new StationBill();
         boolean installed, paused;
         int accepted, target, countdown, sailing, reserve;
+        String[] flights = new String[0];
         @Override public void toBytes(ByteBuf b) {
             b.writeInt(accepted).writeBoolean(installed).writeBoolean(paused).writeInt(sites.size());
             b.writeInt(target).writeInt(countdown).writeInt(sailing).writeInt(reserve);
+            b.writeInt(flights.length);
+            for (String flight : flights) net.minecraftforge.fml.common.network.ByteBufUtils.writeUTF8String(b, flight);
             for (LiftSite site : sites) writeSite(b, site);
             for (int n : bill.amounts) b.writeShort(n);
         }
@@ -145,6 +148,10 @@ public final class LiftLink {
             countdown = b.readInt();
             sailing = b.readInt();
             reserve = b.readInt();
+            int n = b.readInt();
+            if (n < 0 || n > b.readableBytes()) throw new IllegalArgumentException("Invalid flight list");
+            flights = new String[n];
+            for (int i = 0; i < n; i++) flights[i] = net.minecraftforge.fml.common.network.ByteBufUtils.readUTF8String(b);
             if (count < 0 || count > (b.readableBytes() - bill.amounts.length * 2) / 13)
                 throw new IllegalArgumentException("Invalid station ledger");
             for (int i = 0; i < count; i++) sites.add(readSite(b));
@@ -153,8 +160,9 @@ public final class LiftLink {
     }
 
     static void project(EntityPlayerMP player, java.util.List<LiftSite> sites, int[] amounts,
-            boolean installed, boolean paused, int accepted, int target, int countdown, int sailing, int reserve) {
+            boolean installed, boolean paused, int accepted, int target, int countdown, int sailing, int reserve, String[] flights) {
         Project message = new Project();
+        message.flights = flights;
         message.sites.addAll(sites);
         message.target = target;
         message.countdown = countdown;
@@ -352,6 +360,10 @@ public final class LiftLink {
     // moving collision box, so it would otherwise switch to free flight on arrival.
     @net.minecraftforge.fml.relauncher.SideOnly(net.minecraftforge.fml.relauncher.Side.CLIENT)
     @SubscribeEvent public static void deck(ZeroGravityEvent.InFreefall e) {
+        if (e.getEntity().getRidingEntity() instanceof newearth.scout.Rover && StationAir.station(e.getEntity().world)) {
+            e.setCanceled(true);
+            return;
+        }
         if (view == null || !e.getEntity().world.isRemote || e.getEntity().dimension != view.orbit
                 || !view.here(view.orbit) || e.getEntity() != Minecraft.getMinecraft().player) return;
         EntityPlayer p = (EntityPlayer) e.getEntity();

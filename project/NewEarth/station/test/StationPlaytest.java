@@ -132,6 +132,28 @@ public final class StationPlaytest {
             net.minecraft.inventory.Container menu = mc.player.openContainer;
             switch (args[0]) {
                 case "status": break;
+                case "respawn":
+                    if (mc.player.getHealth() <= 0) mc.player.respawnPlayer();
+                    break;
+                case "board":
+                    for (newearth.scout.Rover car : mc.world.getEntitiesWithinAABB(newearth.scout.Rover.class,
+                            mc.player.getEntityBoundingBox().grow(5))) {
+                        mc.player.inventory.currentItem = 0;
+                        mc.playerController.interactWithEntity(mc.player, car, EnumHand.MAIN_HAND);
+                        break;
+                    }
+                    break;
+                case "climb": case "descend": case "hover":
+                    KeyBinding.setKeyBindState(mc.gameSettings.keyBindJump.getKeyCode(), "climb".equals(line));
+                    KeyBinding.setKeyBindState(mc.gameSettings.keyBindSneak.getKeyCode(), "descend".equals(line));
+                    break;
+                case "flight":
+                    net.minecraft.entity.Entity vehicle = mc.player.getRidingEntity();
+                    LOG.info("FLIGHT {} dim={} seat={} id={} pos={} traffic={}", line, mc.player.dimension,
+                            vehicle instanceof newearth.scout.Rover ? ((newearth.scout.Rover)vehicle).seat(mc.player) : -1,
+                            vehicle == null ? "-" : vehicle.getUniqueID(), mc.player.getPositionVector(),
+                            LiftLink.snapshot == null ? "-" : java.util.Arrays.toString(LiftLink.snapshot.flights));
+                    break;
                 case "pickup":
                     require(menu instanceof FreightMenu, "Open freight first");
                     mc.playerController.windowClick(menu.windowId, Integer.parseInt(args[1]), 0, ClickType.PICKUP, mc.player);

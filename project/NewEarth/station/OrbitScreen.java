@@ -1,6 +1,7 @@
 package newearth.preview;
 
 import java.util.List;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.util.ResourceLocation;
@@ -58,6 +59,11 @@ final class OrbitScreen extends GuiScreen {
         drawRect(u, v, u + W, v + H, INK);
         fontRenderer.drawString("轨道调度", u + 12, v + 13, WHITE);
         fontRenderer.drawString("推进储备   " + p.reserve + " / 3", u + W - 95, v + 13, AQUA);
+        if (p.flights.length > 0) {
+            int line = (int)((Minecraft.getSystemTime() / 3000) % p.flights.length);
+            fontRenderer.drawString("待归航 " + (line + 1) + "/" + p.flights.length + "   " + p.flights[line],
+                    u + 12, v + H - 14, 0xffffbb66);
+        }
         for (int i = offset; i < Math.min(offset + 9, p.sites.size()); i++) {
             LiftSite site = p.sites.get(i);
             int top = v + 34 + (i - offset) * 20;
@@ -69,7 +75,7 @@ final class OrbitScreen extends GuiScreen {
                     + "   " + site.centre.getY() + "   " + site.centre.getZ(), u + 14, top + 5, WHITE);
             fontRenderer.drawString(tag, u + W - 15 - fontRenderer.getStringWidth(tag), top + 5, AQUA);
         }
-        fontRenderer.drawString((offset + 1) + " – " + Math.min(offset + 9, p.sites.size()) + " / " + p.sites.size(),
+        if (p.flights.length == 0) fontRenderer.drawString((offset + 1) + " – " + Math.min(offset + 9, p.sites.size()) + " / " + p.sites.size(),
                 u + 12, v + H - 14, MUTED);
     }
 

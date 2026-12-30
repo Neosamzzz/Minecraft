@@ -57,11 +57,11 @@ public class Rover extends Entity {
     float pose(float pt){return lastPhase+(phase-lastPhase)*pt;}
     boolean folded(){return phase==0&&direction==0;}
     boolean expanded(){return phase==Pivot.LAST&&direction==0;}
-    int seat(Entity e){
+    public int seat(Entity e){
         for(int i=0;i<4;i++)if(dataManager.get(SEATS.get(i))==e.getEntityId())return i;
         return -1;
     }
-    Entity occupant(int index){
+    public Entity occupant(int index){
         int id=dataManager.get(SEATS.get(index));
         for(Entity e:getPassengers())if(e.getEntityId()==id)return e;
         return null;
@@ -76,6 +76,7 @@ public class Rover extends Entity {
         int index=world.isRemote?-1:vacant(e);
         super.addPassenger(e);
         if(index>=0){
+            if(index==0 && e instanceof EntityPlayer)getEntityData().setString("LastPilot",e.getName());
             dataManager.set(SEATS.get(index),e.getEntityId());
             restored[index]=null;
             if(index==0)brakeInput();
@@ -180,6 +181,17 @@ public class Rover extends Entity {
         return used;
     }
     double storedEnergy(){return stored;}
+    public boolean airborne(){return expanded()&&!flight.grounded;}
+    public boolean aircraft(){return expanded();}
+    public boolean ascending(){return expanded()&&upgraded&&flight.climbing>=10&&energy()>0&&motionY>=0;}
+    public boolean descending(){return expanded()&&flight.descending&&motionY<0;}
+    public int transferDelay;
+    public void holdAbove(int floor){
+        setPosition(posX,floor+9,posZ);
+        motionY=0;
+        fallDistance=0;
+        if(expanded())flight.publish();
+    }
     void charge(double amount){
         stored=MathHelper.clamp(amount,0,CAPACITY);
         dataManager.set(ENERGY,(int)stored);
@@ -237,6 +249,15 @@ public class Rover extends Entity {
     }
     @Override public void onUpdate(){
         super.onUpdate();
+        if(!world.isRemote && transferDelay>0){
+            --transferDelay;
+            if(transferDelay==35||transferDelay==20||transferDelay==1)
+                for(Entity passenger:getPassengers())if(passenger instanceof net.minecraft.entity.player.EntityPlayerMP){
+                    net.minecraft.entity.player.EntityPlayerMP p=(net.minecraft.entity.player.EntityPlayerMP)passenger;
+                    p.connection.sendPacket(new net.minecraft.network.play.server.SPacketEntityMetadata(getEntityId(),dataManager,true));
+                    p.connection.sendPacket(new net.minecraft.network.play.server.SPacketSetPassengers(this));
+                }
+        }
         lastTurn=turn;prevWheel=odometer;lastPhase=phase;
         if(world.isRemote) {
             phase=dataManager.get(PHASE);

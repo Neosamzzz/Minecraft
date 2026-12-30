@@ -77,7 +77,7 @@ public final class RideClient {
                 }
             }
         }
-        if(mc.gameSettings.keyBindSneak.isKeyDown()&&descending)keys|=Atmosphere.DOWN;
+        if(mc.gameSettings.keyBindSneak.isKeyDown()&&(descending||!r.flight.grounded))keys|=Atmosphere.DOWN;
         DriveInput.fly(r,keys,lockedYaw,lockedPitch);
     }
     private void switchForm(Rover r){
