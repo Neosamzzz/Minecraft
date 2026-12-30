@@ -132,6 +132,14 @@ public final class StationPlaytest {
             net.minecraft.inventory.Container menu = mc.player.openContainer;
             switch (args[0]) {
                 case "status": break;
+                case "pickup":
+                    require(menu instanceof FreightMenu, "Open freight first");
+                    mc.playerController.windowClick(menu.windowId, Integer.parseInt(args[1]), 0, ClickType.PICKUP, mc.player);
+                    break;
+                case "tanks":
+                    require(menu instanceof FreightMenu, "Open freight first");
+                    LOG.info("TANKS {} cursor={}", ((FreightMenu)menu).fluids.save(), mc.player.inventory.getItemStack());
+                    break;
                 case "freight":
                     require(mc.currentScreen instanceof FreightScreen, "Open freight first");
                     ((FreightScreen)mc.currentScreen).select(Integer.parseInt(args[1]));

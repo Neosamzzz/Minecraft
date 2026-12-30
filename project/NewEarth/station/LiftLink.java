@@ -40,6 +40,44 @@ public final class LiftLink {
         channel.registerMessage(SelectPage.class, Page.class, 3, Side.SERVER);
         channel.registerMessage(Dispatch.class, Move.class, 4, Side.SERVER);
         channel.registerMessage(Instruments.class, DisplayArt.Readings.class, 5, Side.CLIENT);
+        channel.registerMessage(TankClient.class, TankState.class, 6, Side.CLIENT);
+    }
+
+    public static final class TankState implements IMessage {
+        int window;
+        net.minecraft.nbt.NBTTagCompound contents;
+        @Override public void toBytes(ByteBuf buf) {
+            buf.writeInt(window);
+            net.minecraftforge.fml.common.network.ByteBufUtils.writeTag(buf, contents);
+        }
+        @Override public void fromBytes(ByteBuf buf) {
+            window = buf.readInt();
+            contents = net.minecraftforge.fml.common.network.ByteBufUtils.readTag(buf);
+        }
+    }
+
+    static void tanks(EntityPlayerMP player, int window, FreightTanks tanks) {
+        TankState message = new TankState();
+        message.window = window;
+        message.contents = tanks.save();
+        channel.sendTo(message, player);
+    }
+
+    public static final class TankClient implements IMessageHandler<TankState, IMessage> {
+        @Override public IMessage onMessage(TankState data, MessageContext ctx) {
+            apply(data, ctx);
+            return null;
+        }
+        @net.minecraftforge.fml.relauncher.SideOnly(Side.CLIENT)
+        private static void apply(TankState data, MessageContext ctx) {
+            Minecraft mc = Minecraft.getMinecraft();
+            mc.addScheduledTask(() -> {
+                if (mc.getConnection() != ctx.netHandler || mc.player == null || data.contents == null) return;
+                net.minecraft.inventory.Container menu = mc.player.openContainer;
+                if (menu instanceof FreightMenu && menu.windowId == data.window)
+                    ((FreightMenu)menu).fluids.load(data.contents);
+            });
+        }
     }
 
     static void instruments(net.minecraft.world.WorldServer world) {

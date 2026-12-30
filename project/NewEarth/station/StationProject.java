@@ -158,6 +158,7 @@ public final class StationProject extends WorldSavedData {
     private final class Hold extends InventoryBasic {
         final LiftSite site;
         final IItemHandler handler = new InvWrapper(this);
+        final FreightTanks fluids = new FreightTanks(this::markDirty);
 
         Hold(LiftSite site) {
             super("随梯货舱", true, CAPACITY);
@@ -215,6 +216,7 @@ public final class StationProject extends WorldSavedData {
         for (LiftSite site : sites) {
             NBTTagCompound entry = site.save();
             entry.setTag("Freight", holds.get(site).save());
+            entry.setTag("Fluids", holds.get(site).fluids.save());
             stations.appendTag(entry);
         }
         tag.setTag("Sites", stations);
@@ -242,6 +244,7 @@ public final class StationProject extends WorldSavedData {
             // Older worlds stored only the first car's freight at the root.
             NBTTagCompound source = i == 0 && !entry.hasKey("Freight", 9) ? tag : entry;
             cargo.restore(source.getTagList("Freight", 10));
+            cargo.fluids.load(entry.getCompoundTag("Fluids"));
             holds.put(site, cargo);
         }
         int target = tag.getInteger("Target");
@@ -365,6 +368,21 @@ public final class StationProject extends WorldSavedData {
     static IItemHandler hold(World world, BlockPos pos) {
         Hold cargo = atPort(world, pos);
         return cargo == null ? null : cargo.handler;
+    }
+
+    static FreightTanks fluids(World world, BlockPos pos) {
+        Hold cargo = atPort(world, pos);
+        return cargo == null ? null : cargo.fluids;
+    }
+
+    static void sendFreight(WorldServer world, BlockPos pos, EntityPlayerMP player) {
+        Hold cargo = atPort(world, pos);
+        if (cargo == null || player != null && !cargo.isUsableByPlayer(player)) return;
+        if (dispatching() || cargo.site != current.sites.get(0)) {
+            if (player != null) LiftSite.tell(player, dispatching() ? "换泊中" : "本站未对接");
+            return;
+        }
+        OrbitalLift.sendFreight(world, player);
     }
 
     static final BlockPos RECEIVER = new BlockPos(0, 127, -8);

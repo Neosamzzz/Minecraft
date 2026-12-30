@@ -16,6 +16,7 @@ import net.minecraft.item.Item;
 import net.minecraft.item.ItemBlock;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.crafting.IRecipe;
+import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.EnumFacing;
 import net.minecraft.util.EnumHand;
@@ -38,6 +39,10 @@ import net.minecraftforge.fml.common.registry.ForgeRegistries;
 import net.minecraftforge.fml.common.registry.GameRegistry;
 import net.minecraftforge.items.CapabilityItemHandler;
 import net.minecraftforge.items.IItemHandler;
+import net.minecraftforge.fluids.FluidStack;
+import net.minecraftforge.fluids.capability.CapabilityFluidHandler;
+import net.minecraftforge.fluids.capability.IFluidHandler;
+import net.minecraftforge.fluids.capability.IFluidTankProperties;
 import net.minecraftforge.oredict.ShapedOreRecipe;
 
 /** Only the construction profile registers machines. Both profiles use native GC call screens. */
@@ -176,8 +181,30 @@ public final class LiftBlocks extends Block {
     @Override public boolean hasTileEntity(IBlockState state) { return this != base; }
     @Override public TileEntity createTileEntity(World w, IBlockState state) { return this == base ? null : new Port(); }
 
+    @Override public void neighborChanged(IBlockState state, World w, BlockPos pos, Block block, BlockPos source) {
+        if (this != freight || !(w instanceof WorldServer)) return;
+        TileEntity tile = w.getTileEntity(pos);
+        if (!(tile instanceof Port)) return;
+        Port port = (Port)tile;
+        boolean powered = w.isBlockPowered(pos);
+        if (powered == port.powered) return;
+        port.powered = powered;
+        port.markDirty();
+        if (powered && port.valid()) StationProject.sendFreight((WorldServer)w, pos, null);
+    }
+
     /** Each port rechecks its berth on every access, including previously cached pipe capabilities. */
-    public static final class Port extends TileEntity implements IItemHandler {
+    public static final class Port extends TileEntity implements IItemHandler, IFluidHandler {
+        private boolean powered;
+
+        @Override public NBTTagCompound writeToNBT(NBTTagCompound tag) {
+            tag.setBoolean("FreightPowered", powered);
+            return super.writeToNBT(tag);
+        }
+        @Override public void readFromNBT(NBTTagCompound tag) {
+            super.readFromNBT(tag);
+            powered = tag.getBoolean("FreightPowered");
+        }
         private boolean valid() {
             return world instanceof WorldServer && !isInvalid() && StationPreview.constructing()
                     && world.isBlockLoaded(pos) && world.getTileEntity(pos) == this;
@@ -186,9 +213,12 @@ public final class LiftBlocks extends Block {
             return valid() && getBlockType() == freight ? StationProject.hold(world, pos) : null;
         }
         @Override public boolean hasCapability(Capability<?> cap, EnumFacing side) {
+            if (cap == CapabilityFluidHandler.FLUID_HANDLER_CAPABILITY) return getBlockType() == freight;
             return cap == CapabilityItemHandler.ITEM_HANDLER_CAPABILITY || super.hasCapability(cap, side);
         }
         @Override public <T> T getCapability(Capability<T> cap, EnumFacing side) {
+            if (cap == CapabilityFluidHandler.FLUID_HANDLER_CAPABILITY && getBlockType() == freight)
+                return CapabilityFluidHandler.FLUID_HANDLER_CAPABILITY.cast(this);
             if (cap == CapabilityItemHandler.ITEM_HANDLER_CAPABILITY)
                 return CapabilityItemHandler.ITEM_HANDLER_CAPABILITY.cast(this);
             return super.getCapability(cap, side);
@@ -212,6 +242,26 @@ public final class LiftBlocks extends Block {
         }
         @Override public boolean isItemValid(int slot, ItemStack stack) {
             return !stack.isEmpty() && insertItem(slot, stack, true).getCount() < stack.getCount();
+        }
+
+        private FreightTanks fluids() {
+            return valid() && getBlockType() == freight ? StationProject.fluids(world, pos) : null;
+        }
+        @Override public IFluidTankProperties[] getTankProperties() {
+            FreightTanks h = fluids();
+            return h == null ? new IFluidTankProperties[0] : h.getTankProperties();
+        }
+        @Override public int fill(FluidStack resource, boolean commit) {
+            FreightTanks h = fluids();
+            return h == null ? 0 : h.fill(resource, commit);
+        }
+        @Override public FluidStack drain(FluidStack resource, boolean commit) {
+            FreightTanks h = fluids();
+            return h == null ? null : h.drain(resource, commit);
+        }
+        @Override public FluidStack drain(int amount, boolean commit) {
+            FreightTanks h = fluids();
+            return h == null ? null : h.drain(amount, commit);
         }
     }
 }

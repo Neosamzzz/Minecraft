@@ -4,6 +4,11 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.entity.player.EntityPlayerMP;
+import net.minecraft.network.play.server.SPacketSetSlot;
+import net.minecraftforge.fluids.FluidActionResult;
+import net.minecraftforge.fluids.FluidTank;
+import net.minecraftforge.fluids.FluidUtil;
 import net.minecraft.inventory.ClickType;
 import net.minecraft.inventory.Container;
 import net.minecraft.inventory.InventoryBasic;
@@ -17,6 +22,9 @@ import static newearth.preview.StationProject.CAPACITY;
 /** The window always uses absolute slot numbers. Changing pages never remaps a pending click. */
 final class FreightMenu extends Container {
     static final int ID = 2, PAGE_SIZE = 54, PAGES = CAPACITY / PAGE_SIZE, SORT = PAGES;
+    static final int SEND = SORT + 1, FILL = SEND + 1, DRAIN = FILL + FreightTanks.COUNT;
+    final FreightTanks fluids;
+    private int sent = -1;
     private final EntityPlayer owner;
     private final BlockPos port;
     private final InventoryBasic cargo;
@@ -26,6 +34,7 @@ final class FreightMenu extends Container {
         this.owner = owner;
         this.port = port;
         this.cargo = cargo;
+        fluids = owner.world.isRemote ? new FreightTanks(() -> {}) : StationProject.fluids(owner.world, port);
         for (int i = 0; i < CAPACITY; i++) {
             final int sheet = i / PAGE_SIZE;
             addSlotToContainer(new Slot(cargo, i, 8 + i % 9 * 18, 23 + i % PAGE_SIZE / 9 * 18) {
@@ -42,13 +51,39 @@ final class FreightMenu extends Container {
         return owner == p && (p.world.isRemote || StationProject.freightAt(p, port) == cargo);
     }
 
+    @Override public void detectAndSendChanges() {
+        super.detectAndSendChanges();
+        if (owner instanceof EntityPlayerMP && sent != fluids.revision && !listeners.isEmpty()) {
+            LiftLink.tanks((EntityPlayerMP)owner, windowId, fluids);
+            sent = fluids.revision;
+        }
+    }
+
     @Override public boolean enchantItem(EntityPlayer p, int action) {
         if (!canInteractWith(p)) return false;
         if (action >= 0 && action < PAGES) {
             page = action;
             return true;
         }
-        if (action != SORT || p.world.isRemote || !p.inventory.getItemStack().isEmpty()) return false;
+        if (!(p instanceof EntityPlayerMP)) return false;
+        EntityPlayerMP player = (EntityPlayerMP)p;
+        ItemStack held = p.inventory.getItemStack();
+        if (action == SEND && held.isEmpty()) {
+            StationProject.sendFreight(player.getServerWorld(), port, player);
+            return true;
+        }
+        if (action >= FILL && action < DRAIN + FreightTanks.COUNT && held.getCount() == 1) {
+            FluidTank tank = fluids.tanks[action >= DRAIN ? action - DRAIN : action - FILL];
+            FluidActionResult result = action >= DRAIN
+                    ? FluidUtil.tryFillContainer(held, tank, FreightTanks.LIMIT, player, true)
+                    : FluidUtil.tryEmptyContainer(held, tank, FreightTanks.LIMIT, player, true);
+            if (!result.isSuccess()) return false;
+            p.inventory.setItemStack(result.getResult());
+            player.connection.sendPacket(new SPacketSetSlot(-1, -1, result.getResult()));
+            detectAndSendChanges();
+            return true;
+        }
+        if (action != SORT || !held.isEmpty()) return false;
         // Only permute whole stacks. Named items, capabilities and machine contents stay intact.
         List<ItemStack> stacks = new ArrayList<>();
         for (int i = 0; i < CAPACITY; i++) {

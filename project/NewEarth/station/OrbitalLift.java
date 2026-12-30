@@ -157,7 +157,7 @@ public final class OrbitalLift extends WorldSavedData {
     }
 
     private static void tell(EntityPlayerMP player, String message) {
-        player.sendStatusMessage(new TextComponentString(message), true);
+        if (player != null) player.sendStatusMessage(new TextComponentString(message), true);
     }
 
     static double ease(double t) {
@@ -259,14 +259,17 @@ public final class OrbitalLift extends WorldSavedData {
         } else if (action == LiftLink.CALL && lift.dimension() == from) {
             tell(player, "客梯已停靠");
         } else {
-            lift.depart(player, action == LiftLink.CALL);
+            lift.depart(player.getServer(), player, action == LiftLink.CALL);
         }
     }
 
     private int dimension() { return step >= CROSS ? orbit : site.dimension; }
 
-    private void depart(EntityPlayerMP operator, boolean recall) {
-        MinecraftServer server = operator.getServer();
+    static void sendFreight(WorldServer world, EntityPlayerMP operator) {
+        if (parked(world.provider.getDimension())) current.depart(world.getMinecraftServer(), operator, true);
+    }
+
+    private void depart(MinecraftServer server, EntityPlayerMP operator, boolean recall) {
         int from = dimension();
         BlockPos at = anchor(from);
         Set<UUID> group = new HashSet<>();

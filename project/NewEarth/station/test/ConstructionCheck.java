@@ -19,6 +19,10 @@ import net.minecraft.init.Items;
 import net.minecraft.inventory.IInventory;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
+import net.minecraftforge.fluids.FluidRegistry;
+import net.minecraftforge.fluids.FluidStack;
+import net.minecraftforge.fluids.capability.CapabilityFluidHandler;
+import net.minecraftforge.fluids.capability.IFluidHandler;
 import net.minecraft.item.crafting.IRecipe;
 import net.minecraft.item.crafting.FurnaceRecipes;
 import net.minecraft.tileentity.TileEntity;
@@ -431,7 +435,28 @@ final class ConstructionCheck {
                 && ItemStack.areItemStacksEqual(sample, remote.extractItem(last, 64, false))
                 && remote.getStackInSlot(last).isEmpty(), "Last slot quantity or tag changed");
         LOG.info("FREIGHT slot 216: simulated and real pipe access, separate holds OK");
+        checkFluids(moon, earth, site.freight());
         LOG.info("BERTH Earth to Moon, independent holds, star map and return route OK");
+    }
+
+    private static void checkFluids(WorldServer moon, WorldServer earth, BlockPos pos) {
+        IFluidHandler h = moon.getTileEntity(pos).getCapability(CapabilityFluidHandler.FLUID_HANDLER_CAPABILITY, EnumFacing.NORTH);
+        IFluidHandler other = earth.getTileEntity(pos).getCapability(CapabilityFluidHandler.FLUID_HANDLER_CAPABILITY, EnumFacing.DOWN);
+        check(h != null && other != null && h.getTankProperties().length == 4
+                && h.drain(1, false) == null && other.drain(1, false) == null, "Expected empty test tanks");
+        FluidStack water = new FluidStack(FluidRegistry.WATER, 33000);
+        FluidStack lava = new FluidStack(FluidRegistry.LAVA, 70000);
+        check(h.fill(water, false) == 33000 && h.drain(1, false) == null && h.fill(water, true) == 33000,
+                "Water simulation or split failed");
+        check(h.fill(lava, false) == 64000 && h.fill(lava, true) == 64000 && h.fill(lava, true) == 0
+                && h.fill(water, true) == 31000 && other.drain(1, false) == null, "Overflow or crossed sites");
+        FreightTanks copy = new FreightTanks(() -> {});
+        copy.load(StationProject.fluids(moon, pos).save());
+        check(copy.drain(lava, true).amount == 64000 && copy.drain(90000, true).amount == 64000,
+                "Tank serialization changed contents");
+        check(h.drain(lava, false).amount == 64000 && h.drain(lava, true).amount == 64000
+                && h.drain(90000, true).amount == 64000 && h.drain(1, false) == null, "Wrong drainage");
+        LOG.info("TANKS simulated, split, full, separate holds, save and drain OK");
     }
 
     static void freight(EntityPlayerMP p, String step) {

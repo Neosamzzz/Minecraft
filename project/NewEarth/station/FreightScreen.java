@@ -12,7 +12,7 @@ final class FreightScreen extends GuiContainer {
     FreightScreen(FreightMenu menu) {
         super(menu);
         this.menu = menu;
-        xSize = 176;
+        xSize = 288;
         ySize = 228;
     }
 
@@ -27,7 +27,7 @@ final class FreightScreen extends GuiContainer {
     }
 
     void select(int action) {
-        if (action != SORT) {
+        if (action < PAGES) {
             if (!menu.enchantItem(mc.player, action)) return;
             positionSlots();
         }
@@ -36,6 +36,13 @@ final class FreightScreen extends GuiContainer {
 
     @Override protected void mouseClicked(int x, int y, int button) throws IOException {
         int dx = x - guiLeft - 70, dy = y - guiTop;
+        if (x >= guiLeft + 178 && x < guiLeft + 282 && button <= 1) {
+            if (dy >= 20 && dy < 176 && mc.player.inventory.getItemStack().getCount() == 1)
+                select((button == 0 ? FILL : DRAIN) + (dy - 20) / 39);
+            if (dy >= 198 && dy < 222 && button == 0 && mc.player.inventory.getItemStack().isEmpty())
+                select(SEND);
+            return;
+        }
         if (button == 0 && dy >= 3 && dy < 19 && dx >= 0 && dx < 100) {
             if (dx < 72) select(dx / 18);
             else if (mc.player.inventory.getItemStack().isEmpty()) select(SORT);
@@ -73,5 +80,26 @@ final class FreightScreen extends GuiContainer {
         fontRenderer.drawString("背包", x + 8, y + 135, 0xffb5cbdc);
         String count = used + " / " + CAPACITY;
         fontRenderer.drawString(count, x + 168 - fontRenderer.getStringWidth(count), y + 135, 0xff77dedb);
+        int left = x + 178;
+        fontRenderer.drawString("储液罐   32 B / 罐", left + 3, y + 7, 0xffb5cbdc);
+        for (int i = 0; i < FreightTanks.COUNT; i++) {
+            int top = y + 20 + i * 39;
+            net.minecraftforge.fluids.FluidStack fluid = menu.fluids.tanks[i].getFluid();
+            int amount = fluid == null ? 0 : fluid.amount;
+            boolean hover = mouseX >= left && mouseX < left + 104 && mouseY >= top && mouseY < top + 39;
+            drawRect(left, top, left + 104, top + 37, hover ? 0xff305068 : 0xff1b3043);
+            String name = fluid == null ? "空" : fluid.getLocalizedName();
+            fontRenderer.drawString((i + 1) + "  " + fontRenderer.trimStringToWidth(name, 76), left + 5, top + 4, 0xffe0f4fa);
+            fontRenderer.drawString(amount + " mB", left + 5, top + 16, 0xff92c3d4);
+            drawRect(left + 5, top + 29, left + 99, top + 33, 0xff101e2c);
+            if (amount > 0) drawRect(left + 5, top + 29,
+                    left + 5 + Math.max(1, 94 * amount / FreightTanks.LIMIT), top + 33, 0xff62d6cd);
+        }
+        fontRenderer.drawString("单桶  左存  右取", left + 4, y + 181, 0xffb5cbdc);
+        boolean send = mouseX >= left && mouseX < left + 104 && mouseY >= y + 198 && mouseY < y + 222;
+        drawRect(left, y + 198, left + 104, y + 222, send ? 0xff218d90 : 0xff196268);
+        String route = mc.player.dimension == (LiftLink.view == null ? Integer.MIN_VALUE : LiftLink.view.orbit)
+                ? "无人下行" : "无人上行";
+        fontRenderer.drawString(route, left + 52 - fontRenderer.getStringWidth(route) / 2, y + 206, 0xffe9fbff);
     }
 }
