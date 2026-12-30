@@ -145,7 +145,7 @@ GS高级电池容量60000。手持电池与漫游车配方中的电池部件分�
 | 源码字段 | 取舍 | 用途与依赖 |
 | --- | --- | --- |
 | `COMPRESSED_MERCURY` | 保留 | 汞锭压缩产物；粉碎机、太阳能蒸发室的制造原料 |
-| `INGOT_URANIUM` | 保留，统一项待核对 | 化学注入器的原制造材料之一 |
+| `INGOT_URANIUM` | 保留 | 化学注入器的原制造材料之一 |
 | `INGOT_MERCURY` | 保留 | 水星汞矿冶炼产物；用于压缩汞材料与汞电池 |
 | `INGOT_LEAD` | 移除注册 | 冶炼及电动车辆电池部件配方统一使用GC金星铅锭 |
 | `TOOLS` | 保留 | meta0巨锤、1磨轮、2线网、3过滤器；用于加工设备制造 |
@@ -168,7 +168,7 @@ GS高级电池容量60000。手持电池与漫游车配方中的电池部件分�
 | `tier10_items` | 0: `tier10engine`；1: `tier10booster`；2: `tier10fin`；3: `tier10heavy_duty_plate`；4: `compressed_dark_iron`；5: `ingot_dark_iron` | 0～3移除制造与枚举；矿物及通用压缩材料保留 |
 | `tier11_items` | 0: `blue_diamond`；1: `red_diamond`；2: `purple_diamond`；3: `yellow_diamond`；4: `green_diamond`；5: `ingot_platinum`；6: `compressed_platinum`；7: `blue_sticks`；8: `red_sticks`；9: `purple_sticks`；10: `yellow_sticks`；11: `green_sticks`；12: `brown_sticks` | 0～6保留五色钻石与铂；7～12随木材生态保留 |
 
-`tier7_items:6`为旧强化板专用的强化水晶中间料，移除制造与枚举。保留材料继续核对加工与用途。
+`tier7_items:6`为旧强化板专用的强化水晶中间料，移除制造与枚举。
 
 ### 重复材料统一
 
@@ -184,22 +184,22 @@ GS高级电池容量60000。手持电池与漫游车配方中的电池部件分�
 
 保留EP木星镍矿、土星镁矿及铅矿，冶炼统一产出对应GS／GC锭。镁、镍沿用GS的两锭压一板配方；材料块只使用GS版本的合成与拆解，设备制造、空间站建设材料及GC回收产物使用统一材料。EP独立铅锭与原六阶材料容器取消注册；共用容器中的重复镍和储存块子项移除获取、矿词、创造栏及JEI列表入口。不提供旧材料转换或存档迁移。
 
-铀暂保留EP铀锭与GS铀碎片，二者的加工关系待定。EP水晶与GS未知晶体、EP火山锭与GS火山石分别保留。
+EP铀锭与GS铀碎片没有统一。EP水晶与GS未知晶体、EP火山锭与GS火山石分别保留。
 
 ### 流体与桶
 
-13种流体使用Forge通用桶，按桶内流体区分。旧冻结水桶注册行已注释。
+13种流体使用Forge通用桶，按桶内流体区分。
 
-| 流体注册名 | 已查到的处理关系 | 建议 |
+| 流体注册名 | 处理关系 | 取舍 |
 | --- | --- | --- |
-| `glowstone_fluid` | 浓缩机输出荧石块 | 保留流体／地形，处理用途可复用 |
+| `glowstone_fluid` | 浓缩机输出荧石块 | 保留 |
 | `magma_fluid` | 无已知浓缩机处理分支 | 随保留地形保留，不直接等同熔岩或火箭燃料 |
 | `nitrogen_fluid` | 浓缩机输出冻结氮 | 保留；不能仅凭名字替换 GS 氮气 |
-| `frozen_water_fluid` | 浓缩机输出冰 | 保留，作为原冰类资源加工候选 |
-| `salt_fluid` | 结晶器／逆结晶器与碘盐互转 | 随化学链待定，不按名称当作普通水 |
-| `radioactive_water_fluid` | 净化器第一段输入 | 随地形和环境适配保留引用 |
-| `clean_water_fluid` | 净化器最终输出；抗辐射饮料配方输入 | 随净水及饮料取舍，不等于原版水桶 |
-| `infected_water_fluid` | 净化器中间产物及第二段输入 | 与净化链一起决定 |
+| `frozen_water_fluid` | 浓缩机输出冰 | 保留 |
+| `salt_fluid` | 结晶器／逆结晶器与碘盐互转 | 随化学链保留，不按名称当作普通水 |
+| `radioactive_water_fluid` | 净化器第一段输入 | 随净化链保留 |
+| `clean_water_fluid` | 净化器最终输出；抗辐射饮料配方输入 | 随净水及饮料保留，不等于原版水桶 |
+| `infected_water_fluid` | 净化器中间产物及第二段输入 | 随净化链保留 |
 | `methane_fluid` | 无已知浓缩机处理分支 | 随地形保留，不直接视为 GS 甲烷或可加注燃料 |
 | `nitrogen_ice_fluid` | 浓缩机输出冰，与 `nitrogen_fluid` 输出不同 | 保留并分清两种流体 |
 | `liquid_hydrocarbon_fluid` | EP 土星地形用液体；浓缩机输出煤 | 保留 |
@@ -210,29 +210,29 @@ GS高级电池容量60000。手持电池与漫游车配方中的电池部件分�
 
 ### 加工与补给机器
 
-| 字段／设备 | 建议 | 实际用途与依赖 |
+| 字段／设备 | 取舍 | 实际用途与依赖 |
 | --- | --- | --- |
 | `REFINERY_ADVANCED`、`REFINERY_ULTIMATE` | 保留 | GC精炼功能升级；制造材料包含钯、锌 |
 | `OXYGEN_COMPRESSOR_ADVANCED`、`OXYGEN_COMPRESSOR_ULTIMATE` | 保留 | 每个字段含 meta0压缩、meta1解压，承担基地供氧补给 |
 | `SOLAR_PANEL` | 保留 | meta0混合、meta1终极；承担供电，原配方使用镁／水晶 |
-| `FUEL_LOADER_ADVANCED`、`FUEL_LOADER_ULTIMATE` | 保留 | 承担燃料装载；新载具接口适配另行确定 |
-| `BASIC_SMASHER` | 保留，加工扩展待定 | 原注册配方：钾盐矿→3碎片；有输入→输出配方表及增删接口，不代表支持多原料合金 |
-| `BASIC_SOLAR_EVAPORTATION_CHAMBER` | 保留，加工扩展待定 | 原注册配方：12钾盐碎片→1钾；同样有独立配方表 |
+| `FUEL_LOADER_ADVANCED`、`FUEL_LOADER_ULTIMATE` | 保留 | 承担燃料装载 |
+| `BASIC_SMASHER` | 保留 | 原注册配方：钾盐矿→3碎片；不等于支持多原料合金 |
+| `BASIC_SOLAR_EVAPORTATION_CHAMBER` | 保留 | 原注册配方：12钾盐碎片→1钾；同样有独立配方表 |
 | `BASIC_CRYSALLIZER` | 保留材料加工用途 | `salt_fluid`→碘盐；固定处理写在TileEntity中 |
 | `BASIC_DECRYSALLIZER` | 保留材料加工用途 | 6碘盐→`salt_fluid`；字段拼写保留源码原样 |
-| `BASIC_CHEMICAL_INJECTOR` | 保留材料加工用途 | 输入固定检查碘盐和钾，产出碘化钾；改成加工扩展需适配机器处理逻辑 |
+| `BASIC_CHEMICAL_INJECTOR` | 保留材料加工用途 | 输入固定检查碘盐和钾，产出碘化钾 |
 | `BASIC_PURIFIER` | 保留净水用途 | 消耗碘盐，放射性水→污染水→净水两段处理；净水还用于抗辐射饮料 |
-| `BASIC_DENSIFIER` | 保留，加工扩展待定 | 7种流体处理分支，提供冰、煤、冻结氮及食品等产出 |
+| `BASIC_DENSIFIER` | 保留 | 7种流体处理分支，提供冰、煤、冻结氮及食品等产出 |
 | `BASIC_DECONTAMINATION_UNIT` | 保留辐射处理用途 | 处理EP玩家已有辐射累积；与多方块占位体共同保留 |
 | `VEHICLE_CHARGER` | 保留 | 为漫游车充能，配套保留电力部件及充能平台 |
 
-结晶器、逆结晶器、粉碎机、化学注入器、太阳能蒸发室、净化器及辐射消除装置受 `RADIATION` 与各机器开关共同控制。保留这些设备时维持注册依赖，辐射效果单独适配。浓缩机使用独立开关。
+结晶器、逆结晶器、粉碎机、化学注入器、太阳能蒸发室、净化器及辐射消除装置受 `RADIATION` 与各机器开关共同控制。关闭 `RADIATION` 会一并移除这些设备。浓缩机使用独立开关。
 
 ### 平台与多方块
 
 | 对象 | 子项或关联 | 取舍 |
 | --- | --- | --- |
-| `ADVANCED_LAUCHPAD` | meta0二级平台、1三级平台、2电力充能平台、3火箭充能平台 | 随载具接口分别处理 |
+| `ADVANCED_LAUCHPAD` | meta0二级平台、1三级平台、2电力充能平台、3火箭充能平台 | 只保留 meta2，供漫游车充能 |
 | `ADVANCED_LAUCHPAD_FULL`、`FAKE_BLOCK` | 平台完整体与占位体 | 随平台功能保留 |
 | 辐射装置占位体 | `FAKE_BLOCK_DECONTAMINATION_UNIT` | 随辐射消除装置保留 |
 
@@ -254,7 +254,7 @@ GS高级电池容量60000。手持电池与漫游车配方中的电池部件分�
 
 ### 地形与生态
 
-保留天体使用的地表、砂砾、矿石、冰、火山岩、化石、建筑材料与生态方块保留。EP火山岩维持熔炼火山锭的加工关系。关闭的重复卫星按注册与配方依赖检查关联方块。
+保留天体使用的地表、砂砾、矿石、冰、火山岩、化石、建筑材料与生态方块均保留。EP火山岩维持熔炼火山锭的加工关系。
 
 ### 爆炸物
 
@@ -267,7 +267,7 @@ GS高级电池容量60000。手持电池与漫游车配方中的电池部件分�
 
 | 源码字段 | 取舍 | 用途与依赖 |
 | --- | --- | --- |
-| `DEBUG_WORLD_FILE_GEN_ITEM` | 移除 | 原注册行已注释；固定裁剪策略继续拦截debugworldfilegen |
+| `DEBUG_WORLD_FILE_GEN_ITEM` | 移除 | 固定裁剪策略拦截debugworldfilegen |
 
 ## 代码入口
 

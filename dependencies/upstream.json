@@ -27,7 +27,6 @@
                     "url":  "https://github.com/AE2-UEL/Applied-Energistics-2.git",
                     "branch":  "master",
                     "tag":  "v0.56.6",
-                    "imported_commit":  "6632344f877f8f1b0640f390ebba52b233e15d8f",
-                    "path":  "dependencies/AE2-UEL"
+                    "imported_commit":  "6632344f877f8f1b0640f390ebba52b233e15d8f"
                 }
 }

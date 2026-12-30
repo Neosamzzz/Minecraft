@@ -13,12 +13,13 @@
 - 任务书内提供“编辑任务 / 结束编辑”开关，开启后显示编辑设置；所有公共团队成员都可操作，不需 OP。编辑状态按玩家保存，退出编辑后恢复普通浏览。任务定义也可停服后通过配置文件维护。
 - 奖励沿用现有配置，不新增奖励；普通奖励默认个人领取，可重复任务仍受原版团队奖励规则约束。
 - `enabled=false` 并重启可恢复原有入口和权限规则，但不会自动把已归队的玩家迁回原队。上线前应备份服务器存档。
+
 ## 任务内容
 
 任务配置位于 `quest-config/solar-system/normal/`：十一章、98 个公开目标，终章在正式降落后揭示；另有 16 项旧定义与 1 项隐藏落地条件，无奖励。
 
 - [任务定稿](ftb-quest-content.md)：采用的文字、目标和编排。
-- [暂缓内容](ftb-quest-manuscript.md)：尚未采用的返航等目标。
+- [暂缓内容](ftb-quest-manuscript.md)：不设置的目标及原因。
 - [关键行星节点](../NewEarth/items/route-manuscript.md#关键行星节点ftb-任务编写参考)：各阶段的探索目标、资源用途与图纸解锁，供任务编写参考。
 - [物品核对](quest-item-notes.md)：任务选材与获取条件。
 - [配置安装](quest-config/solar-system/README.md)。
@@ -33,4 +34,4 @@
 bash project/FTB/gradlew -p project/FTB --offline --no-daemon --console=plain -I tests/shared_team/probe.gradle runSharedTeamProbe
 ```
 
-Gradle 4.9、ForgeGradle 2.3；详细依赖与任务数据结构保留在 `DEVELOPMENT.md`。
+Gradle 4.9、ForgeGradle 2.3；详细依赖与任务数据结构见[开发环境](DEVELOPMENT.md)。

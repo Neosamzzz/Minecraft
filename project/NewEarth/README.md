@@ -1,26 +1,24 @@
 # NewEarth
 
-Minecraft 1.12.2 的 GC／GS／EP 整合附加模组，提供固定太阳系组合、阶段准入、星图调整、内容裁剪、七／九／十阶制造与终章维度。
+Minecraft 1.12.2 的 GC／GS／EP 整合附加模组，提供固定太阳系组合、阶段准入、星图调整、内容裁剪、七／九／十阶制造、载具与基地设备、太空电梯与共建空间站、终章维度。
 
 ## 开发入口
 
-接续空间站开发先看[大版本发布优先级](station/design.md#大版本发布优先级)。先补齐完整游玩流程缺少的功能，再处理恶性缺陷，最后完善附加玩法和外观。
-
-- **正式模组**　[版本说明](RELEASES.md)记录已交付内容。四轮探索车、飞行改装和九种基地设备可在普通世界使用。六轮远征车仍是构想。
-- **空间站**　[常规包](station/README.md#构建)整合 P1 往返、P2 建站与 P3 多梯调度。独立参观档保留窗景预览。货舱支持储液和无人运输。P4 [飞行器升轨与返航](station/README.md#飞行器升轨与返航)沿用五阶飞行改装。
+- **正式模组**　[版本说明](RELEASES.md)记录已交付内容。四轮探索车、飞行改装和九种基地设备可在普通世界使用。
+- **空间站**　[常规包](station/README.md#构建)包含建站、客货往返、多梯调度和[飞行器升轨与返航](station/README.md#飞行器升轨与返航)。参观档只用于查看成品和窗景。
 - **进度约定**　空间站是独立支线。七、九、十阶火箭的制造、起飞、选星和任务进度均不要求建站、乘梯或个人到访记录。新星球首航仍靠火箭。
 
 ### 按任务阅读
 
 | 要改什么 | 先读 | 再查 |
 | --- | --- | --- |
-| 太空电梯、八区、供氧、物流 | [空间站设计与开发边界](station/design.md) | [样站操作与现状](station/README.md) · [工程清单](station/materials.tsv) |
+| 太空电梯、八区、供氧、物流 | [空间站设计与开发边界](station/design.md) | [使用手册](station/README.md) · [工程清单](station/materials.tsv) |
 | 驾驶、变形、轨道通勤 | [探索车](#探索车) · [制造与操作](items/README.md#轻型探索车) | [升轨与返航](station/design.md#飞行器升轨与返航) |
-| 航线、火箭和演出 | [制造路线](items/route-manuscript.md) · [火箭模型](#火箭模型) | [航行动画分工](station/design.md#航行动画与投影) · [终章维度](dimension/README.md) · [任务配置](../FTB/quest-config/solar-system/README.md) |
+| 航线、火箭和演出 | [制造路线](items/route-manuscript.md) · [火箭模型](#火箭模型) | [航行演出](station/design.md#航行动画与投影) · [终章维度](dimension/README.md) · [任务配置](../FTB/quest-config/solar-system/README.md) |
 | 设备、材料、物流与兼容 | [物品与制造](items/README.md) | [EP 内容清单](items/ep-content-inventory.md) · [星球资源](../../docs/research/planet-gameplay-guide.md) |
 | 构建、地形、服务器 | [构建与安装](#构建与安装) · [主世界生成](#主世界生成) | [无人暂停](server/README.md) · [整合包配置](../../docs/modpack.md) |
 
-[全项目索引](../../docs/README.md)按模块列出其他入口。现行操作随功能更新，尚未实现的约定留在对应设计章节。Notion 保留参考图、方案取舍和跨模块分工。
+[全项目索引](../../docs/README.md)按模块列出其他入口。尚未实现的约定留在对应设计章节。Notion 保留参考图和方案取舍。
 
 ## 构建与安装
 
@@ -30,11 +28,9 @@ Minecraft 1.12.2 的 GC／GS／EP 整合附加模组，提供固定太阳系组�
 python3 tools/build.py --target newearth
 ```
 
-构建入口先从仓库内 GalaxySpace 源码生成开发依赖，再构建 NewEarth；两者共用已有 Gradle Wrapper。版本来自 `gradle.properties`，最终包位于根目录 `build/libs/`。客户端与服务端安装同版本 JAR，并同步根目录 `config/` 中的 EP 与 GS 配置。运行依赖 GC、GS 2.2.0、EP 0.8.0 及其依赖模组；新地形原型使用 Cleanroom + Java 25。
+构建入口先从仓库内 GalaxySpace 源码生成开发依赖，再构建 NewEarth；两者共用已有 Gradle Wrapper。版本来自 `gradle.properties`，最终包位于根目录 `build/libs/`。客户端与服务端安装同版本 JAR，并同步根目录 `config/` 中的 EP 与 GS 配置。运行依赖 GC、GS 2.2.0、EP 0.8.0 及其依赖模组；使用 Cleanroom + Java 25。
 
-正式游玩阶段的存档兼容规则见[根 README](../../README.md#安装)。
-
-配置属于整合包固定玩法，逐项维护；禁止用原版默认、旧备份或测试实例配置整份覆盖。实例调整需比较差异后合入正式配置。
+存档兼容规则见[根 README](../../README.md#安装)，配置维护规则见[固定配置交付约定](../../README.md#固定配置交付约定)。
 
 抽屉取料、Inventory Tweaks、Disenchanter 和 AE2 专项检查不修改实例或存档。`NEWEARTH_RUNTIME_MODS` 指向实际模组目录；AE2 未装入实例时，可另设 `NEWEARTH_AE2_JAR` 指向官方 UEL v0.56.6 JAR。
 

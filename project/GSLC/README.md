@@ -10,7 +10,7 @@ GC／GS 的发射控制兼容与遥感显示补丁，提供目标维度、火箭
 
 ## 使用
 
-客户端和服务端安装 GSLC。1.4.9 的地图扫描优化在客户端生效，发射控制器巡检优化在服务端生效。
+客户端和服务端安装 GSLC。地图扫描在客户端运行，发射控制器巡检在服务端运行。
 
 遥感目标重载存档后恢复链接，失联时显示不可用。地图仅绘制客户端已加载区块，每 30 秒扫描一次；区块卸载保留已绘地形，切换世界或维度不沿用旧地图。
 
@@ -25,4 +25,4 @@ python3 project/GSLC/tests/telemetry_dimension/run_surface_probe.py
 python3 project/GSLC/tests/public_controller/run_probe.py
 ```
 
-检查输出位于 `build/checks/gslc/`。实际画面、性能和多人航行仍需游戏内验证。
+检查输出位于 `build/checks/gslc/`。

@@ -4,8 +4,8 @@
 | --- | --- |
 | `project/GSLC/` | GSLC 补丁源码、测试、打包器与固定底包 |
 | `project/FTB/` | FTB 源码、任务配置与内容文稿 |
-| `project/NewEarth/` | 正式模组源码、物品与制造、终章维度和服务端组件，详见[开发入口](../project/NewEarth/README.md#开发入口) |
-| `project/NewEarth/station/` | [独立样站](../project/NewEarth/station/README.md)的布局、工程清单、附加包和实机检查入口 |
+| `project/NewEarth/` | 模组源码、物品与制造、终章维度和服务端组件，详见[开发入口](../project/NewEarth/README.md#开发入口) |
+| `project/NewEarth/station/` | [太空电梯与空间站](../project/NewEarth/station/README.md)的源码、布局、工程清单、独立参观包和实机检查入口 |
 | `project/Saplanting/` | 落苗生根的服务端兼容修复 |
 | `dependencies/` | 上游源码、共用编译依赖及来源登记 |
 | `tools/` | 跨项目构建入口与检查 |

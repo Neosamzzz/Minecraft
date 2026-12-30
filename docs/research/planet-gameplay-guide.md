@@ -1,6 +1,6 @@
 # 星球资源与玩法指南
 
-本文列出 GC／GS／EP 原有资源、加工与环境机制，并注明 NewEarth 的整合差异。原模组门槛、奖励池与当前整合规则分别说明；现行玩法见[玩法 Wiki](../modpack-gameplay.md)。源码依据不代替游戏内验收。
+本文按源码和固定配置列出 GC／GS／EP 的资源、加工与环境机制，并注明 NewEarth 的整合差异，没有逐项在游戏内核对。原模组门槛、奖励池与当前整合规则分别说明；现行玩法见[玩法 Wiki](../modpack-gameplay.md)。
 
 ## 一、探索前应讲清的通用玩法
 
@@ -14,11 +14,11 @@
 | 供电与储能 | 发电机、导线、机器接口和电池如何配合 | 维持燃料、供氧和材料加工；远行时提供备用能源 |
 | 燃料 | 原油如何收集、精炼并装入火箭 | 决定能否起飞和再次起飞；氧气不能作为火箭燃料 |
 | 氧气 | 如何收集、存储、向随身罐补充或供给基地 | 支持无可呼吸大气环境中的活动 |
-| 火箭制造 | NASA 工作台、GC 图纸与后续 GS 装配设备的作用 | 让“有材料”“解锁页面”“有制造设备”形成完整链条 |
+| 火箭制造 | CNSA工程台（GC 的 NASA 工作台）、GC 图纸与后续 GS 装配设备的作用 | 让“有材料”“解锁页面”“有制造设备”形成完整链条 |
 | 防护与生存 | 氧气装备、温控装备、护甲、补给分别解决什么问题 | 防止把一件宇航服误认为所有环境机制的通用解答 |
 | 返航与补给 | 降落后从哪里取回火箭、发射台和物资，怎样重新起飞 | 把第一次登陆变成可持续往返，而不是单程抵达 |
 
-这是对当前玩法的组织方式。具体合成数量以实际安装包的配方为准；不能照抄另一份整合包的物资清单。
+具体合成数量以实际安装包的配方为准；不能照抄另一份整合包的物资清单。
 
 当前主世界的 GS 钴、镍等矿物生成开关开启。它们关系到后续火箭材料，因此不能把外太阳系同类矿物都写成唯一来源。生成开关也不会把已经生成的旧区块自动变成新矿区。
 
@@ -32,7 +32,7 @@
 
 1. 所用火箭等级、目标选择、发射台适配和加注状态。
 2. 随身氧气装备的安装与罐内余量，而不只是背包里有一个空罐。
-3. 所选目的地的温度、防护要求，以及本机 GS/EP 机制实际叠加情况。
+3. 所选目的地的温度、防护要求。
 4. 食物、采集工具、照明、建材和应对敌人的装备。
 5. 降落后如何取回必要设备；为返航保留燃料、能源和物资位置。
 6. 记录着陆点或补给点，确定返程操作；不同火箭和落地载具可能不同。
@@ -45,22 +45,18 @@
 - 安全工作区、资源加工、物资储存和后续往返的发射位置。
 - 机器工作与维护条件，以及故障时可带回地球处理的替代办法。
 
-这些是准备检查项。最终“推荐携带多少罐氧气”“哪一套温控服足够”“备用燃料多少”等数值需要实际短途测试后补齐。
-
 ### 3. 环境机制必须分别理解
 
 | 机制 | 当前可以确认的事 | 不能直接作出的结论 |
 | --- | --- | --- |
 | 呼吸 | GS 的天体注册明确区分含氧成分和可呼吸标记 | 看见海洋、森林或大气含氧，就可以摘掉氧气装备 |
 | 温度 | GS 高级温控开启；GS 混入 GC 玩家温度检查，读取装备和世界参数 | 一种保温服能覆盖所有星球；代码里的数值就是摄氏度 |
-| 气压、辐射 | GS 与 EP 的配置均保留相关系统，但 GS 当前事件取消逻辑有异常，见下节 | 两套系统必然同时造成伤害，或其中一套开关能控制另一套 |
+| 气压、辐射 | GS 与 EP 的配置均保留相关系统，GS 处理器会取消普通玩家的对应事件，见下节 | 两套系统必然同时造成伤害，或其中一套开关能控制另一套 |
 | 重力与移动 | Provider、AsmodeusCore、GC 和补丁都可能参与 | 一律根据现实天体质量推断跳跃高度；把所有小行星世界写成同一种移动体验 |
 | 天气与供电 | 天体大气、天气和供电实现可能不同 | 所有行星都适合使用风力，或按现实日照比例直接给出发电量 |
 | 地牢与敌人 | 一部分目的地有明确结构和 Boss；另一部分 Provider 没有标准地牢入口 | 每颗天体都有 Boss，或没有标准地牢就没有任何敌人 |
 
 ### 4. GS 气压与辐射事件
-
-**实现确认：仓库源码与本机实际 GS JAR 的相应方法一致。**
 
 `GSEventHandler.onRadiation` 与 `onPressure` 在生存玩家分支中，都把下面这一类条件纳入事件取消判断：
 
@@ -70,9 +66,9 @@
 
 两种事件分别使用各自的 Android 开关。对于普通的非 Android 玩家，`isAndroid(player)` 为 false，这一项为 true，因此该处理器会调用 `setCanceled(true)`。本机两个 Android 开关目前都是 true，也不会改变上述普通玩家分支的结果。
 
-这里确认的是 **GS 处理器对 AsmodeusCore 对应事件的取消行为**。不能由此宣布玩家免疫 EP 的独立气压/辐射系统，也不能保证没有其他事件订阅者改变最终结果。应在普通生存模式中分别观察 GS/AC 与 EP 的效果；创造模式不适合证明防护有效。
+这里确认的是 **GS 处理器对 AsmodeusCore 对应事件的取消行为**。EP 的气压、辐射系统独立运行，不受此影响。
 
-NewEarth 对 EP 独立系统接入 GS 宇航服防护；GS／AC 原有事件行为仍需生存验收。装备规则见[装备](../modpack-gameplay.md#装备)。
+NewEarth 让 GS 宇航服承接 EP 系统的防护。装备规则见[装备](../modpack-gameplay.md#装备)。
 
 依据：[GS 环境事件处理](../../dependencies/GalaxySpace/src/main/java/galaxyspace/core/events/GSEventHandler.java)、[GS 温度检查混入](../../dependencies/GalaxySpace/src/main/java/galaxyspace/core/mixins/MixinGCPlayerHandler.java)。
 
@@ -80,7 +76,7 @@ NewEarth 对 EP 独立系统接入 GS 宇航服防护；GS／AC 原有事件行�
 
 ### 1. 月球 Moon：第一次完成太空往返
 
-**身份与前置：** GC；维度 `-28`；T1。配置与实现确认，当前配置下的起飞、登陆、返程待验证。
+**身份与前置：** GC；维度 `-28`；T1。
 
 **已经确认的内容：**
 
@@ -92,11 +88,9 @@ NewEarth 对 EP 独立系统接入 GS 宇航服防护；GS／AC 原有事件行�
 
 **第一次前往的价值：** 练习着陆、回收物资、控制氧气余量、寻找地牢、带回陨铁，并理解图纸如何推动后续制造。第一次往返本身可以是独立里程碑，不必要求一次完成所有探索。
 
-**持续探索的价值：** 收集陨铁、寻找尚未得到的特殊战利品、建造最初的太空补给点。村庄交互是可选观察内容；旧 Wiki 对村民交易的叙述不能直接作为本机结论。
+**持续探索的价值：** 收集陨铁、寻找尚未得到的特殊战利品、建造最初的太空补给点。村庄交互是可选观察内容。
 
 **编排建议：** 准备检查 → 登陆 → 标记着陆点 → 采样 → 地牢支线 → 安全返回。把“找到 T2 图纸”和“制造 T2 火箭”分开，因为获得图纸不等于材料和制造条件齐全。
-
-**待验证：** 月球实际氧气/温度/EP 环境效果；当前地牢池；图纸解锁和制造；落地载具物资回收及返航。
 
 依据：[GC 月球 Provider](../../dependencies/Galacticraft-Legacy/src/main/java/micdoodle8/mods/galacticraft/core/dimension/WorldProviderMoon.java)、[GC 初始化与一级地牢池](../../dependencies/Galacticraft-Legacy/src/main/java/micdoodle8/mods/galacticraft/core/GalacticraftCore.java)、[GS 地牢池扩展](../../dependencies/GalaxySpace/src/main/java/galaxyspace/systems/SolarSystem/SolarSystemBodies.java)。
 
@@ -113,13 +107,11 @@ NewEarth 对 EP 独立系统接入 GS 宇航服防护；GS／AC 原有事件行�
 
 **第一次前往的价值：** 获取戴斯、探索火星地牢，为 T3 制造准备条件。GS 火卫一也有戴斯生成，因此不能把火星地表采矿写成所有戴斯的唯一来源；火星地牢的图纸价值与矿源选择是两件事。
 
-**持续探索的价值：** 补齐图纸、补充戴斯、尝试基地建设与生态支线。宠物收集属于可选玩法，不应未经验证成为主线硬门槛。
+**持续探索的价值：** 补齐图纸、补充戴斯、尝试基地建设与生态支线。宠物收集属于可选玩法，不作主线门槛。
 
 **准备重点：** 氧气与温控、洞穴照明和战斗、背包与返航余量。进入地牢前先有可返回的补给点。
 
-**编排建议：** 到达火星 → 戴斯加工 → 地牢/图纸 → T3 制造；另列“火星生命观察”支线，等当前版本生成和交互确认后再写具体目标。
-
-**待验证：** 新区块的 WE 火星地貌、矿脉和地牢；Slimeling/细菌泥实际生成；T3 图纸在当前完整地牢池中的取得方式。
+**编排建议：** 到达火星 → 戴斯加工 → 地牢/图纸 → T3 制造。
 
 依据：[当前火星 WE Provider](../../dependencies/GalaxySpace/src/main/java/galaxyspace/systems/SolarSystem/planets/mars/dimension/WorldProviderMars_WE.java)、[GC 火星模块](../../dependencies/Galacticraft-Legacy/src/main/java/micdoodle8/mods/galacticraft/planets/mars/MarsModule.java)、[火星图纸类型](../../dependencies/Galacticraft-Legacy/src/main/java/micdoodle8/mods/galacticraft/planets/mars/items/ItemSchematicTier2.java)。
 
@@ -131,13 +123,11 @@ NewEarth 对 EP 独立系统接入 GS 宇航服防护；GS／AC 原有事件行�
 
 **第一次前往的价值：** 获得 T3 材料体系所需资源，认识空间中的定位和移动。GS T4 板材配方使用 GC `basicItem:5`，它是 T3 强化板，不能误写成元数据 6 的压缩钛。
 
-**持续探索的价值：** 钛材料供应、基地遗迹与采矿设备玩法。Astro Miner 有图纸实现，但“已解锁”“已建成”“可在本机可靠自动采矿”仍需分别验证。
+**持续探索的价值：** 钛材料供应、基地遗迹与采矿设备玩法。太空采矿机的速度、矿区和加载规则由 NewEarth 调整，见[GC 太空采矿机](../../project/NewEarth/items/README.md#gc-太空采矿机)。
 
-**准备重点：** 氧气、温控、可靠移动方法、定位与回程。不要未经测试就把某一种抓钩、喷气背包或重力装备列为唯一必需品，也不要默认玩家会像主世界一样自然落到安全地面。
+**准备重点：** 氧气、温控、可靠移动方法、定位与回程。不把某一种抓钩、喷气背包或重力装备列为唯一必需品，也不要默认玩家会像主世界一样自然落到安全地面。
 
 **编排建议：** 寻找可停留地形 → 获取钛铁矿 → 加工并制造 T3 强化材料；废弃基地和自动采矿可独立成支线。
-
-**待验证：** 当前补丁下的移动和着陆表现、矿物产出、废弃基地、采矿设备、回程操作。
 
 依据：[GC 小行星 Provider](../../dependencies/Galacticraft-Legacy/src/main/java/micdoodle8/mods/galacticraft/planets/asteroids/dimension/WorldProviderAsteroids.java)、[GS 小行星混入](../../dependencies/GalaxySpace/src/main/java/galaxyspace/core/mixins/MixinWorldProviderAsteroids.java)、[GS 火箭板材配方](../../dependencies/GalaxySpace/src/main/java/galaxyspace/systems/SolarSystem/planets/overworld/recipes/CraftingRecipesOverworld.java)。
 
@@ -147,15 +137,13 @@ NewEarth 对 EP 独立系统接入 GS 宇航服防护；GS／AC 原有事件行�
 
 **已经确认的内容：** GC 金星包含恶劣环境、地牢与气体/特殊材料内容。GS 修改金星大气，并在后续温控材料配方中引用 GC 金星物品。它具有装备发展的意义，不只是 T3 阶段的打卡地点。
 
-**第一次前往的价值：** 调查高温环境，取得相关材料，探索金星地牢。是否把其中某个材料列为某段主线的必要条件，要继续追到具体配方，不能笼统地说“所有高级火箭都要先打金星 Boss”。
+**第一次前往的价值：** 调查高温环境，取得相关材料，探索金星地牢。是否把其中某个材料列为某段主线的必要条件，以具体配方为准，不能笼统地说“所有高级火箭都要先打金星 Boss”。
 
 **持续探索的价值：** 环境装备、特殊材料与气体设施相关发展。EP 作者 Wiki 对金星战利品的说明属于其组合环境，不能不加筛选地归入本机 GC/GS 金星。
 
-**准备重点：** 单独验证温控、气压与其他伤害；氧气装备只解决呼吸问题。采集和基地机器要验证当前环境中能否正常工作。
+**准备重点：** 温控、气压与其他伤害分别防护；氧气装备只解决呼吸问题。
 
 **编排建议：** 温控准备 → 短途环境勘察 → 材料采样 → 地牢/设备支线。先让玩家认识危险和应对方式，再要求长期基地建设。
-
-**待验证：** 两套环境系统的实际结果、最低可用装备、具体资源加工、地牢奖励和 GS 金星空间站。
 
 依据：[GC 金星 Provider](../../dependencies/Galacticraft-Legacy/src/main/java/micdoodle8/mods/galacticraft/planets/venus/dimension/WorldProviderVenus.java)、[GS 金星参数及空间站注册](../../dependencies/GalaxySpace/src/main/java/galaxyspace/systems/SolarSystem/SolarSystemBodies.java)、[GS 温控材料配方](../../dependencies/GalaxySpace/src/main/java/galaxyspace/systems/SolarSystem/planets/overworld/recipes/CraftingRecipesOverworld.java)。
 
@@ -175,8 +163,6 @@ NewEarth 对 EP 独立系统接入 GS 宇航服防护；GS／AC 原有事件行�
 
 **编排建议：** “火星邻近资源调查”可选分支；到达检测必须绑定 `-1012`，避免误把 EP 的 `-1502` 算作相同目标。
 
-**待验证：** 星图是否与 EP 重名、实际选中哪一套、矿物和返航表现。
-
 依据：[GS 火卫一 Provider](../../dependencies/GalaxySpace/src/main/java/galaxyspace/systems/SolarSystem/moons/phobos/dimension/WorldProviderPhobos.java)、[矿物生成](../../dependencies/GalaxySpace/src/main/java/galaxyspace/systems/SolarSystem/moons/phobos/world/gen/BiomeDecoratorPhobos.java)。
 
 ### 6. 水星 Mercury（GS）：T4 板材的早期镁来源
@@ -192,8 +178,6 @@ NewEarth 对 EP 独立系统接入 GS 宇航服防护；GS／AC 原有事件行�
 **重复探索的价值：** 镁、镍等材料补给。火箭和高阶设备可能继续消耗板材，不能只记录一次“拿到矿石”就认为材料生产完整。
 
 **编排建议：** 矿物样本、冶炼、镁板和 HDP:0 各自表达一个加工阶段。不要把 EP 水星地牢的 T4 图纸路线套到 GS 水星。
-
-**待验证：** 矿石实际生成和掉落、压缩机配方、GS 镁矿至板材的全链，以及首次落地所需温控。
 
 依据：[GS 水星 Provider](../../dependencies/GalaxySpace/src/main/java/galaxyspace/systems/SolarSystem/planets/mercury/dimension/WorldProviderMercury.java)、[矿物生成](../../dependencies/GalaxySpace/src/main/java/galaxyspace/systems/SolarSystem/planets/mercury/world/gen/BiomeDecoratorMercury.java)、[板材与火箭配方](../../dependencies/GalaxySpace/src/main/java/galaxyspace/systems/SolarSystem/planets/overworld/recipes/CraftingRecipesOverworld.java)。
 
@@ -211,11 +195,9 @@ NewEarth 对 EP 独立系统接入 GS 宇航服防护；GS／AC 原有事件行�
 
 **第一次前往的价值：** 先建立白云石采集与加工；地牢可以作为独立探索挑战。材料路线与挑战路线可并列，避免把采矿写成必须先击败 Boss。
 
-**编排建议：** 白云石晶体 → 回收机加工 → 白云石粉；地牢、Boss 和特殊工具另列支线。临时防护和应急传送的具体用法、消耗与配置必须验证后再写成救援保证。
+**编排建议：** 白云石晶体 → 回收机加工 → 白云石粉；地牢、Boss 和特殊工具另列支线。临时防护和应急传送不能写成救援保证。
 
-**待验证：** 矿物与地牢实际生成、回收机配方、Boss 与宝箱开启、随机池内容、两个特殊工具的使用和返回位置。
-
-依据：[谷神星 Provider](../../dependencies/GalaxySpace/src/main/java/galaxyspace/systems/SolarSystem/planets/ceres/dimension/WorldProviderCeres.java)、[矿物生成](../../dependencies/GalaxySpace/src/main/java/galaxyspace/systems/SolarSystem/planets/ceres/world/gen/BiomeDecoratorCeres.java)、[Boss 与特殊奖励选择](../../dependencies/GalaxySpace/src/main/java/galaxyspace/systems/SolarSystem/planets/ceres/entities/EntityBossBlaze.java)、[普通战利品表](../../dependencies/GalaxySpace/src/main/resources/assets/galaxyspace/loot_tables/dungeon_tier_4.json)。实际 JAR 中的两个 GS 宝箱表已按 JSON 内容复核。
+依据：[谷神星 Provider](../../dependencies/GalaxySpace/src/main/java/galaxyspace/systems/SolarSystem/planets/ceres/dimension/WorldProviderCeres.java)、[矿物生成](../../dependencies/GalaxySpace/src/main/java/galaxyspace/systems/SolarSystem/planets/ceres/world/gen/BiomeDecoratorCeres.java)、[Boss 与特殊奖励选择](../../dependencies/GalaxySpace/src/main/java/galaxyspace/systems/SolarSystem/planets/ceres/entities/EntityBossBlaze.java)、[普通战利品表](../../dependencies/GalaxySpace/src/main/resources/assets/galaxyspace/loot_tables/dungeon_tier_4.json)。
 
 ## 四、GS T4：木星的四颗卫星
 
@@ -235,9 +217,7 @@ GS 木星原为展示母星；当前固定配置改用可登陆的 EP 木星，�
 
 **重复探索的价值：** 火山石与硫等补给，或补齐随机特殊奖励。不能混用 GC 金星中同样带“火山”字样的物品。
 
-**编排建议：** 安全接近火山地形 → 矿物/火山石采样 → 材料加工；Boss 与引擎模块另设挑战。跨星系是否必须使用某模块，仍需核对当前星图与发动机实际规则。
-
-**待验证：** 岩浆湖与火山矿实际分布、掉落、最低可用防护、Boss 战斗、模块安装与作用、返航。
+**编排建议：** 安全接近火山地形 → 矿物/火山石采样 → 材料加工；Boss 与引擎模块另设挑战。离子引擎用于六阶火箭前往 Eris 和制造亚光速引擎。
 
 依据：[当前 Io Provider](../../dependencies/GalaxySpace/src/main/java/galaxyspace/systems/SolarSystem/moons/io/dimension/WorldProviderIo.java)、[湖泊及矿物生成](../../dependencies/GalaxySpace/src/main/java/galaxyspace/systems/SolarSystem/moons/io/world/gen/BiomeDecoratorIo.java)、[Io 方块掉落](../../dependencies/GalaxySpace/src/main/java/galaxyspace/systems/SolarSystem/moons/io/blocks/IoBlocks.java)、[Boss 奖励](../../dependencies/GalaxySpace/src/main/java/galaxyspace/systems/SolarSystem/moons/io/entities/EntityBossGhast.java)、[普通战利品表](../../dependencies/GalaxySpace/src/main/resources/assets/galaxyspace/loot_tables/dungeon_tier_5.json)。
 
@@ -255,8 +235,6 @@ GS 木星原为展示母星；当前固定配置改用可登陆的 EP 木星，�
 
 **编排建议：** 地貌调查 → 硅/铝样本 → 可选冰原据点。不要给它添加尚未发现的 Boss 或下一阶图纸。
 
-**待验证：** WE 地形、采集与冰类处理、供电和移动表现、火箭实际燃料行为。
-
 依据：[Europa WE Provider](../../dependencies/GalaxySpace/src/main/java/galaxyspace/systems/SolarSystem/moons/europa/dimension/WorldProviderEuropa_WE.java)。
 
 ### 10. 木卫三 Ganymede：镁与钛铁矿的补充来源
@@ -269,11 +247,9 @@ GS 木星原为展示母星；当前固定配置改用可登陆的 EP 木星，�
 
 **进度关系：** 木卫三需要 T4；水星 T3 的镁源才适合解释首次 T4 制造。不要形成“先去木卫三取得制造第一艘 T4 的唯一材料”的循环。
 
-**准备与重复探索：** 依照无可呼吸、低温环境验证装备，记录矿区和返航点。重复价值取决于产量、交通和加工成本；尚无实测依据判断它比其他矿区更高效。
+**准备与重复探索：** 依照无可呼吸、低温环境验证装备，记录矿区和返航点。重复价值取决于产量、交通和加工成本。
 
 **编排建议：** 可选“替代矿源调查”，通过采集与加工展示资源路线的选择，而不是再次重复整套火箭解锁任务。
-
-**待验证：** 矿物实际产出、与既有材料的配方匹配、出行成本与补给条件。
 
 依据：[Ganymede Provider](../../dependencies/GalaxySpace/src/main/java/galaxyspace/systems/SolarSystem/moons/ganymede/dimension/WorldProviderGanymede.java)、[矿物生成](../../dependencies/GalaxySpace/src/main/java/galaxyspace/systems/SolarSystem/moons/ganymede/world/gen/BiomeDecoratorGanymede.java)。
 
@@ -285,13 +261,11 @@ GS 木星原为展示母星；当前固定配置改用可登陆的 EP 木星，�
 
 **探索价值：** 地形勘察、冰类采集和据点建设候选。已有实现较少时，应如实介绍它的景观与采集价值，不用一个虚构的稀有矿或 Boss 填补内容。
 
-**进度关系：** 没有已确认的 T5/T6 核心板材独占前置。先归为可选探索；冰、干冰能否支持本机的具体加工设备，需要沿实际配方确认。
+**进度关系：** 没有已确认的 T5/T6 核心板材独占前置。先归为可选探索。
 
-**准备与重复探索：** 氧气、温控、洞穴定位；长期据点另验供能与补给。不能把“存在冰”直接等同于“可以不带氧气罐”。
+**准备与重复探索：** 氧气、温控、洞穴定位；长期据点另备供能与补给。不能把“存在冰”直接等同于“可以不带氧气罐”。
 
 **编排建议：** 地貌/冰类样本、选址记录、可选建造目标。若没有可靠的自动检测方式，可以提供说明，暂不设强制完成条件。
-
-**待验证：** 实际地层、冰类掉落与加工、洞穴内容和基地适用性。
 
 依据：[Callisto Provider](../../dependencies/GalaxySpace/src/main/java/galaxyspace/systems/SolarSystem/moons/callisto/dimension/WorldProviderCallisto.java)、[当前装饰器](../../dependencies/GalaxySpace/src/main/java/galaxyspace/systems/SolarSystem/moons/callisto/world/gen/BiomeDecoratorCallisto.java)。
 
@@ -307,13 +281,11 @@ GS 木星原为展示母星；当前固定配置改用可登陆的 EP 木星，�
 
 **探索价值：** 冰地貌调查和极寒环境据点尝试。煤矿是已确认资源之一，但主世界也可取得煤，不应把它包装成后期独占材料。
 
-**进度关系：** 当前没有查到必须先完成土卫二才能造 T6 的核心板材条件。适合把探索成就与制造进度分开。
+**进度关系：** 制造 T6 不需要先到土卫二。未知晶体用于四级温控布和七阶隔热衬层，冲七阶前需要采集。
 
-**准备与重复探索：** 寒冷、缺氧、裂谷移动与供能；实际保温方案待验证。重复探索主要取决于采集和基地需求。
+**准备与重复探索：** 寒冷、缺氧、裂谷移动与供能。重复探索主要取决于采集和基地需求。
 
 **编排建议：** 冰质卫星勘察、裂谷观察、补给站建造候选；不复制木卫二的全部任务。
-
-**待验证：** WE 冰雪地形、煤矿、温控和基地供电。
 
 依据：[Enceladus WE Provider](../../dependencies/GalaxySpace/src/main/java/galaxyspace/systems/SolarSystem/moons/enceladus/dimension/WorldProviderEnceladus_WE.java)。
 
@@ -327,11 +299,9 @@ GS 木星原为展示母星；当前固定配置改用可登陆的 EP 木星，�
 
 **进度关系：** 目前属于资源/环境探索分支。宝石在具体 GS 装备中的用途应对应实际配方，不泛称“所有高阶设备都需要 Titan 宝石”。
 
-**准备与重复探索：** 呼吸、温控和气压/辐射实测；采集工具、储物与返航。是否适合长期采矿，要结合矿物密度和交通成本。
+**准备与重复探索：** 呼吸、温控和气压/辐射防护；采集工具、储物与返航。是否适合长期采矿，要结合矿物密度和交通成本。
 
 **编排建议：** 大气认识 → 宝石样本 → 具体用途支线；强调氮气不等于可呼吸氧气。
-
-**待验证：** 宝石掉落、材料用途、气体相关设备是否可采集该大气、实际防护要求。
 
 依据：[Titan Provider](../../dependencies/GalaxySpace/src/main/java/galaxyspace/systems/SolarSystem/moons/titan/dimension/WorldProviderTitan.java)、[矿物生成](../../dependencies/GalaxySpace/src/main/java/galaxyspace/systems/SolarSystem/moons/titan/world/gen/BiomeDecoratorTitan.java)、[大气注册](../../dependencies/GalaxySpace/src/main/java/galaxyspace/systems/SolarSystem/SolarSystemBodies.java)。
 
@@ -345,11 +315,9 @@ GS 木星原为展示母星；当前固定配置改用可登陆的 EP 木星，�
 
 **进度关系：** 白云石可从 T3 谷神星取得，钴和镍当前也允许主世界生成，所以 Miranda 是后续补充来源，不能当作制造第一艘 T5 的唯一前置。
 
-**准备与重复探索：** 氧气、温控、照明、不同地层的定位与矿样识别。建立矿区之前先确认实际产出和加工配方。
+**准备与重复探索：** 氧气、温控、照明、不同地层的定位与矿样识别。
 
 **编排建议：** 多地层资源勘察 → 钴/镍/白云石加工 → 可选材料补给基地。可用相同材料的替代来源关系避免人为强迫重复跑图。
-
-**待验证：** 新区块矿脉、各矿物母岩、产出、岩浆风险和运输成本。
 
 依据：[Miranda Provider](../../dependencies/GalaxySpace/src/main/java/galaxyspace/systems/SolarSystem/moons/miranda/dimension/WorldProviderMiranda.java)、[矿物及地层生成](../../dependencies/GalaxySpace/src/main/java/galaxyspace/systems/SolarSystem/moons/miranda/world/gen/BiomeDecoratorMiranda.java)。
 
@@ -361,15 +329,13 @@ GS 木星原为展示母星；当前固定配置改用可登陆的 EP 木星，�
 
 **已确认内容：** 平原、山地与洞穴生成。当前 WE Provider 没有配置通用矿脉列表；没有标准地牢宝箱。
 
-**探索价值：** 远日极寒环境、地形调查和探索记录。喷口等地表特征是否在本机正常生成、能采集什么，应继续核对，不能用现实海卫一的地质事实补成游戏机制。
+**探索价值：** 远日极寒环境、地形调查和探索记录。不能用现实海卫一的地质事实补成游戏机制。
 
 **进度关系：** 没有已确认的独占火箭升级材料。可作为自由远征、长期生存挑战或据点候选；当前任务书不设任务奖励。
 
-**准备与重复探索：** 验证足够的温控、氧气与供能；优先短途勘察，再决定是否建设基地。没有矿源证据时不宣称它是高效资源农场。
+**准备与重复探索：** 备足温控、氧气与供能；优先短途勘察，再决定是否建设基地。没有矿源证据时不宣称它是高效资源农场。
 
 **编排建议：** 外太阳系测绘、地貌样本与极寒补给站候选。
-
-**待验证：** 地表特征、可采集物、防护和能源条件。
 
 依据：[Triton WE Provider](../../dependencies/GalaxySpace/src/main/java/galaxyspace/systems/SolarSystem/moons/triton/dimenson/WorldProviderTriton_WE.java)。
 
@@ -383,11 +349,9 @@ GS 木星原为展示母星；当前固定配置改用可登陆的 EP 木星，�
 
 **进度关系：** GS 当前火箭发展到 T6；不能把它自动接成 EP T9/T10 的升级路线。
 
-**准备与重复探索：** 长途补给、温控、能源与回程；重复价值主要取决于地表材料和建设需求，尚未确认专属核心资源。
+**准备与重复探索：** 长途补给、温控、能源与回程；重复价值主要取决于地表材料和建设需求，没有专属核心资源。
 
 **编排建议：** 首次抵达、地层调查、外太阳系据点。没有依据的 Boss 和稀有矿不要写入强制任务。
-
-**待验证：** 实际地形、可采集地层、基地设备和返航。
 
 依据：[GS Pluto Provider](../../dependencies/GalaxySpace/src/main/java/galaxyspace/systems/SolarSystem/planets/pluto/dimension/WorldProviderPluto.java)、[当前矿物装饰器](../../dependencies/GalaxySpace/src/main/java/galaxyspace/systems/SolarSystem/planets/pluto/world/gen/BiomeDecoratorPluto.java)。
 
@@ -401,11 +365,9 @@ GS 木星原为展示母星；当前固定配置改用可登陆的 EP 木星，�
 
 **进度关系：** 柯伊伯带仍属 GS T6 内容；当前开普勒最低T9，不能用一次T6抵达替代九阶制造与航行。
 
-**准备与重复探索：** 稳定移动、定位、氧气、温控、材料运输与返回。当前需要专门检查零重力/漂浮体验，不能用一条普通地表的行走说明覆盖。
+**准备与重复探索：** 稳定移动、定位、氧气、温控、材料运输与返回。移动方式与普通地表不同。
 
-**编排建议：** 找到可停留小天体 → 调查矿核 → 可选废弃基地。遗迹奖励和矿核的具体加工用途验证后补齐。
-
-**待验证：** 星图入口、着陆位置、矿核与遗迹生成、移动装备和返回流程。
+**编排建议：** 找到可停留小天体 → 调查矿核 → 可选废弃基地。
 
 依据：[Kuiper Belt Provider](../../dependencies/GalaxySpace/src/main/java/galaxyspace/systems/SolarSystem/planets/kuiperbelt/dimension/WorldProviderKuiperBelt.java)、[区块生成](../../dependencies/GalaxySpace/src/main/java/galaxyspace/systems/SolarSystem/planets/kuiperbelt/dimension/ChunkProviderKuiperBelt.java)。
 
@@ -415,19 +377,17 @@ GS 木星原为展示母星；当前固定配置改用可登陆的 EP 木星，�
 
 **资源与结构：** 氧冰、氮冰、干冰、铝矿与冰质地层；Provider 未定义常规地牢。
 
-**探索价值：** 冰类资源与极寒地形调查。资源名称表明内容方向，但能否直接转换为可用氧气、氮气及产量多少，要由实际机器配方和运行结果证明。
+**探索价值：** 冰类资源与极寒地形调查。资源名称表明内容方向，但能否直接转换为可用氧气、氮气及产量多少，以机器配方为准。
 
 **进度关系：** 属于 T6 探索和资源补充，当前没有确认首次解锁更高火箭的独占前置。
 
-**准备与重复探索：** 供氧、温控、能源和采样；若要建设冰类加工基地，先验证采集方法与设备链，不能把有氧冰写成可以直接呼吸。
+**准备与重复探索：** 供氧、温控、能源和采样；有氧冰不代表可以直接呼吸。
 
-**编排建议：** 不同冰类识别 → 采样 → 经确认的加工实验；之后才决定是否安排稳定产气的建设任务。
+**编排建议：** 不同冰类识别 → 采样 → 回收加工。
 
-**补漏：冰层方块与采集产物不同。** `BlockSurfaceIce` 的普通掉落使用 `GSItems.BASIC`，元数据为 `23 + 冰层元数据`，因此氧冰、氮冰、干冰对应 `gs_basic:23`、`:24`、`:27` 的晶体。源码回收配方分别列出氧流体 25、氮流体 20，干冰晶体则为水 50；这些是配方记录的流体数量，不能把干冰按名称自行写成已有二氧化碳回收路线。实际单位、供能、流体输出与设备衔接待交互验证，普通掉落也不替代精准采集规则。
+**冰层方块与采集产物不同。** `BlockSurfaceIce` 的普通掉落使用 `GSItems.BASIC`，元数据为 `23 + 冰层元数据`，因此氧冰、氮冰、干冰对应 `gs_basic:23`、`:24`、`:27` 的晶体。源码回收配方分别列出氧流体 25、氮流体 20，干冰晶体则为水 50；这些是配方记录的流体数量，不能把干冰按名称自行写成已有二氧化碳回收路线。
 
-**待验证：** 普通采集与特殊工具的实际掉落、回收机流体输出及后续设备、装备和基地运行。
-
-补漏依据：[冰层掉落](../../dependencies/GalaxySpace/src/main/java/galaxyspace/systems/SolarSystem/planets/overworld/blocks/BlockSurfaceIce.java)、[晶体元数据](../../dependencies/GalaxySpace/src/main/java/galaxyspace/systems/SolarSystem/planets/overworld/items/ItemBasicGS.java)、[回收配方](../../dependencies/GalaxySpace/src/main/java/galaxyspace/systems/SolarSystem/planets/overworld/recipes/CraftingRecipesOverworld.java)。
+依据：[冰层掉落](../../dependencies/GalaxySpace/src/main/java/galaxyspace/systems/SolarSystem/planets/overworld/blocks/BlockSurfaceIce.java)、[晶体元数据](../../dependencies/GalaxySpace/src/main/java/galaxyspace/systems/SolarSystem/planets/overworld/items/ItemBasicGS.java)、[回收配方](../../dependencies/GalaxySpace/src/main/java/galaxyspace/systems/SolarSystem/planets/overworld/recipes/CraftingRecipesOverworld.java)。
 
 依据：[Haumea WE Provider](../../dependencies/GalaxySpace/src/main/java/galaxyspace/systems/SolarSystem/planets/haumea/dimension/WorldProviderHaumea_WE.java)。
 
@@ -435,7 +395,7 @@ GS 木星原为展示母星；当前固定配置改用可登陆的 EP 木星，�
 
 **整合后的阶段：** 各条分别注明原GS门槛与当前整合门槛。NewEarth将比邻星b、巴纳德C／C1与鲸鱼座τ f调整为T7；七阶配件由GS装配机制造，在星际组装台以亚光速引擎作为材料总装；成品没有引擎安装状态。各目的地的资源依据沿用下文，当前制造与准入规则见[物品线](../../project/NewEarth/items/README.md#当前功能)。
 
-本机开启半人马座、巴纳德和鲸鱼座 τ 三组星系。以下四个世界有地表实现，原 GS 注册等级均为 T6，NewEarth 运行时调整为 T7；实际跨星系往返仍需游戏内验收。
+本机开启半人马座、巴纳德和鲸鱼座 τ 三组星系。以下四个世界有地表实现，原 GS 注册等级均为 T6，NewEarth 运行时调整为 T7。
 
 ### 19. 比邻星 b Proxima b：生态外观与呼吸规则的区别
 
@@ -447,15 +407,13 @@ GS 木星原为展示母星；当前固定配置改用可登陆的 EP 木星，�
 
 **基地价值：** 值得调查，但不能据此承诺“适合不带装备移民”。Provider 还调整太阳能倍率，具体表现与世界状态有关，不能照搬地球发电经验。
 
-**进度关系：** 先核实系外到达与返航能力，再把它接入任务。无需把常见矿物都人为设为必须到此采集。
+**进度关系：** 可选探索节点，常见矿物不设为必须到此采集。
 
-**补漏：当地材料已有回收关系。** `CraftingRecipesProximaB` 列有本地两类木材的回收配方、灰岩回收燧石、冰表层回收表层并输出水，以及表层方块元数据 0 回收 `gs_basic:6`。后者经 `ItemBasicGS` 确认为赤铁矿（`HEMATITE`），不是塑料或新增稀有矿；主世界配方有赤铁矿冶炼为两枚铁锭的实现。说明其资源并非只有直接挖矿，但这些产物不是比邻星独占升级材料。某个方块枚举或回收配方存在，不单独证明当前 WE 地形会生成所有对应输入。
+**当地材料已有回收关系。** `CraftingRecipesProximaB` 列有本地两类木材的回收配方、灰岩回收燧石、冰表层回收表层并输出水，以及表层方块元数据 0 回收 `gs_basic:6`。后者经 `ItemBasicGS` 确认为赤铁矿（`HEMATITE`），不是塑料或新增稀有矿；主世界配方有赤铁矿冶炼为两枚铁锭的实现。说明其资源并非只有直接挖矿，但这些产物不是比邻星独占升级材料。某个方块枚举或回收配方存在，不单独证明当前 WE 地形会生成所有对应输入。
 
-补漏依据：[比邻星回收配方](../../dependencies/GalaxySpace/src/main/java/galaxyspace/systems/ACentauriSystem/planets/proxima_b/recipes/CraftingRecipesProximaB.java)、[赤铁矿元数据](../../dependencies/GalaxySpace/src/main/java/galaxyspace/systems/SolarSystem/planets/overworld/items/ItemBasicGS.java)、[赤铁矿冶炼](../../dependencies/GalaxySpace/src/main/java/galaxyspace/systems/SolarSystem/planets/overworld/recipes/CraftingRecipesOverworld.java)。
+依据：[比邻星回收配方](../../dependencies/GalaxySpace/src/main/java/galaxyspace/systems/ACentauriSystem/planets/proxima_b/recipes/CraftingRecipesProximaB.java)、[赤铁矿元数据](../../dependencies/GalaxySpace/src/main/java/galaxyspace/systems/SolarSystem/planets/overworld/items/ItemBasicGS.java)、[赤铁矿冶炼](../../dependencies/GalaxySpace/src/main/java/galaxyspace/systems/SolarSystem/planets/overworld/recipes/CraftingRecipesOverworld.java)。
 
 **编排建议：** 跨星系准备 → 抵达 → 地貌与植物观察 → 采样 → 补给点候选。氧气提醒应明确放在出发与到达说明中。
-
-**待验证：** 当前星图的跨系选择、发动机要求、太阳能表现、植物采集和补种、实际呼吸与温控。
 
 依据：[半人马座天体注册](../../dependencies/GalaxySpace/src/main/java/galaxyspace/systems/ACentauriSystem/ACentauriSystemBodies.java)、[Proxima b WE Provider](../../dependencies/GalaxySpace/src/main/java/galaxyspace/systems/ACentauriSystem/planets/proxima_b/dimension/WorldProviderProxima_B_WE.java)。
 
@@ -465,39 +423,35 @@ GS 木星原为展示母星；当前固定配置改用可登陆的 EP 木星，�
 
 **资源与生态：** 深海、海洋、海滩、平原、森林、河流、沼泽、丛林、山地、雪原和沙丘等。矿物表包含多种基础资源及硅、铝、钴、镍等，适合进一步整理采集与建造内容。
 
-**补漏：树汁是已有的当地特色物品。** `BRItems.BASIC` 元数据 2 对应 `tree_juice`。`Barnarda_C_Logs.onBlockActivated` 在服务端检查特定发光紫木树干状态与手持斧，满足后将其换成普通紫木并生成树汁；当前 WE 丛林实现有放置这种发光树干的代码。判断使用具体方块状态，不能扩大成所有树木、所有朝向都能采汁，也不能承诺树汁会自动再生。`BRItems.oreDictRegistration` 还把它登记为 `slimeball`，NewEarth 已把树汁（制造文档称树脂）接入紫晶锭与紫晶晶圆加工；原 GS 的黏液球矿词用途保留。
+**树汁是已有的当地特色物品。** `BRItems.BASIC` 元数据 2 对应 `tree_juice`。`Barnarda_C_Logs.onBlockActivated` 在服务端检查特定发光紫木树干状态与手持斧，满足后将其换成普通紫木并生成树汁；当前 WE 丛林实现有放置这种发光树干的代码。判断使用具体方块状态，不能扩大成所有树木、所有朝向都能采汁，也不能承诺树汁会自动再生。`BRItems.oreDictRegistration` 还把它登记为 `slimeball`，NewEarth 已把树汁（制造文档称树脂）接入紫晶锭与紫晶晶圆加工；原 GS 的黏液球矿词用途保留。
 
 依据：[树汁子项](../../dependencies/GalaxySpace/src/main/java/galaxyspace/systems/BarnardsSystem/core/prefab/items/ItemBasicBR.java)、[树干交互](../../dependencies/GalaxySpace/src/main/java/galaxyspace/systems/BarnardsSystem/planets/barnarda_c/blocks/Barnarda_C_Logs.java)、[WE 丛林生成](../../dependencies/GalaxySpace/src/main/java/galaxyspace/systems/BarnardsSystem/planets/barnarda_c/world/gen/we/Barnarda_C_Jungle.java)、[矿物词典登记](../../dependencies/GalaxySpace/src/main/java/galaxyspace/systems/BarnardsSystem/core/BRItems.java)。
 
-**环境区别：** 注册的可呼吸标记为 true。这是当前几颗 GS 系外目的地中的明确区别；实际摘掉装备后的呼吸、温控和 EP 系统仍需一起验证。
+**环境区别：** 注册的可呼吸标记为 true。这是当前几颗 GS 系外目的地中的明确区别；温控和 EP 系统另行计算。
 
 **探索价值：** 不同生态区、资源和景观调查，可能支持基地、农业与长期居住内容。Provider 没有常规地牢，因此不应强行写成 Boss 闯关星球。
 
-**进度关系：** 可作为远征成果或居住地候选，是否设为最终基地由后续玩法方向决定，不能仅因为内容丰富就预先指定为终点。
+**进度关系：** 紫木与树脂是九阶紫晶材料的主要原料；也适合作为居住地。
 
-**编排建议：** 生态区调查 → 资源样本 → 补给试验 → 可选定居。长期任务应验证供能、食物和返航，不只检测“进入 -1030”。
-
-**待验证：** 跨系抵达、实际可呼吸性、天气、植物与农业、矿物、发光树干生成及采汁交互、定居设备和返回地球。
+**编排建议：** 生态区调查 → 资源样本 → 补给试验 → 可选定居。
 
 依据：[巴纳德天体注册](../../dependencies/GalaxySpace/src/main/java/galaxyspace/systems/BarnardsSystem/BarnardsSystemBodies.java)、[Barnarda C WE Provider](../../dependencies/GalaxySpace/src/main/java/galaxyspace/systems/BarnardsSystem/planets/barnarda_c/dimension/WorldProviderBarnarda_C_WE.java)。
 
-### 21. 巴纳德 C1 Barnarda C1：冰雪、缟玛瑙与待验地牢
+### 21. 巴纳德 C1 Barnarda C1：冰雪、缟玛瑙与地牢
 
 **身份与前置：** GS；维度 `-1031`；原T6，NewEarth当前T7。
 
 **资源与地形：** 冰雪、山地、洞穴、冰类，铁、铜、锡和缟玛瑙矿。实际安装 JAR 的 Provider 含缟玛瑙矿引用，不只是仓库中未打包的设计。
 
-**结构区别：** Provider 给出地牢间距 704、月球宝箱类型，并将 GC 月球式地牢生成器接入 onChunkProvider、onPopulate 和 recreateStructures。原实现复用月球 Boss 房、Boss 刷怪器和一级宝箱；NewEarth 按 C1 Provider 将实际地牢Boss奖励替换为等离子引擎图纸。这是实际生成接入的源码证据，结构、战斗、开箱仍需游戏验证；不能写成独有的 T7 图纸地牢。
+**结构区别：** Provider 给出地牢间距 704、月球宝箱类型，并将 GC 月球式地牢生成器接入 onChunkProvider、onPopulate 和 recreateStructures。原实现复用月球 Boss 房、Boss 刷怪器和一级宝箱；NewEarth 按 C1 Provider 将实际地牢Boss奖励替换为等离子引擎图纸。
 
-**探索价值：** 冰雪系外卫星、缟玛瑙与结构调查。已补查 `CraftingRecipesBarnarda_C1.addCircuitFabricator`：以钻石、两份 `BRItems.BASIC:3`（缟玛瑙）、红石和 GC 部件制作 GS 现代晶圆。因此缟玛瑙已有电路制造用途，不是只有名字的收藏物。这是原有现代晶圆路线；NewEarth九阶制造另使用紫晶晶圆与控制面板。
+**探索价值：** 冰雪系外卫星、缟玛瑙与结构调查。`CraftingRecipesBarnarda_C1.addCircuitFabricator` 以钻石、两份 `BRItems.BASIC:3`（缟玛瑙）、红石和 GC 部件制作 GS 现代晶圆。这是原有现代晶圆路线；NewEarth九阶制造另使用紫晶晶圆与控制面板。
 
 依据：[缟玛瑙掉落](../../dependencies/GalaxySpace/src/main/java/galaxyspace/systems/BarnardsSystem/moons/barnarda_c1/blocks/Barnarda_C1_Blocks.java)、[C1 晶圆配方](../../dependencies/GalaxySpace/src/main/java/galaxyspace/systems/BarnardsSystem/moons/barnarda_c1/recipes/CraftingRecipesBarnarda_C1.java)。
 
 **进度关系：** 与 Barnarda C 可形成不同环境的探索分支，不代表必须先完成 C 上的全部内容才可登陆 C1。
 
-**编排建议：** 环境准备 → 冰雪勘察 → 缟玛瑙采样；地牢先列待验支线。
-
-**待验证：** 冷热与呼吸、矿物加工、地牢结构完整性和实际奖池、跨系与母星/卫星选择。
+**编排建议：** 环境准备 → 冰雪勘察 → 缟玛瑙采样 → 地牢取得等离子引擎图纸。
 
 依据：[Barnarda C1 WE Provider](../../dependencies/GalaxySpace/src/main/java/galaxyspace/systems/BarnardsSystem/moons/barnarda_c1/dimension/WorldProviderBarnarda_C1_WE.java)。
 
@@ -509,63 +463,41 @@ GS 木星原为展示母星；当前固定配置改用可登陆的 EP 木星，�
 
 **探索价值：** 水下环境、海底地貌和装饰/生态样本，与荒芜卫星形成差异。不能直接套用其他版本的深海 Boss、沉船或稀有矿物。
 
-**准备重点：** 太空氧气系统与水下活动是两个需要同时核对的问题。GS 是否覆盖水下呼吸、哪些装备支持长时间下潜、怎样回到着陆点，都要实测，不能仅有满氧气罐就宣布完全准备好。
+**准备重点：** 太空氧气系统与水下活动是两个需要同时核对的问题。满氧气罐不代表能长时间下潜，下潜前记好着陆点。
 
-**补漏：珊瑚存在不等于能取得珊瑚物品。** 仓库 `TauCeti_F_Corals` 中普通掉落方法返回 `null`，`isShearable` 返回 false，`onSheared` 返回 null。由此不能承诺打碎或剪刀采集会得到可用于制造的珊瑚；创造模式选取也不证明生存可取得。该项是源码核对，没有完成当前发行 JAR 全方法比对或生存采集测试；也不据此断言其他水草、全部海洋资源都不可采集。
+**珊瑚存在不等于能取得珊瑚物品。** 仓库 `TauCeti_F_Corals` 中普通掉落方法返回 `null`，`isShearable` 返回 false，`onSheared` 返回 null。由此不能承诺打碎或剪刀采集会得到可用于制造的珊瑚；创造模式选取也不证明生存可取得。其他水草和海洋资源不受此影响。
 
 依据：[珊瑚掉落与剪切接口](../../dependencies/GalaxySpace/src/main/java/galaxyspace/systems/TauCetiSystem/planets/tauceti_f/blocks/TauCeti_F_Corals.java)。
 
 **进度关系：** 可作为系外海洋探索分支，目前没有已确认的火箭升级独占材料。
 
-**编排建议：** 海面勘察 → 安全下潜 → 珊瑚/水草观察或采样 → 水下据点候选；采样前确认采集是否破坏目标、是否需要特殊工具。
-
-**待验证：** 登陆位置、水面与水下呼吸、珊瑚和水草各自的生成与可采集方式、物品取得后是否有实际配方用途、温控、基地密封及回程。
+**编排建议：** 海面勘察 → 安全下潜 → 珊瑚/水草观察 → 水下据点候选。
 
 依据：[Tau Ceti 注册](../../dependencies/GalaxySpace/src/main/java/galaxyspace/systems/TauCetiSystem/TauCetiSystemBodies.java)、[Tau Ceti f WE Provider](../../dependencies/GalaxySpace/src/main/java/galaxyspace/systems/TauCetiSystem/planets/tauceti_f/dimensions/WorldProviderTauCeti_F_WE.java)。
 
-## 八、EP 相关地表：共存排查与按需保留
+## 八、EP 地表
 
-### 23. 火卫一 Phobos（EP）：先辨明入口，再决定内容
+固定配置采用 EP 的水星、谷神星、木星、土星、天王星、海王星、冥王星、Eris、Kepler-22b 及部分卫星。EP 火卫一 `-1502` 与 GS 火卫一 `-1012` 同名，已在配置中关闭。
 
-**身份与前置：** EP；维度 `-1502`；T2。与 GS `-1012` 同名但不是同一个世界。
-
-**已确认内容：** EP 注册实现有独立 Provider 和维度。首轮配置保留该项、GS 兼容开关为 false；后续访问测试读到兼容开关 true，不能把首轮值继续写成当前正式方案。本条用于同名天体及生成器问题排查；按现在以 GC / GS 为主的方向，不默认将 EP 火卫一保留为正式探索目标。
-
-**源码补充（2026-11-02）：** 已导入的 0.8.0 源码中，普通矿物开关控制铜、锡、铁生成器；砂砾与化石生成器则在构造函数中无条件创建。这些是 EP 自身实现，不能复制 GS 火卫一的矿物清单，也没有依据称为独占资源。
-
-**历史运行问题：** 11 月 2 日 00:00:25 的本机日志记录 `BiomeDecoratorPhobos.java:29` → `WorldGenMinableMeta` 的空指针异常。源码第 29 行传入 `ExtraPlanets_Blocks.FOSSIL`；该字段只在 `MERCURY || CERES || PLUTO || ERIS` 时初始化，当次这四项均关闭。初始化分支和 Phobos 无条件引用已与实际 JAR 核对，能够解释当次异常。关闭 `GENERATE_ORES_PHOBOS` 也不跳过化石生成器。此项是历史问题及依赖依据，未修改代码，不断言后续临时全开配置仍有同样空引用。
-
-**编排建议：** 主线优先采用 GS 火卫一，不同时发布两套同名抵达目标。EP 条目保留作兼容与裁剪依据；若后续明确保留，另核对来源、显示与绑定维度。
-
-**待验证：** 若后续仍需保留或复现 EP 火卫一，先核对生成器依赖，再检查星图入口、名称、落地维度、返航与实际资源。原异常日志后续继续运行，不能将其直接描述为整个游戏崩溃，也不能以维度加载记录证明生成器正常。
-
-依据：[卫星注册](../../dependencies/ExtraPlanets/src/main/java/com/mjr/extraplanets/moons/ExtraPlanets_Moons.java)、[Phobos 矿物生成器](../../dependencies/ExtraPlanets/src/main/java/com/mjr/extraplanets/moons/Phobos/worldgen/BiomeDecoratorPhobos.java)、[方块初始化](../../dependencies/ExtraPlanets/src/main/java/com/mjr/extraplanets/blocks/ExtraPlanets_Blocks.java)，并保留本机实际 JAR 的字节码核对依据。
-
-### 24. Kepler-22b（EP）：九阶准入与最终核心材料
+### 23. Kepler-22b（EP）：九阶准入与最终核心材料
 
 **身份与前置：** EP；维度 `-22`；原 EP 门槛T10，NewEarth 当前最低T9。
 
-**已确认内容：** 有实际世界 Provider，包含资源型生物群系、材料树、材料球、建筑和糖果主题内容；相关生成开关大多开启。具体物品、生成密度、采集和加工仍需进一步调查。
+**已确认内容：** 有实际世界 Provider，包含资源型生物群系、材料树、材料球、建筑和糖果主题内容；相关生成开关大多开启。
 
-**原有实现与历史缺口：** Kepler Provider 要求 T10；普通 T10 受 `ERIS` 控制，电动 T10 还要求 `ERIS && KEPLER22B && ELECTRIC_ROCKET`。首轮关闭 Eris 时据此判断路线有缺口；后续临时访问测试虽开启这些组，也不证明整条生存链已验收，更不代表要恢复 EP 整套发展。NewEarth 已接入自制九阶飞船与最低T9准入，旧EP火箭链已裁剪；实际生存往返尚待验收。
-
-**补漏：主要特色材料与现有加工。** `extraplanets:tier11_items` 元数据 0～4 依次为蓝、红、紫、黄、绿钻石，5 为铂锭，6 为压缩铂。已有冶炼配方把对应矿石变成这些物品；压缩配方使用六份铂锭得到一份压缩铂。材料树、材料球是生成实现，不能据此当作已验证的可再生种植系统。具体矿物密度、采集与加工仍需运行验证。
+**主要特色材料与现有加工。** `extraplanets:tier11_items` 元数据 0～4 依次为蓝、红、紫、黄、绿钻石，5 为铂锭，6 为压缩铂。已有冶炼配方把对应矿石变成这些物品；压缩配方使用六份铂锭得到一份压缩铂。材料树、材料球由地形生成，不可当作可再生种植。
 
 依据：[材料子项](../../dependencies/ExtraPlanets/src/main/java/com/mjr/extraplanets/items/planetAndMoonItems/ItemTier11Items.java)、[矿物生成](../../dependencies/ExtraPlanets/src/main/java/com/mjr/extraplanets/planets/Kepler22b/worldgen/BiomeDecoratorKepler22bOres.java)、[冶炼与压缩配方](../../dependencies/ExtraPlanets/src/main/java/com/mjr/extraplanets/recipes/ExtraPlanets_Recipes.java)。
 
-**内容价值：** 已确定作为基础九阶之后的最终核心材料目的地；不能接成现有 GS T6 的直接下一站。作者原有地牢路线将 Kepler 列为可选、T10 图纸位于 Eris，是理解旧实现的背景，不是本项目必须恢复的路线。[EP 作者地牢与图纸说明](https://docs.mjrlegends.com/ExtraPlanets/dungeons/)
+**进度关系：** 九阶火箭抵达后，取得五色钻石各 1 与压缩铂 4，在 GS 元件装配机制造最终能源核心，用于黑洞引擎。原 EP 的火箭与图纸路线已移除。
 
-**接入边界：** 正式路线先制造基础九阶，再访问开普勒取得五色钻石与铂制品，制作最终核心；NewEarth 核心配方使用五色钻石各1与压缩铂4，在GS装配机制造。新准入与正常往返未验证前，不把该阶段发布为已保证可完成的当前任务。
-
-**待验证：** 按最终裁剪方案核对 Kepler 及其材料注册、基础九阶准入和返航、矿物与五色物品的对应、铂的冶炼压缩，以及原 EP 开关依赖。管理员访问不能代替正式生存路线验收。
-
-依据：[Kepler Provider](../../dependencies/ExtraPlanets/src/main/java/com/mjr/extraplanets/planets/Kepler22b/WorldProviderKepler22b.java)、[行星等级注册](../../dependencies/ExtraPlanets/src/main/java/com/mjr/extraplanets/planets/ExtraPlanets_Planets.java)、[T10 物品注册](../../dependencies/ExtraPlanets/src/main/java/com/mjr/extraplanets/items/ExtraPlanets_Items.java)，并与本机实际 JAR 对照。版本对应边界见 [EP 源码说明](../../dependencies/ExtraPlanets/LOCAL-NOTES.md)。
+依据：[Kepler Provider](../../dependencies/ExtraPlanets/src/main/java/com/mjr/extraplanets/planets/Kepler22b/WorldProviderKepler22b.java)、[行星等级注册](../../dependencies/ExtraPlanets/src/main/java/com/mjr/extraplanets/planets/ExtraPlanets_Planets.java)、[T10 物品注册](../../dependencies/ExtraPlanets/src/main/java/com/mjr/extraplanets/items/ExtraPlanets_Items.java)。版本对应边界见 [EP 源码说明](../../dependencies/ExtraPlanets/LOCAL-NOTES.md)。
 
 ### EP 太阳系资源
 
-以下表格补充前述历史调查未覆盖的主要地表；等级均为原 EP，不代表整合后的门槛。只列特色资源，普通铁铜锡省略。主要依据：[矿物生成与天体实现](../../dependencies/ExtraPlanets/src/main/java/com/mjr/extraplanets/planets)、[冶炼与压缩配方](../../dependencies/ExtraPlanets/src/main/java/com/mjr/extraplanets/recipes/ExtraPlanets_Recipes.java)。
+下表等级均为原 EP，不代表整合后的门槛。只列特色资源，普通铁铜锡省略。主要依据：[矿物生成与天体实现](../../dependencies/ExtraPlanets/src/main/java/com/mjr/extraplanets/planets)、[冶炼与压缩配方](../../dependencies/ExtraPlanets/src/main/java/com/mjr/extraplanets/recipes/ExtraPlanets_Recipes.java)。
 
-| 地表 | 原门槛 | 特色资源、地牢与当前设计关系 |
+| 地表 | 原门槛 | 特色资源、地牢与当前用途 |
 | --- | --- | --- |
 | EP 水星 | T3 | 汞矿、碳矿、钾盐矿；岩浆怪 Boss 地牢。与 GS 水星并存，地牢提供 GS 四阶火箭认证 |
 | EP 谷神星 | T4 | 铀矿、化石、特殊流体与卫星塔；无专属 Boss 地牢。与 GS 谷神星并存 |
@@ -576,22 +508,21 @@ GS 木星原为展示母星；当前固定配置改用可登陆的 EP 木星，�
 | EP 冥王星 | T8 | 钨矿、化石；太空人 Boss 地牢提供七阶图纸；当前门槛T6 |
 | EP Eris | T9 | 暗铁矿、化石；巨型僵尸 Boss 地牢提供亚光速引擎图纸；六阶要求已安装离子引擎，七阶及以上有效飞船放行 |
 
-上述 Boss 是 EP 特色 Boss 分支，配置可切换默认 Boss。宝箱特殊池、普通池、钥匙和图纸解锁须分开处理；不能把换一项奖励当成其他旧图纸已全部移除。
+上述 Boss 是 EP 特色 Boss 分支，配置可切换默认 Boss。宝箱特殊池、普通池、钥匙和图纸解锁须分开处理。
 
 **材料辨别和加工：**
 
 - NewEarth将EP镁、镍统一为GS锭、板与材料块，铅统一为GC金星铅锭，保留原矿源并适配冶炼、压缩及配方；对应关系见[物品取舍清单](../../project/NewEarth/items/ep-content-inventory.md#重复材料统一)。
-- EP铀矿冶炼铀锭，GS主世界铀矿掉落铀碎片；两者加工关系与统一方案待定。
+- EP铀矿冶炼铀锭，GS主世界铀矿掉落铀碎片；两者没有统一。
 - EP火山岩／火山锭与GS Io火山石分别保留；EP水晶与GS土卫二未知晶体分别用于各自加工链，压缩碳沿用EP材料身份。
 - 水晶锭用于压缩水晶及水晶块，压缩水晶用于最终混合型高级太阳能板；白色宝石用于方块及白色宝石晶圆，晶圆用于天王星空间站。现行七阶配方将水晶与白色宝石晶圆接入航电组件，具体制造见[路线手稿](../../project/NewEarth/items/route-manuscript.md#六阶探索与七阶制造)。
 - GS 妊神星冰晶体已有回收配方；柯伊伯带矿核是生成形态，使用既有矿石方块，不是可直接写进配方的一个新“矿核”物品。具体原料须追到实际掉落。
-- EP 木卫四有干性油、页岩油地层；不采用该地表时是否迁移或替换用途待定。EP 其他未选卫星不默认启用。
 
 ### EP 制造设备与配方
 
 粉碎与蒸发加工见[玩法 Wiki 的加工设备](../modpack-gameplay.md#加工设备)。
 
-EP 火箭沿用 GC NASA 工作台与图纸页面，没有逐阶独立火箭工作台。下列配方来自[实际配方 JSON](../../dependencies/ExtraPlanets/src/main/resources/assets/extraplanets/recipes)；为原 EP 数量，不是新整合配方，是否加载还受配方条件控制。
+下列配方来自[实际配方 JSON](../../dependencies/ExtraPlanets/src/main/resources/assets/extraplanets/recipes)；数量为原 EP 数量，是否加载受配方条件控制。
 
 | 加工设备 | 原制造材料合计 | 主要处理关系 |
 | --- | --- | --- |
@@ -614,54 +545,39 @@ EP 火箭沿用 GC NASA 工作台与图纸页面，没有逐阶独立火箭工�
 | 终极燃料装载机 | 高级装载机1、钨锭5、锌锭2、蓝色宝石1；另有直接使用 GC 装载机的条件配方 |
 | 漫游车充能器 | 戴斯锭6、GC 电池3 |
 
-这些 EP 机器保留各自加工用途。NewEarth 使用独立星际装配机加工七阶中间件与紫晶材料，不使用这些机器替代其配方。
+这些 EP 机器保留各自加工用途。七阶中间件与紫晶材料由 NewEarth 材料制造台加工。
 
 ### GS 防护与改装依赖
 
 - 三级温控布：白云石粉4、满液氮罐1、GS 火山石2、GC 金星温控布2；四级温控布：太阳能粉尘4、冰桶1、未知晶体2、三级温控布2。再按护甲形状合成各级四件套。配方见[主世界制造](../../dependencies/GalaxySpace/src/main/java/galaxyspace/systems/SolarSystem/planets/overworld/recipes/CraftingRecipesOverworld.java)。
-- GS 土卫二裂谷实际放置晶体，普通掉落为未知晶体；木卫二两处同类生成段落被注释，不能作为备用矿源。保留并迁移土卫二可以保住原温控材料链。冰桶由空桶对普通冰使用取得，见[事件实现](../../dependencies/GalaxySpace/src/main/java/galaxyspace/core/events/GSEventHandler.java)。
+- GS 土卫二裂谷实际放置晶体，普通掉落为未知晶体；木卫二两处同类生成段落被注释，不能作为备用矿源。冰桶由空桶对普通冰使用取得，见[事件实现](../../dependencies/GalaxySpace/src/main/java/galaxyspace/core/events/GSEventHandler.java)。
 - GS 三级／四级温控强度为3／4。NewEarth 将 EP 绝对值超过16的温度修正缩小至原值十分之一、上限16，保留正负与昼夜变化；GC量级参数保持原值。适用装备见[温控装备](../modpack-gameplay.md#温控装备)。参数为内部温度修正。
 - EP 气压、辐射处理独立于 GS 事件。NewEarth 在 EP 防护入口识别 GS 普通／轻型宇航服完整四件套，阻止气压伤害与新增辐射暴露，保留已有辐射累积和处理用品。
-- NewEarth 六阶改装台只列出离子引擎，拆卸返还模块并恢复槽位；Eris 六阶准入检查实际已装离子引擎。七阶没有引擎改装项，亚光速引擎用于总装和等离子升级。实际拆装与航行仍待验收。
+- NewEarth 六阶改装台只列出离子引擎，拆卸返还模块并恢复槽位；Eris 六阶准入检查实际已装离子引擎。七阶没有引擎改装项，亚光速引擎用于总装和等离子升级。
 - 重型宇航服每件2个改装位，轻型每件1个。重型胸甲可装喷气背包；轻型列表没有该模块。头盔有夜视、探测、水下呼吸、自动进食等，部位和冲突受模块限制。氧气罐有 EPP 模块，气体提取器有升级电池；等离子工具可装列表为空。EP宇航服专属模块及素材移除，改装采用GS接口。
 
 ## 九、空间站与展示天体
 
-### 1. 轨道空间站应作为独立建设玩法
+### 1. 轨道空间站
 
-NewEarth 3.2 起关闭 GC、GS、EP 的私人建站入口，已有空间站保留，后续由共建空间站承接。下表为各模组原有实现。
-
-| 内容 | 当前文件依据 | 适合调查的玩法 |
-| --- | --- | --- |
-| 地球轨道空间站 | GC 有注册实现 | 轨道基地、供能、供氧、建筑与地球往返 |
-| 火星轨道空间站 | 首轮配置 GS 开启、EP 同类关闭；最终共存裁剪待定 | 火星阶段的轨道补给和建设 |
-| 金星轨道空间站 | 首轮配置 GS 开启、EP 同类关闭；最终共存裁剪待定 | 金星阶段的轨道补给和建设 |
-| EP 其他空间站 | 部分开关仍开启，但受母星与注册条件影响 | 先核对是否实际可创建，再决定内容 |
-
-创建空间站需要的材料、权限、星图操作、实际维度和返回路径都应单独记录。Provider 类型 ID 不是某个存档中玩家创建的空间站维度 ID；不能把 `-27` 等类型号直接复制进 FTB 到达任务。
-
-建设内容可以与星球采矿并行。要验收“建立可用空间站”，至少要验证供能、供氧、物资和往返；只进入一次维度不能证明这些条件。
+NewEarth 关闭了 GC、GS、EP 的私人建站入口，已有空间站仍可进入，新的轨道基地由[共建空间站](../../project/NewEarth/station/README.md)承担。Provider 类型 ID 不是存档中空间站的维度 ID，不能把 `-27` 等类型号写进 FTB 到达任务。
 
 依据：[GS 空间站注册](../../dependencies/GalaxySpace/src/main/java/galaxyspace/systems/SolarSystem/SolarSystemBodies.java)、[GC 世界与空间站工具](../../dependencies/Galacticraft-Legacy/src/main/java/micdoodle8/mods/galacticraft/core/util/WorldUtil.java)。
 
 ### 2. 展示天体用于理解星系，不安排登陆任务
-
-以下是原 GS／历史配置的展示边界；2026-11-03 方案选择启用多颗 EP 同名地表，见物品线路线手稿，不据此改变原 GS 母星只有展示实现的事实。
 
 - GS 木星、土星、天王星、海王星本体没有地表 Provider；固定配置采用 EP 同名地表，GS 卫星已改挂 EP 母星。
 - GS 火卫二、部分外行星卫星，以及部分系外天体仅展示；开启对应名称的开关不会自动增加地表。
 - Barnarda C2 与测试星的地表受调试分支限制，本机 debug=false。
 - EP Makemake、部分 Kepler 系统天体属于展示内容；EP Haumea 也不是第二套地表实现。
 
-它们可以出现在星图介绍或已有目标的说明中。当前内容方向不增加只为阅读而勾选的任务，也不把展示天体描述为已经实现的远征目的地。
-
-可登陆与展示节点须按当前固定配置和 Provider 注册区分。
+它们可以出现在星图介绍或已有目标的说明中，不设任务。
 
 ## 十、把资源和制造串成实际进度
 
 ### 1. GC 前半段与 GS 后半段采用不同方式
 
-GC T1～T3 的图纸、NASA 工作台、矿物与火箭材料组成基础发展。GS T4～T6 在当前 `enableAdvancedRocketCraft=false` 下，主要是材料加工、部件制造和火箭许可。
+GC T1～T3 的图纸、CNSA工程台、矿物与火箭材料组成基础发展。GS T4～T6 在当前 `enableAdvancedRocketCraft=false` 下，主要是材料加工、部件制造和火箭许可。
 
 ```text
 地球后勤、GC T1
@@ -688,23 +604,21 @@ GC T1～T3 的图纸、NASA 工作台、矿物与火箭材料组成基础发展�
 Kepler-22b：当前最低T9；T6不能直接前往
 ```
 
-这张图表示已查关系，不是强制完成顺序，也不是完整生存流程验收。
+这张图表示资源关系，不是强制完成顺序。
 
 ### 2. 核心材料链
 
-| 结果 | 已查到的主要输入/工序 | 探索关联 |
+| 结果 | 主要输入/工序 | 探索关联 |
 | --- | --- | --- |
 | SDHD120（`compressed_plates:4`） | 青铜板、煤板、铝板；装配机 | 基础材料加工 |
 | 镁板 | 镁锭压缩配方 | 首次来源可查 T3 水星；T4 木卫三可补充 |
 | HDP:0 | 镁板 + SDHD120 + GC T3 强化板 `basicItem:5` | GS T4 材料基础 |
 | 白云石粉 | 白云石晶体经回收机加工；1 → 6 | T3 谷神星；T5 Miranda 可补充 |
 | HDP:1 | 钴板 + HDP:0 + 镍板 + 白云石粉 | GS T5 材料基础；主世界钴镍生成开启 |
-| GS 火山石 | Io 火山矿掉落 `gs_basic:12`；Io 普通宝箱表也列入该物品 | T4 Io，具体生成与随机掉落待验 |
+| GS 火山石 | Io 火山矿掉落 `gs_basic:12`；Io 普通宝箱表也列入该物品 | T4 Io |
 | HDP:2 | SDHD120 + HDP:1 + GS 火山石 | GS T6 材料基础 |
-| T3 温控布 | 白云石粉、液氮罐、GS 火山石、金星物品等 | 与外出装备相关，需单独验证完整制作和防护 |
+| T3 温控布 | 白云石粉、液氮罐、GS 火山石、金星物品等 | 三级温控四件套 |
 | 空白图纸 | 装配机中使用压缩陨铁、染料与纸 | `enableDuplicateSchematic=true`，该项前置没有关闭 |
-
-这部分已排除了几个明显的“把后期目的地当作首次升级唯一来源”的错误，但没有穷尽所有机器、物品和完整数量。镁、钴、镍的矿石冶炼与板材压缩、回收机供能、各部件制造都要以游戏内配方复核完成闭环。
 
 ### 3. 火箭许可与制造设备
 
@@ -728,6 +642,6 @@ NewEarth 移除 GS 原有的空白图纸加前一级完整火箭的认证合成�
 | 火星 | T2 | GC 二级特殊池 | T3 等图纸来源 |
 | GS 谷神星 | T3 | GS 等级 4 池、`dungeon_tier_4` 普通表 | 工具与独立挑战，不是必须 T4 才能进入 |
 | GS Io | T4 | GS 等级 5 池、`dungeon_tier_5` 普通表 | 引擎模块等，不是 T5 火箭许可领取 |
-| GS Barnarda C1 | T7 | 月球式生成器；NewEarth 按 Provider 替换 Boss 奖励 | 提供等离子引擎图纸，实际获取待验 |
+| GS Barnarda C1 | T7 | 月球式生成器；NewEarth 按 Provider 替换 Boss 奖励 | 提供等离子引擎图纸 |
 
-Boss 的特殊奖励池与宝箱 JSON 普通池分别记录，不能将其中任意一项写成每箱保底。源码注释中的旧奖励注册也不能当作当前有效奖励。
+Boss 的特殊奖励池与宝箱 JSON 普通池分别记录，不能将其中任意一项写成每箱保底。

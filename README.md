@@ -53,11 +53,11 @@ python3 tools/build.py --target all
 > [!NOTE]
 > 首次构建需要联网下载工具、依赖并处理 Minecraft 开发类库。已安装的游戏实例与这套开发缓存分开管理；缓存默认位于用户目录的 `.gradle/`，后续构建会复用。
 
-成功后，按命令打印的 `Built:` 路径取包。GSLC 当前为 1.4.9；FTB 文件名以 `project/FTB/gradle.properties` 中的 `mod_version` 为准，不以本文的本机安装版本推定：
+成功后，按命令打印的 `Built:` 路径取包。版本号分别来自 `project/GSLC/version.txt`、`project/FTB/gradle.properties` 和 `project/NewEarth/gradle.properties`：
 
 ```text
 build/libs/
-├── GSLaunchCompat-1.4.9.jar
+├── GSLaunchCompat-<version>.jar
 ├── FTBQuests-<mod_version>.jar
 └── NewEarth-<mod_version>.jar
 ```
@@ -71,7 +71,7 @@ build/libs/
 | `py -3 tools/build.py` | 默认构建 GSLC，保持原有用法 |
 | `py -3 tools/build.py --target gslc` | 只构建 GSLC |
 | `py -3 tools/build.py --target ftbquests` | 只构建 FTB Quests |
-| `py -3 tools/build.py --target newearth` | 只构建 NewEarth，自动运行七阶与太阳系隔离检查 |
+| `py -3 tools/build.py --target newearth` | 只构建 NewEarth，并运行自带检查 |
 | `py -3 tools/build.py --target newearth-server` | 构建独立的服务端无人暂停补丁并运行专项检查，客户端不安装 |
 | `py -3 tools/build.py --target saplanting` | 构建落苗生根服务端修复 |
 | `py -3 tools/build.py --target updater` | 在 Windows 上编译玩家更新器，不需要 JDK |
@@ -83,7 +83,6 @@ build/libs/
 ```powershell
 py -3 tools/build.py --target all --offline
 ```
-
 
 推送到 `main` 后，GitHub 自动测试、构建三个模组并更新测试服，见[测试服自动更新](tools/updater/README.md#测试服自动更新)。只改 `.md` 时不触发。
 

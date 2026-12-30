@@ -1,9 +1,8 @@
 # 整合包依赖与配置
 
-下表以更新器分发给玩家的模组为准。NewEarth 一行是仓库当前构建的版本，玩家版本见[版本说明](../project/NewEarth/RELEASES.md)中标记 Stable 的最新一节。终章的依赖和安装方式见[终章维度](../project/NewEarth/dimension/README.md#安装与使用)。
+下表以更新器分发给玩家的模组为准。NewEarth 和 FTB Quests 是仓库当前构建的版本，NewEarth 的玩家版本见[版本说明](../project/NewEarth/RELEASES.md)中标记 Stable 的最新一节。终章的依赖和安装方式见[终章维度](../project/NewEarth/dimension/README.md#安装与使用)。
 
 ## 模组清单
-
 
 | 模组 | 文件 | 说明 |
 | --- | --- | --- |
@@ -57,6 +56,6 @@
 
 固定太阳系组合由 `ExtraPlanets.cfg` 与 `GalaxySpace/dimensions.conf` 共同定义；NewEarth 启动时校验，不自动重写。OTG 预设覆盖和客户端光影参数随 `NewEarth-BiomeBundle-<版本>.zip` 分发。
 
-## 服务器存档副本
+## 服务器存档备份
 
-正式服务器每 6 小时在实例内的 `backups/` 生成一份 `world-日期-时间.tar.gz`，保留最近 12 份。归档前先将世界保存到磁盘，归档结束后恢复世界自动保存。运行记录见 `backups/backup.log`。
+备份频率、保留份数和恢复步骤见[存档管理](../project/NewEarth/server/README.md#存档管理)。

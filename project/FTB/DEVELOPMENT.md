@@ -1,5 +1,4 @@
-# 1.12.2 开发环境
-
+# FTB 开发环境
 
 ## 工具版本
 
@@ -9,7 +8,7 @@
 - Forge：`1.12.2-14.23.5.2784`。
 - MCP mappings：`snapshot_20180814`。
 
-在本目录（主仓库的 `project/FTB` 子目录）打开 PowerShell。当前电脑已安装的 JDK 可这样选择；其他电脑请改为实际路径。变量只影响当前终端：
+在本目录（主仓库的 `project/FTB` 子目录）打开 PowerShell。JDK 路径按实际安装位置填写，变量只影响当前终端：
 
 ```powershell
 $env:JAVA_HOME = 'C:\Program Files\Java\jdk1.8.0_8u202_x64'
@@ -29,7 +28,7 @@ py -3 tools/build.py --target ftbquests
 
 如需直接调用 Gradle，在本子目录执行 `./gradlew`（Windows 使用 `.\gradlew.bat`），任务为 `build`。子项目原生输出在本目录的 `build/libs/`，包括模组 JAR 和对应版本的 `-sources.jar` 源码包。
 
-设置 `BUILD_NUMBER` 时版本会追加构建编号，统一入口会复制对应版本的模组包。完整用法、环境准备和测试流程见主仓库 [README](../../README.md)。编译成功后，仍需在独立的游戏实例中验证运行行为。
+设置 `BUILD_NUMBER` 时版本会追加构建编号，统一入口会复制对应版本的模组包。完整用法、环境准备和测试流程见主仓库 [README](../../README.md)。
 
 ## 旧依赖兼容修复
 
@@ -50,7 +49,7 @@ py -3 tools/build.py --target ftbquests
 
 ## 任务功能与数据位置
 
-以下依据仓库当前源码，供配置任务与后续适配时查阅；不代表已在整合包中配置或完成游戏验收。
+以下依据仓库源码，供配置任务与适配时查阅。
 
 | 内容 | 当前实现 |
 | --- | --- |
@@ -71,10 +70,11 @@ py -3 tools/build.py --target ftbquests
 
 1. 退出游戏或停服，备份实际使用的任务定义目录和存档；确认 `questfile` 游戏规则及 PackMode 没有切到其他目录。
 2. 修改章节、任务和索引。增加章节时，同时维护 `chapters/index.snbt`；保留既有 UID、全局设置与奖励表。不要用空模板覆盖已有目录。
-3. 重启后检查日志中实际加载目录、章节和任务数量，再打开任务书核对布局与条件。以[现行太阳系配置](quest-config/solar-system/README.md)核对，不再部署旧小样。
+3. 重启后检查日志中实际加载目录、章节和任务数量，再打开任务书核对布局与条件。以[现行太阳系配置](quest-config/solar-system/README.md)核对。
 4. 验证物品检测、到达检测、共享进度及退出重进；正式修改时保持节点 ID 稳定。修改完成目标可能影响既有进度，任务定义备份与团队进度备份都应保留。
 
-当前任务按[定稿表](ftb-quest-content.md)维护，尚未采用的目标见[暂缓内容](ftb-quest-manuscript.md)；不新增任务奖励，不用普通物品或维度检测冒充设备运行、当地采集或完整返航。
+当前任务按[定稿表](ftb-quest-content.md)维护，不设置的目标见[暂缓内容](ftb-quest-manuscript.md)；不新增任务奖励，不用普通物品或维度检测冒充设备运行、当地采集或完整返航。
+
 源码入口：
 
 - [Quest](src/main/java/com/feed_the_beast/ftbquests/quest/Quest.java)：布局、前置和完成关系。
