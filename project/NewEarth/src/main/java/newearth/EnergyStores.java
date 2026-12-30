@@ -78,4 +78,13 @@ public final class EnergyStores {
     public static float pull(EnergyStorage storage, float amount, boolean inverted) {
         return storage.extractEnergyGC(amount, !inverted);
     }
+
+    /** Targets 2.5 and 11 million gJ over a clear Overworld day. EP still applies its output cap. */
+    public static int scaleSolarGeneration(int generated, int tier) {
+        return Math.round(generated * (tier == 1 ? 4.19F : 9.12F));
+    }
+
+    public static void restoreSolarTier(EnergyStorageTile panel, int metadata) {
+        panel.setTierGC(metadata < 4 ? 1 : 2);
+    }
 }

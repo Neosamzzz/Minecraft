@@ -214,7 +214,7 @@ EP铀锭与GS铀碎片没有统一。EP水晶与GS未知晶体、EP火山锭与G
 | --- | --- | --- |
 | `REFINERY_ADVANCED`、`REFINERY_ULTIMATE` | 保留 | GC精炼功能升级；制造材料包含钯、锌 |
 | `OXYGEN_COMPRESSOR_ADVANCED`、`OXYGEN_COMPRESSOR_ULTIMATE` | 保留 | 每个字段含 meta0压缩、meta1解压，承担基地供氧补给 |
-| `SOLAR_PANEL` | 保留 | meta0混合、meta1终极；承担供电，原配方使用镁／水晶 |
+| `SOLAR_PANEL` | 提高发电量 | 物品元数据 0 为混合型，4 为最终混合型。主世界晴天无遮挡时，一天分别约产出 250 万和 1,100 万 gJ。配方仍使用压缩镁／压缩水晶。 |
 | `FUEL_LOADER_ADVANCED`、`FUEL_LOADER_ULTIMATE` | 保留 | 承担燃料装载 |
 | `BASIC_SMASHER` | 保留 | 原注册配方：钾盐矿→3碎片；不等于支持多原料合金 |
 | `BASIC_SOLAR_EVAPORTATION_CHAMBER` | 保留 | 原注册配方：12钾盐碎片→1钾；同样有独立配方表 |
