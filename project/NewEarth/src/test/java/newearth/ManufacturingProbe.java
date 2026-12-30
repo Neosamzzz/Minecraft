@@ -30,6 +30,7 @@ public final class ManufacturingProbe {
         checks += newearth.outpost.OutpostProbe.run();
         checks += newearth.scout.ScoutProbe.run();
         checks += FlightPackProbe.run(newearth.scout.ScoutProbe.WORLD);
+        checks += SuitEnchantingProbe.run(newearth.scout.ScoutProbe.WORLD);
         stationHandlers();
         fullOutput();
         trapdoor();
@@ -730,6 +731,7 @@ public final class ManufacturingProbe {
         Set<String> required=new HashSet<>(Arrays.asList("micdoodle8.mods.galacticraft.core.entities.EntitySkeletonBoss","galaxyspace.core.prefab.items.rockets.ItemTier6Rocket","galaxyspace.core.prefab.entities.EntityTier6Rocket","galaxyspace.systems.SolarSystem.moons.io.entities.EntityBossGhast"));
         required.add("micdoodle8.mods.galacticraft.core.entities.EntityBossBase");
         required.add("galaxyspace.core.events.GSEventHandler");
+        required.add("galaxyspace.systems.SolarSystem.planets.overworld.items.armor.ItemSpaceSuit");
         Map<String,Set<String>> fields=new HashMap<>();int bosses=0;
         for(File file:directory.listFiles((dir,name)->name.endsWith(".jar"))) try(JarFile jar=new JarFile(file)) {
             for(Enumeration<JarEntry> entries=jar.entries();entries.hasMoreElements();) {

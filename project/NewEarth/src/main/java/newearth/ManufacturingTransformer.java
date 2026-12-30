@@ -17,9 +17,19 @@ public final class ManufacturingTransformer implements IClassTransformer, Opcode
         boolean rocket="galaxyspace.core.prefab.entities.EntityTier6Rocket".equals(n);
         boolean table="galaxyspace.systems.SolarSystem.planets.overworld.gui.GuiModificationTable".equals(n);
         boolean consume="galaxyspace.core.events.GSEventHandler".equals(n);
-        if(!(boss||bossBase||item||rocket||table||consume)) return bytes;
+        boolean suit="galaxyspace.systems.SolarSystem.planets.overworld.items.armor.ItemSpaceSuit".equals(n);
+        if(!(boss||bossBase||item||rocket||table||consume||suit)) return bytes;
         ClassNode c=new ClassNode();new ClassReader(bytes).accept(c,0);int changes=0;
         for(MethodNode m:c.methods) {
+            if(suit) {
+                boolean book=m.name.equals("isBookEnchantable") && m.desc.equals("(Lnet/minecraft/item/ItemStack;Lnet/minecraft/item/ItemStack;)Z");
+                if(book || m.name.equals("canApplyAtEnchantingTable") && m.desc.equals("(Lnet/minecraft/item/ItemStack;Lnet/minecraft/enchantment/Enchantment;)Z")) {
+                    m.instructions.clear();m.tryCatchBlocks.clear();if(m.localVariables!=null)m.localVariables.clear();
+                    m.instructions.add(new VarInsnNode(ALOAD,1));m.instructions.add(new VarInsnNode(ALOAD,2));
+                    m.instructions.add(new MethodInsnNode(INVOKESTATIC,"newearth/SuitEnchanting",book?"acceptsBook":"accepts",m.desc,false));
+                    m.instructions.add(new InsnNode(IRETURN));changes++;
+                }
+            }
             // The modification table eats a whole jetpack. Empty its storage before that happens.
             if(consume && m.name.equals("consumeItemStack") && m.desc.equals("(Lnet/minecraft/inventory/IInventory;Lnet/minecraft/item/ItemStack;)Z")) {
                 InsnList hook=new InsnList();hook.add(new VarInsnNode(ALOAD,0));hook.add(new VarInsnNode(ALOAD,1));
@@ -87,6 +97,7 @@ public final class ManufacturingTransformer implements IClassTransformer, Opcode
             }
         }
         if(table && changes==0) return bytes;
+        if(suit && changes!=2) throw new IllegalStateException("GS suit enchanting changed: "+changes);
         if(!boss && changes==0) throw new IllegalStateException("Missing manufacturing hooks: "+n);
         if(changes==0) return bytes;
         ClassWriter w=new ClassWriter(ClassWriter.COMPUTE_MAXS);c.accept(w);return w.toByteArray();

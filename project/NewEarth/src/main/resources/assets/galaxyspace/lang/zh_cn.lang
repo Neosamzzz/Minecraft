@@ -57,5 +57,5 @@ tile.adv_electric_compressor.name=高级压缩机（GS）
 tile.phobos_desh_ore.name=火卫一戴斯矿石
 tile.rocket_assembler.desc=用CNSA工程台里制作的零件来组装火箭。
 gui.message.need_advanced_lp.desc=只能在高级发射台发射
-gui.spacesuit.desc.light=抵御恒星辐射。四件穿齐后，也能防护气压伤害。
-gui.spacesuit.desc.heavy=抵御恒星辐射。四件穿齐后，也能防护气压伤害。电量比轻型更大。
+gui.spacesuit.desc.light=抵御恒星辐射。四件穿齐后，也能防护气压伤害。可在铁砧上用附魔书附魔。
+gui.spacesuit.desc.heavy=抵御恒星辐射。四件穿齐后，也能防护气压伤害。电量比轻型更大。可在铁砧上用附魔书附魔。
