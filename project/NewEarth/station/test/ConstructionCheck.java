@@ -62,7 +62,8 @@ final class ConstructionCheck {
         }
         LOG.info("ELIGIBLE {} landed surfaces", supported);
         check(LiftSite.FRAME.size() == 160 && new HashSet<>(LiftSite.FRAME).size() == 160, "Bad frame");
-        check(StationBill.LINES.size() == 94 && Arrays.equals(StationBill.BY_GRADE, new int[]{16192,55289,147}),
+        check(StationBill.LINES.size() == 135 && Arrays.equals(StationBill.BY_GRADE, new int[]{16256,55153,219})
+                && Arrays.equals(StationBill.TOTAL, new int[]{16987,8126,4818,8321,5809,8197,9750,9620,71628}),
                 "Wrong total " + Arrays.toString(StationBill.BY_GRADE));
         int entries = 0;
         List<ItemStack> outputs = new ArrayList<>(FurnaceRecipes.instance().getSmeltingList().values());
@@ -101,13 +102,23 @@ final class ConstructionCheck {
                 check(scratch.accept(icon, z, false) == 0, "Overpayment " + line.key);
             }
         }
-        check(entries == 241 && scratch.complete(), "Bill not settled");
+        check(entries == 552 && scratch.complete(), "Bill not settled");
         StationBill copy = new StationBill();
         copy.load(scratch.save());
         check(copy.complete(), "Ledger roundtrip");
         StationBill paid = new StationBill();
         paid.settle();
         check(paid.complete() && Arrays.equals(paid.amounts, scratch.amounts), "Paid station owes again");
+        // A reduction in one zone must not discard credit or let another item use it.
+        StationBill.Line stone = StationBill.LINES.get(0);
+        net.minecraft.nbt.NBTTagCompound old = scratch.save();
+        old.getCompoundTag(stone.key).setInteger(StationBill.ZONE[0], stone.need[0] + 15);
+        old.getCompoundTag(stone.key).setInteger(StationBill.ZONE[1], stone.need[1] - 10);
+        copy.load(old);
+        check(copy.complete(), "Surplus not reassigned");
+        copy.load(copy.save());
+        check(copy.complete() && copy.save().getCompoundTag(stone.key).getInteger("Surplus") == 5,
+                "Surplus lost or duplicated");
         IRecipe recipe = ForgeRegistries.RECIPES.getValue(LiftBlocks.base.getRegistryName());
         check(recipe != null && recipe.getRecipeOutput().getCount() == 4
                 && recipe.getRecipeOutput().getCount() * 40 == LiftSite.FRAME.size(), "Frame recipe");
@@ -291,9 +302,14 @@ final class ConstructionCheck {
                 && p.inventory.getStackInSlot(17).getCount() == 4, "Wrong inventory debit");
         IItemHandler input = handler(p.getServerWorld(), centre.add(5, 0, 8));
         check(input.extractItem(0, 1, false).isEmpty(), "Engineering payments cannot be withdrawn");
-        for (int i = 0; i < 62; i++)
+        for (int i = 0; i < 126; i++)
             check(input.insertItem(0, new ItemStack(Blocks.STONE, 64), false).isEmpty(), "Bulk stone");
         input.insertItem(0, new ItemStack(Blocks.STONE, 57), false);
+        // Leave 64 redstone and 16 gold for the shift-click and hopper checks.
+        for (int i = 0; i < 7; i++)
+            check(input.insertItem(0, new ItemStack(Items.REDSTONE, 64), false).isEmpty(), "Bulk redstone");
+        check(input.insertItem(0, new ItemStack(Items.GOLD_INGOT, 64), false).isEmpty(), "Bulk gold");
+        check(input.insertItem(0, new ItemStack(Items.GOLD_INGOT, 48), false).isEmpty(), "Remaining gold");
         ItemStack batch = new ItemStack(Blocks.STONE, 10);
         check(input.insertItem(0, batch, true).getCount() == 3 && batch.getCount() == 10,
                 "Pipe simulation changed the source or overestimated the remaining capacity");

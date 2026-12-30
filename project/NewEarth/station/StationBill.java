@@ -110,6 +110,8 @@ final class StationBill {
     }
 
     final int[] amounts = new int[LINES.size() * ZONES];
+    // Keep surplus from an older manifest on disk, outside the current progress gauge.
+    private final int[] surplus = new int[LINES.size()];
 
     // Simulation and mutation take exactly the same path. Never use a value sent by the client.
     int accept(ItemStack stack, int zone, boolean simulate) {
@@ -150,6 +152,8 @@ final class StationBill {
         NBTTagCompound root = new NBTTagCompound();
         for (Line line : LINES) {
             NBTTagCompound counts = new NBTTagCompound();
+            int spare = surplus[line.offset / ZONES];
+            if (spare > 0) counts.setInteger("Surplus", spare);
             for (int z = 0; z < ZONES; z++) {
                 int n = amounts[line.offset + z];
                 if (n > 0) counts.setInteger(ZONE[z], n);
@@ -167,8 +171,19 @@ final class StationBill {
     void load(NBTTagCompound root) {
         for (Line line : LINES) {
             NBTTagCompound counts = root.getCompoundTag(line.key);
-            for (int z = 0; z < ZONES; z++)
-                amounts[line.offset + z] = Math.min(line.need[z], Math.max(0, counts.getInteger(ZONE[z])));
+            int spare = Math.max(0, counts.getInteger("Surplus"));
+            for (int z = 0; z < ZONES; z++) {
+                int paid = Math.max(0, counts.getInteger(ZONE[z]));
+                amounts[line.offset + z] = Math.min(line.need[z], paid);
+                spare += paid - amounts[line.offset + z];
+            }
+            // Preserve the original zone first, then credit only matching items elsewhere.
+            for (int z = 0; z < ZONES && spare > 0; z++) {
+                int credit = Math.min(spare, line.need[z] - amounts[line.offset + z]);
+                amounts[line.offset + z] += credit;
+                spare -= credit;
+            }
+            surplus[line.offset / ZONES] = spare;
         }
     }
 }
