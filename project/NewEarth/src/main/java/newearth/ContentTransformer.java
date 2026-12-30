@@ -10,6 +10,8 @@ import org.objectweb.asm.tree.*;
 public final class ContentTransformer implements IClassTransformer, Opcodes {
     public byte[] transform(String name, String transformedName, byte[] bytes) {
         if (bytes == null) return null;
+        if ("com.feed_the_beast.mods.ftbultimine.shape.BlockMatcher".equals(transformedName))
+            return matchPlanetVariants(bytes);
         if ("appeng.items.materials.ItemMaterial".equals(transformedName)) return filterAe2Materials(bytes);
         if ("appeng.bootstrap.ItemDefinitionBuilder".equals(transformedName)) return filterAe2ItemDefinitions(bytes);
         // All upstream processing recipes belong to the retired material chain or its machines.
@@ -289,6 +291,28 @@ public final class ContentTransformer implements IClassTransformer, Opcodes {
         ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_MAXS);
         node.accept(writer);
         return writer.toByteArray();
+    }
+
+    private static byte[] matchPlanetVariants(byte[] bytes) {
+        ClassNode node = new ClassNode();
+        new ClassReader(bytes).accept(node, 0);
+        String state = "Lnet/minecraft/block/state/IBlockState;";
+        // Ultimine 1202.3.5 MATCH only. Leave its stone, redstone and plant matchers intact.
+        for (MethodNode method : node.methods) {
+            if (!method.name.equals("lambda$static$0") || !method.desc.equals("(" + state + state + ")Z")) continue;
+            method.instructions.clear();
+            method.tryCatchBlocks.clear();
+            if (method.localVariables != null) method.localVariables.clear();
+            method.instructions.add(new VarInsnNode(ALOAD, 0));
+            method.instructions.add(new VarInsnNode(ALOAD, 1));
+            method.instructions.add(new MethodInsnNode(INVOKESTATIC, "newearth/ContentPruning",
+                    "matchesVein", method.desc, false));
+            method.instructions.add(new InsnNode(IRETURN));
+            ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+            node.accept(writer);
+            return writer.toByteArray();
+        }
+        throw new IllegalStateException("Unsupported Ultimine BlockMatcher");
     }
 
     private static byte[] disableBooleanMethod(byte[] bytes, String name, String descriptor) {

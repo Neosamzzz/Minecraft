@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import net.minecraft.block.Block;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.item.Item;
 import micdoodle8.mods.galacticraft.api.recipe.CompressorRecipes;
@@ -23,6 +24,21 @@ import net.minecraftforge.registries.IForgeRegistryModifiable;
 @Mod.EventBusSubscriber(modid = NewEarth.MOD_ID)
 public final class ContentPruning {
     private ContentPruning() { }
+
+    public static boolean matchesVein(IBlockState origin, IBlockState candidate) {
+        if (origin == candidate) return true;
+        Block block = origin.getBlock();
+        if (block != candidate.getBlock()) return false;
+        // These terrain blocks share one ID across rock, ores and building materials.
+        String type = block.getClass().getName();
+        if (type.startsWith("com.mjr.extraplanets.blocks.planetAndMoonBlocks.BlockBasic")
+                || type.equals("micdoodle8.mods.galacticraft.core.blocks.BlockBasicMoon")
+                || type.equals("micdoodle8.mods.galacticraft.planets.mars.blocks.BlockBasicMars")
+                || type.equals("micdoodle8.mods.galacticraft.planets.venus.blocks.BlockBasicVenus")) {
+            return block.getMetaFromState(origin) == block.getMetaFromState(candidate);
+        }
+        return true;
+    }
 
     public static boolean retiredItem(String name) {
         if (name.equals("ingot_lead") || name.equals("tier6_items")) return true;
