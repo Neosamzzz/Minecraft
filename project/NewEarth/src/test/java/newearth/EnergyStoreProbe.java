@@ -117,6 +117,7 @@ public final class EnergyStoreProbe {
             for (float solar : new float[] {0, 20, 500, 1500}) for (float need : new float[] {0, 100, 1000}) loop(first, stores, solar, need);
         series();
         forgeEnergy();
+        modern();
         return checks;
     }
 
@@ -196,6 +197,46 @@ public final class EnergyStoreProbe {
                 && store.extractEnergy(EnumFacing.EAST, 500, false) == 500 && store.getEnergyStoredGC() < left, "RF output follows the same rule");
     }
 
+    private static void modern() {
+        EnergyStorageTile store = new galaxyspace.systems.SolarSystem.planets.overworld.tile.TileEntityModernStorageModule();
+        check(store.getTierGC() == 2 && store.storage.getCapacityGC() == 5500000 && store.storage.getMaxExtract() == 2000,
+                "The modern store supplies tier 2 power with its old capacity and output");
+    }
+
+    /** The other gas fuels and EP's two shading angles, as shipped. */
+    private static void generators(File[] jars) throws Exception {
+        String recipes = "galaxyspace.systems.SolarSystem.planets.overworld.recipes.CraftingRecipesOverworld";
+        String solar = "com.mjr.extraplanets.tileEntities.machines.TileEntitySolar";
+        int found = 0;
+        for (File file : jars) try (JarFile jar = new JarFile(file)) {
+            for (String name : Arrays.asList(recipes, solar)) {
+                JarEntry entry = jar.getJarEntry(name.replace('.', '/') + ".class");
+                if (entry == null) continue;
+                found++;
+                ClassNode node = new ClassNode();
+                try (InputStream in = jar.getInputStream(entry)) {
+                    new ClassReader(new EnergyStoreTransformer().transform(name, name, read(in))).accept(node, ClassReader.EXPAND_FRAMES);
+                }
+                List<Integer> drains = new ArrayList<>();
+                int divided = 0;
+                for (MethodNode method : node.methods) {
+                    if ((method.access & (Opcodes.ACC_ABSTRACT | Opcodes.ACC_NATIVE)) != 0) continue;
+                    new Analyzer<BasicValue>(new BasicVerifier()).analyze(node.name, method);
+                    for (AbstractInsnNode step : method.instructions.toArray()) {
+                        if (step.getOpcode() == Opcodes.DDIV && step.getPrevious() instanceof LdcInsnNode) divided++;
+                        if (!(step instanceof MethodInsnNode) || !((MethodInsnNode) step).name.equals("registerNewFuel")
+                                || !((MethodInsnNode) step).owner.endsWith("/TileEntityGasGenerator")) continue;
+                        AbstractInsnNode drain = step.getPrevious();
+                        drains.add(drain instanceof IntInsnNode ? ((IntInsnNode) drain).operand : drain.getOpcode() - Opcodes.ICONST_0);
+                    }
+                }
+                if (name.equals(recipes)) check(drains.equals(Arrays.asList(1, 18, 3)), "Only hydrogen burns faster: " + drains);
+                else check(divided == 2, "The ultimate panel looks for shade towards the sun");
+            }
+        }
+        check(found == 2, "GS fuels and the EP panel are found");
+    }
+
     private static void installed() throws Exception {
         String directory = System.getenv("NEWEARTH_RUNTIME_MODS");
         File[] jars = directory == null ? null : new File(directory).listFiles((folder, name) -> name.endsWith(".jar"));
@@ -221,6 +262,7 @@ public final class EnergyStoreProbe {
             }
         }
         check(found == TARGETS.size(), "Every installed energy store class is found: " + found);
+        generators(jars);
     }
 
     /** Every installed class with energy text accepts its patch, and GC prints FE. */

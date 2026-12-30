@@ -13,18 +13,23 @@ public final class EnergyStoreTransformer implements IClassTransformer, Opcodes 
     private static final String SOURCE = "micdoodle8.mods.galacticraft.core.energy.tile.TileBaseUniversalElectricalSource";
     private static final String EMITTER = SOURCE + "$ForgeEmitter";
     private static final String EP_SOLAR = "com.mjr.extraplanets.tileEntities.machines.TileEntitySolar";
+    private static final String GS_RECIPES = "galaxyspace.systems.SolarSystem.planets.overworld.recipes.CraftingRecipesOverworld";
 
     @Override public byte[] transform(String name, String transformedName, byte[] bytes) {
         boolean store = MODULE.equals(transformedName) || MODERN.equals(transformedName);
         boolean source = SOURCE.equals(transformedName), emitter = EMITTER.equals(transformedName);
-        boolean solar = EP_SOLAR.equals(transformedName);
-        if (bytes == null || !(store || source || emitter || solar)) return bytes;
+        boolean solar = EP_SOLAR.equals(transformedName), fuels = GS_RECIPES.equals(transformedName);
+        if (bytes == null || !(store || source || emitter || solar || fuels)) return bytes;
         ClassNode node = new ClassNode(); new ClassReader(bytes).accept(node, 0);
         if (solar) {
             scaleSolarGeneration(node);
             restoreSolarTier(node);
+            aimSolarShading(node);
+        } else if (fuels) {
+            burnMoreHydrogen(node);
         } else {
             patchStorage(node, transformedName, store, source, emitter);
+            if (MODERN.equals(transformedName)) raiseModernTier(node);
         }
         ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_MAXS); node.accept(writer); return writer.toByteArray();
     }
@@ -63,6 +68,45 @@ public final class EnergyStoreTransformer implements IClassTransformer, Opcodes 
             return;
         }
         throw new IllegalStateException("ExtraPlanets solar generation method changed");
+    }
+
+    /** EP multiplied by 180/pi where it meant to divide, so the ultimate panel looked for shade in random directions. */
+    private static void aimSolarShading(ClassNode node) {
+        int changes = 0;
+        for (MethodNode method : node.methods) for (AbstractInsnNode step : method.instructions.toArray()) {
+            if (step.getOpcode() != DMUL || !(step.getPrevious() instanceof LdcInsnNode)
+                    || !((LdcInsnNode) step.getPrevious()).cst.equals(180D / Math.PI)) continue;
+            method.instructions.set(step, new InsnNode(DDIV)); changes++;
+        }
+        if (changes != 2) throw new IllegalStateException("ExtraPlanets solar shading changed");
+    }
+
+    /** Electrolysed water used to return 4.4 times the power spent. At 18 mB instead of 3 the loop runs at a loss. */
+    private static void burnMoreHydrogen(ClassNode node) {
+        int changes = 0;
+        for (MethodNode method : node.methods) {
+            Object fluid = null;
+            for (AbstractInsnNode step : method.instructions.toArray()) {
+                if (step instanceof LdcInsnNode && ((LdcInsnNode) step).cst instanceof String) fluid = ((LdcInsnNode) step).cst;
+                else if (step instanceof FieldInsnNode) fluid = null;
+                if (!(step instanceof MethodInsnNode) || !((MethodInsnNode) step).name.equals("registerNewFuel")) continue;
+                if ("hydrogen".equals(fluid) && ((MethodInsnNode) step).owner.endsWith("/TileEntityGasGenerator") && step.getPrevious().getOpcode() == ICONST_3) {
+                    method.instructions.set(step.getPrevious(), new IntInsnNode(BIPUSH, 18)); changes++;
+                }
+                fluid = null;
+            }
+        }
+        if (changes != 1) throw new IllegalStateException("GalaxySpace hydrogen fuel changed");
+    }
+
+    /** GS leaves its largest store at tier 1. Capacity and output still follow the original tier number. */
+    private static void raiseModernTier(ClassNode node) {
+        int changes = 0;
+        for (MethodNode method : node.methods) for (AbstractInsnNode step : method.instructions.toArray()) {
+            if (!(step instanceof MethodInsnNode) || !((MethodInsnNode) step).name.equals("setTierGC") || step.getPrevious().getOpcode() != ILOAD) continue;
+            method.instructions.set(step.getPrevious(), new InsnNode(ICONST_2)); changes++;
+        }
+        if (changes != 1) throw new IllegalStateException("GalaxySpace modern storage tier changed");
     }
 
     private static void patchStorage(ClassNode node, String transformedName, boolean store, boolean source, boolean emitter) {
