@@ -1,0 +1,21 @@
+{
+  "title": "充电中",
+  "description": "能源动力区交齐材料",
+  "icon": "galacticraftcore:machine_tiered 1 8",
+  "x": 7.03553,
+  "y": 0.78553,
+  "text": [
+    "最远要用到五阶材料。"
+  ],
+  "optional": false,
+  "tasks": [
+    {
+      "uid": "6a22002d",
+      "title": "能源动力区交齐材料",
+      "type": "ftbquests:newearth_station",
+      "goal": "zone3"
+    }
+  ],
+  "size": 1.15,
+  "shape": "circle"
+}

@@ -1,0 +1,21 @@
+{
+  "title": "平地起高楼",
+  "description": "建成第一座太空电梯",
+  "icon": "stationvisit:lift_base 1 0",
+  "x": 3.5,
+  "y": 5.5,
+  "text": [
+    "登陆过的星球都能建。成型后在大厅的终端交料，漏斗和管道也能送。"
+  ],
+  "optional": false,
+  "tasks": [
+    {
+      "uid": "6a220029",
+      "title": "建成第一座太空电梯",
+      "type": "ftbquests:newearth_station",
+      "goal": "lift"
+    }
+  ],
+  "size": 1.5,
+  "shape": "square"
+}

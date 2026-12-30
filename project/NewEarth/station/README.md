@@ -72,7 +72,7 @@
 - **离港与驳接**　每次换星先关接驳门、松开驳接臂，井体向下脱离。姿态推进器先工作，主推进器随后点火，抵达前熄火，再由姿态推进器完成对接。这些都算在上述总时长内。途中改回原停靠点会原路返回。接驳井观察窗向下能看到井体与驳接臂，主推进器大厅能看到供能线路逐段亮起，跃迁前走廊的白色灯带转蓝。输入 `/nejump dock` 可预览同星球换梯，8 秒完成，行星保持不变。样站只有地球一座电梯，停靠其他星球时下方没有井体。在地面大厅内输入 `/nejump hall`，投影台会用约 96 秒依次演示停靠、等待、同星球换梯和往返另一颗星球，标签注明「模拟」，不会移动空间站。样站的星图桌跟随窗景选择，标签同样注明「模拟」，输入 `/nejump chart` 可补看 10 秒等待出发。未安装终章地形时仍可预览特拉尔斯-9 的窗景，中席投影仪会熄灭。离开指挥廊时不强制加载该区块，返回后更新投影。私人投影仪可独立设置。
 - **站内升降**　站到 2×2 的 GC 液压平台中央，跳跃上行、潜行下行。较长的井道有中继平台，继续按住对应键即可。从电梯接驳廊沿检修通道乘到 Y65 稳定环，出井右转，换乘相邻的主轴平台到 Y145 中央大厅。大厅两侧还有通往指挥廊的楼梯。
 - **设备**　空手右键配电箱、监测仪和导航信标。两道联锁气闸外侧可空手潜行右键 GC 控制器，过渡间使用联锁面板。样本馆陈列三件可取出的示例，其他柜位可自行布置。九类机器的接线和操作详见[基地与轨道设备](../items/README.md#基地与轨道设备)。
-- **保留改造**　首次启动只在新建的 `NE_DoubleRing` 中装入站体。再次启动从存档继续，包括机器、库存与玩家建造。已有 3.2 样站更新照明和渲染时，退出游戏后将旧本体和附加包一起换成 `mods/NewEarth-StationPreview-3.3.1.jar`，保留原有 `saves`。新模板请用另一个空白预览实例查看。不要把预览包安装进正式存档或服务器。
+- **保留改造**　首次启动只在新建的 `NE_DoubleRing` 中装入站体。再次启动从存档继续，包括机器、库存与玩家建造。已有 3.2 样站更新照明和渲染时，退出游戏后将旧本体和附加包一起换成 `mods/NewEarth-StationPreview-4.0.jar`，保留原有 `saves`。新模板请用另一个空白预览实例查看。不要把预览包安装进正式存档或服务器。
 
 ### 短程换乘
 
@@ -145,7 +145,7 @@
 
 ## 构建
 
-**生存建站**　在根目录执行 `python tools/build.py --target newearth`。客户端和服务端各安装一份 `build/libs/NewEarth-3.3.1.jar`，无需启动参数。移除旧版 NewEarth、StationSurvival 和 StationPreview，保留存档。`station.air` 由站体布局导出，和 `station.orb`、`station.rooms` 一同打包。
+**生存建站**　在根目录执行 `python tools/build.py --target newearth`。客户端和服务端各安装一份 `build/libs/NewEarth-4.0.jar`，无需启动参数。移除旧版 NewEarth、StationSurvival 和 StationPreview，保留存档。`station.air` 由站体布局导出，和 `station.orb`、`station.rooms` 一同打包。
 
 ### 独立预览包
 
@@ -156,7 +156,7 @@ py -3 -B project/NewEarth/station/build.py
 .\dependencies\GalaxySpace\gradlew.bat -p project/NewEarth stationPreview
 ```
 
-第一条可单独检查选材、布局、气密边界、步行可达性、换乘距离、导览位置、建造和飞行净空，生成 `build/checks/newearth/station/station.orb`。第二条也会生成布局，输出 `build/libs/NewEarth-StationPreview-3.3.1.jar`。[earth-limb.jpg](earth-limb.jpg) 是电梯原型生成的海洋地球下半球全景，随独立预览包分发。其余天体按各自的地平线、表面与大气生成独立全景，沿用 GC 星空、太阳和旋转方向。停靠土星时的环另用倾斜环面绘制，卫星天空中的母星为单独生成的带透明底圆盘。所有天体都只表现轨道景观，不读取地表存档。
+第一条可单独检查选材、布局、气密边界、步行可达性、换乘距离、导览位置、建造和飞行净空，生成 `build/checks/newearth/station/station.orb`。第二条也会生成布局，输出 `build/libs/NewEarth-StationPreview-4.0.jar`。[earth-limb.jpg](earth-limb.jpg) 是电梯原型生成的海洋地球下半球全景，随独立预览包分发。其余天体按各自的地平线、表面与大气生成独立全景，沿用 GC 星空、太阳和旋转方向。停靠土星时的环另用倾斜环面绘制，卫星天空中的母星为单独生成的带透明底圆盘。所有天体都只表现轨道景观，不读取地表存档。
 
 [lift.mesh](lift.mesh) 取自地面电梯原型，内含 15 张材质和 12 组客梯、井体及舱门网格。[地面站](LiftTerminal.java)使用游戏内方块生成，[轿厢与井体](LiftRenderer.java)随站点和行程绘制。预览包不注册额外维度。旧版预览档没有电梯记录，加载时不会补建地面站或替换井下结构。
 

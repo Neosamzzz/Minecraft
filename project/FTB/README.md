@@ -15,10 +15,10 @@
 - `enabled=false` 并重启可恢复原有入口和权限规则，但不会自动把已归队的玩家迁回原队。上线前应备份服务器存档。
 ## 任务内容
 
-任务配置位于 `quest-config/solar-system/normal/`：十章、83 个公开目标，终章在正式降落后揭示；另有 16 项旧定义与 1 项隐藏落地条件，无奖励。
+任务配置位于 `quest-config/solar-system/normal/`：十一章、98 个公开目标，终章在正式降落后揭示；另有 16 项旧定义与 1 项隐藏落地条件，无奖励。
 
 - [任务定稿](ftb-quest-content.md)：采用的文字、目标和编排。
-- [暂缓内容](ftb-quest-manuscript.md)：尚未采用的空间站、返航等目标。
+- [暂缓内容](ftb-quest-manuscript.md)：尚未采用的返航等目标。
 - [关键行星节点](../NewEarth/items/route-manuscript.md#关键行星节点ftb-任务编写参考)：各阶段的探索目标、资源用途与图纸解锁，供任务编写参考。
 - [物品核对](quest-item-notes.md)：任务选材与获取条件。
 - [配置安装](quest-config/solar-system/README.md)。

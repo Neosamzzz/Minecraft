@@ -1,0 +1,21 @@
+{
+  "title": "请勿占用泊位",
+  "description": "航天港区交齐材料",
+  "icon": "galacticraftplanets:mars_machine 1 8",
+  "x": -1.5,
+  "y": -2.75,
+  "text": [
+    "最远要用到四阶材料。"
+  ],
+  "optional": false,
+  "tasks": [
+    {
+      "uid": "6a220030",
+      "title": "航天港区交齐材料",
+      "type": "ftbquests:newearth_station",
+      "goal": "zone6"
+    }
+  ],
+  "size": 1.15,
+  "shape": "circle"
+}

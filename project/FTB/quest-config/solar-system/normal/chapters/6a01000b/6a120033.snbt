@@ -1,0 +1,21 @@
+{
+  "title": "一步登天",
+  "description": "抵达空间站",
+  "icon": "minecraft:ladder 1 0",
+  "x": 3.5,
+  "y": 3.65,
+  "text": [
+    "坐太空电梯约 45 秒到站。站内可以脱下宇航服，出舱前记得穿好。"
+  ],
+  "optional": false,
+  "tasks": [
+    {
+      "uid": "6a220033",
+      "title": "抵达空间站",
+      "type": "ftbquests:newearth_station",
+      "goal": "aboard"
+    }
+  ],
+  "size": 1.3,
+  "shape": "diamond"
+}

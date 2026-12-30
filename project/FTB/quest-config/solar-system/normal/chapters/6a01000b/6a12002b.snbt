@@ -1,0 +1,21 @@
+{
+  "title": "上上下下",
+  "description": "中央交通区交齐材料",
+  "icon": "galacticraftcore:air_lock_frame 1 1",
+  "x": 7.03553,
+  "y": -6.28553,
+  "text": [
+    "最远要用到三阶材料。"
+  ],
+  "optional": false,
+  "tasks": [
+    {
+      "uid": "6a22002b",
+      "title": "中央交通区交齐材料",
+      "type": "ftbquests:newearth_station",
+      "goal": "zone1"
+    }
+  ],
+  "size": 1.15,
+  "shape": "circle"
+}

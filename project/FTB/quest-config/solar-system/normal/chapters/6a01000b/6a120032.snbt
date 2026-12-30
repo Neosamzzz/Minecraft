@@ -1,0 +1,21 @@
+{
+  "title": "通天塔",
+  "description": "双环空间站竣工",
+  "icon": "newearth:planet_projector 1 0",
+  "x": 3.5,
+  "y": -2.75,
+  "text": [
+    "八个区全部交齐，空间站就会自动建成。全服共用这一座。"
+  ],
+  "optional": false,
+  "tasks": [
+    {
+      "uid": "6a220032",
+      "title": "双环空间站竣工",
+      "type": "ftbquests:newearth_station",
+      "goal": "built"
+    }
+  ],
+  "size": 2.2,
+  "shape": "hexagon"
+}

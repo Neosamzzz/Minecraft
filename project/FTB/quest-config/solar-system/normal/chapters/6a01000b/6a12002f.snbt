@@ -1,0 +1,21 @@
+{
+  "title": "拎包入住",
+  "description": "生态居住区交齐材料",
+  "icon": "galacticraftplanets:mars_machine 1 4",
+  "x": -0.03553,
+  "y": 0.78553,
+  "text": [
+    "最远要用到三阶材料。"
+  ],
+  "optional": false,
+  "tasks": [
+    {
+      "uid": "6a22002f",
+      "title": "生态居住区交齐材料",
+      "type": "ftbquests:newearth_station",
+      "goal": "zone5"
+    }
+  ],
+  "size": 1.15,
+  "shape": "circle"
+}

@@ -12,6 +12,7 @@ public class FTBQuestsTasks
 	public static TaskType XP;
 	public static TaskType DIMENSION;
 	public static TaskType NEWEARTH_ARRIVAL;
+	public static TaskType NEWEARTH_STATION;
 	public static TaskType STAT;
 	public static TaskType KILL;
 	public static TaskType LOCATION;

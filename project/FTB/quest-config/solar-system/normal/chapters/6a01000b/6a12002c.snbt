@@ -1,0 +1,21 @@
+{
+  "title": "休斯敦，收到请回答",
+  "description": "指挥通信区交齐材料",
+  "icon": "galacticraftcore:dishbase 1 0",
+  "x": 8.5,
+  "y": -2.75,
+  "text": [
+    "最远要用到四阶材料。"
+  ],
+  "optional": false,
+  "tasks": [
+    {
+      "uid": "6a22002c",
+      "title": "指挥通信区交齐材料",
+      "type": "ftbquests:newearth_station",
+      "goal": "zone2"
+    }
+  ],
+  "size": 1.15,
+  "shape": "circle"
+}

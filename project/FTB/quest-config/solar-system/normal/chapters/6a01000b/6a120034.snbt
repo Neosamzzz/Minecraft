@@ -1,0 +1,21 @@
+{
+  "title": "自驾游",
+  "description": "驾驶飞行器抵达空间站",
+  "icon": "newearth:packed_scout 1 0",
+  "x": 10.2,
+  "y": 5.6,
+  "text": [
+    "装好五阶飞行改装，一直按住空格往上飞。只有空间站停靠的星球能上去。"
+  ],
+  "optional": false,
+  "tasks": [
+    {
+      "uid": "6a220034",
+      "title": "驾驶飞行器抵达空间站",
+      "type": "ftbquests:newearth_station",
+      "goal": "flight"
+    }
+  ],
+  "size": 1.3,
+  "shape": "diamond"
+}

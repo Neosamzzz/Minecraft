@@ -6,7 +6,7 @@
 
 - [项目约定](../AGENTS.md)与[目录和构建产物](project-layout.md)规定改动范围、存档保护与文件归属。
 - [构建、安装和固定配置](../README.md#快速开始)适用于整合包交付。只查游玩操作可直接读[玩法 Wiki](modpack-gameplay.md)。
-- 涉及 NewEarth 时，从[开发入口](../project/NewEarth/README.md#开发入口)区分正式功能、独立样站与后续设计。
+- 涉及 NewEarth 时，从[开发入口](../project/NewEarth/README.md#开发入口)区分正式功能、独立参观档与后续设计。
 
 ## 二级 · 按任务进入模块
 

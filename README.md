@@ -6,7 +6,7 @@
 | --- | --- |
 | [GSLC](project/GSLC/README.md) | 发射控制兼容、遥感、地图与时钟 |
 | [FTB](project/FTB/README.md) | 公共团队与任务书 |
-| [NewEarth](project/NewEarth/README.md) | 太阳系、系外制造、载具、基地设备、终章与独立空间站样站 |
+| [NewEarth](project/NewEarth/README.md) | 太阳系、系外制造、载具、基地设备、终章、太空电梯与共建空间站 |
 | [Saplanting](project/Saplanting/README.md) | 落苗生根 1.12.2 服务端兼容修复 |
 
 [分级文档索引](docs/README.md) · [整合包玩法 Wiki](docs/modpack-gameplay.md) · [NewEarth 开发入口](project/NewEarth/README.md#开发入口)

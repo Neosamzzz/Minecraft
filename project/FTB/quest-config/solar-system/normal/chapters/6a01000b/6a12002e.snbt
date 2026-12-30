@@ -1,0 +1,21 @@
+{
+  "title": "深呼吸",
+  "description": "生命维持区交齐材料",
+  "icon": "galacticraftcore:sealer 1 0",
+  "x": 3.5,
+  "y": 2.25,
+  "text": [
+    "最远要用到五阶材料。"
+  ],
+  "optional": false,
+  "tasks": [
+    {
+      "uid": "6a22002e",
+      "title": "生命维持区交齐材料",
+      "type": "ftbquests:newearth_station",
+      "goal": "zone4"
+    }
+  ],
+  "size": 1.15,
+  "shape": "circle"
+}

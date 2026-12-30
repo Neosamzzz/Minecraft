@@ -1,0 +1,21 @@
+{
+  "title": "搬家",
+  "description": "让空间站停靠地球以外的星球",
+  "icon": "minecraft:compass 1 0",
+  "x": -9.0,
+  "y": -3.4,
+  "text": [
+    "整座站一起走，站里的人和东西都不用动。"
+  ],
+  "optional": false,
+  "tasks": [
+    {
+      "uid": "6a220036",
+      "title": "让空间站停靠地球以外的星球",
+      "type": "ftbquests:newearth_station",
+      "goal": "away"
+    }
+  ],
+  "size": 1.35,
+  "shape": "diamond"
+}

@@ -1,0 +1,21 @@
+{
+  "title": "连锁店",
+  "description": "建成第二座太空电梯",
+  "icon": "stationvisit:lift_base 1 0",
+  "x": -9.875,
+  "y": 5.5,
+  "text": [
+    "每座电梯都有自己的货舱。空间站同时只停一座。"
+  ],
+  "optional": false,
+  "tasks": [
+    {
+      "uid": "6a220035",
+      "title": "建成第二座太空电梯",
+      "type": "ftbquests:newearth_station",
+      "goal": "lifts"
+    }
+  ],
+  "size": 1.35,
+  "shape": "square"
+}
