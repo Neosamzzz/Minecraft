@@ -146,7 +146,7 @@ tile.newearth.disassembly_station.tip=Takes apart Tier 7, 9 and 10 rockets.
 tile.newearth.disassembly_station.detail=Put the rocket in the right slot. Parts, engine and schematic or control panel return to their own slots, which must be empty or able to stack the same item.
 
 item.newearth.final_energy_core.name=Final Energy Core
-item.newearth.final_energy_core.detail=Made in the assembly machine from five coloured diamonds and platinum plates. Upgrades the plasma engine to the black hole engine.
+item.newearth.final_energy_core.detail=Consumes the assembly machine, five coloured diamonds and four platinum plates. Collect the core where the machine stood. Upgrades the plasma engine to the black hole engine.
 item.wafer.diamond_wafer.name=Amethyst Wafer
 item.newearth.amethyst_wafer.name=Amethyst Wafer
 item.newearth.amethyst_wafer.desc=Made from an amethyst ingot in the circuit fabricator, used for amethyst components.

@@ -40,9 +40,12 @@ public final class NewEarth {
             newearth.scout.RideClient.register();
             newearth.client.FlightPackClient.register();
             newearth.client.RocketRenderer.register();
+            newearth.client.CollapseRenderer.register();
             newearth.client.DrawerAutoRefill.register();
             if(net.minecraftforge.fml.common.Loader.isModLoaded("jei"))newearth.client.DrawerTransferJei.register();
         }
+        EntityRegistry.registerModEntity(new net.minecraft.util.ResourceLocation(MOD_ID, "core_collapse"),
+            CoreCollapse.class, "core_collapse", 4, this, 80, 10, false);
         // Register T9/T10 multi-seat rocket entities
         EntityRegistry.registerModEntity(new net.minecraft.util.ResourceLocation(MOD_ID, "tier7_rocket"),
             EntityTier7Rocket.class, "tier7_rocket", 2, this, 256, 1, true);

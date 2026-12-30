@@ -141,7 +141,7 @@ tile.newearth.disassembly_station.tip=拆解七阶、九阶和十阶火箭。
 tile.newearth.disassembly_station.detail=将火箭放入右侧格子，部件、引擎、图纸或控制面板会返还到对应格子。这些格子需留空，或能够叠放相同物品。
 
 item.newearth.final_energy_core.name=最终能源核心
-item.newearth.final_energy_core.detail=在元件装配机中使用五种彩色钻石和铂板制造，用于将等离子引擎升级为黑洞引擎。
+item.newearth.final_energy_core.detail=制造会消耗元件装配机，完成后在原地拾取。使用五种彩色钻石和铂板制造，用于将等离子引擎升级为黑洞引擎。
 item.wafer.diamond_wafer.name=紫晶晶圆
 item.newearth.amethyst_wafer.name=紫晶晶圆
 item.newearth.amethyst_wafer.desc=在元件制造台中以紫晶锭、树脂等材料制成，用于制作紫晶复合组件。
