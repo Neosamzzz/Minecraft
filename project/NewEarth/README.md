@@ -77,6 +77,8 @@ $env:NEWEARTH_RUNTIME_MODS = '<游戏实例>/mods'
 
 ### 九阶和十阶火箭外观
 
+基地设备、装配站和羊毛制造机的方块贴图以 Galacticraft Legacy 的机器贴图为底重绘。原贴图 Copyright (c) 2022 Team Galacticraft，采用 [MIT 许可](../../dependencies/Galacticraft-Legacy/LICENSE)。
+
 [发现号机身](src/main/resources/assets/newearth/models/discovery.obj)改编自史密森尼国家航空航天博物馆的 [Discovery OV-103（A20120325000，CC0）](https://3d.si.edu/object/3d/orbiter-space-shuttle-ov-103-discovery:d8c636ce-4ebc-11ea-b77f-2e728ce88125)。以馆方[外部扫描模型](https://smithsonian-open-access.s3.amazonaws.com/3d/d8c636ce-4ebc-11ea-b77f-2e728ce88125/resources/Orbiter_Space_Shuttle_OV-103_Discovery-150k-4096.glb)为基础简化机身，重制起落架、轮舱门和两套引擎。[九阶涂装](src/main/resources/assets/newearth/textures/items/tier9_rocket.png)配三联等离子喷口，[十阶涂装](src/main/resources/assets/newearth/textures/items/tier10_rocket.png)配黑洞引擎。构建直接打包 OBJ、同名 MTL 和贴图，无需 Blender 或原始扫描文件。
 
 七、九、十阶手持沿用 GC 原版火箭的第一、第三人称姿势。旧存档中的火箭直接显示新外观，无需回收重放。关闭 GC 飞船粒子会隐藏光弧和尾焰。
