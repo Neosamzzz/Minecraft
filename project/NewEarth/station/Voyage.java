@@ -17,6 +17,8 @@ final class Voyage {
 
     /** The world in the windows, and the one the server is heading for. */
     OrbitSurface shown, target;
+    /** The world this move started from. The windows forget it halfway. */
+    OrbitSurface from;
     Stage stage = Stage.DOCKED;
     Route route = Route.LEG;
     /** The fraction of this stage that has passed. A recalled station runs it backwards. */
@@ -27,7 +29,7 @@ final class Voyage {
     /** Main engine, attitude thrusters and blue corridor strips, 0 to 1. They need time to follow a changed plan. */
     double thrust, jets, alert;
 
-    Voyage(OrbitSurface berth) { shown = target = berth; }
+    Voyage(OrbitSurface berth) { shown = target = from = berth; }
 
     /** Where a station is that left this many seconds ago, for a crew member who joins on the way. */
     static Voyage resume(OrbitSurface from, OrbitSurface to, boolean jumps, double elapsed) {
@@ -68,6 +70,7 @@ final class Voyage {
     private void begin(Stage next, double at) {
         stage = next;
         part = at;
+        if (next == Stage.RELEASE || next == Stage.DEPART) from = shown;
         jump = next == Stage.JUMP ? new WarpCurve() : null;
         jumping = 0;
         leaving = -1;

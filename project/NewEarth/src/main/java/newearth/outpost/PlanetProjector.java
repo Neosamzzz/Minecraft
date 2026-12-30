@@ -19,6 +19,9 @@ public final class PlanetProjector extends ConsoleTile {
     int dimension;
     boolean enabled = true;
 
+    /** False after the crew switched it off. */
+    public boolean lit() { return enabled; }
+
     static String key(int id) {
         if (id == 0) return "overworld";
         CelestialBody body = GalaxyRegistry.getCelestialBodyFromDimensionID(id);

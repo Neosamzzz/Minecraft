@@ -119,9 +119,11 @@ final class DisplayArt {
     /** Only the values visible on the panels cross the wire. No chunk tickets. */
     public static final class Readings implements net.minecraftforge.fml.common.network.simpleimpl.IMessage {
         private String west = OFF, east = OFF, storage = OFF, drives = OFF, processors = OFF;
+        private boolean chartReplaced;
         @Override public void toBytes(io.netty.buffer.ByteBuf buf) {
             for (String text : new String[]{west, east, storage, drives, processors})
                 net.minecraftforge.fml.common.network.ByteBufUtils.writeUTF8String(buf, text);
+            buf.writeBoolean(chartReplaced);
         }
         @Override public void fromBytes(io.netty.buffer.ByteBuf buf) {
             west = net.minecraftforge.fml.common.network.ByteBufUtils.readUTF8String(buf);
@@ -129,11 +131,13 @@ final class DisplayArt {
             storage = net.minecraftforge.fml.common.network.ByteBufUtils.readUTF8String(buf);
             drives = net.minecraftforge.fml.common.network.ByteBufUtils.readUTF8String(buf);
             processors = net.minecraftforge.fml.common.network.ByteBufUtils.readUTF8String(buf);
+            chartReplaced = buf.readBoolean();
         }
 
         private static final ResourceLocation DRIVE_BLOCK = new ResourceLocation("appliedenergistics2:drive");
         private static final ResourceLocation CPU_BLOCK = new ResourceLocation("appliedenergistics2:crafting_monitor");
         void sample(WorldServer world) {
+            chartReplaced = StationOrbit.chartReplaced;
             west = bay(world, -38);
             east = bay(world, 38);
             drives = disks(world);
@@ -203,6 +207,7 @@ final class DisplayArt {
         storage = data.storage;
         drives = data.drives;
         processors = data.processors;
+        ChartProjection.replaced = data.chartReplaced;
     }
 
     private void fill(Color c, int x, int y, int w, int h) {

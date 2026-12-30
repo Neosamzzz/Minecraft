@@ -26,10 +26,10 @@ import newearth.client.WarpCurve;
  * It only reads what the server reports. Without a report there is no station in the picture.
  */
 final class RouteProjection {
-    private static final int SEA = 0x47ddd8, ICE = 0xb1eeff, LIVE = 0xffb04a, STEEL = 0xa9c4d4, HOME = 0xffc861;
+    static final int SEA = 0x47ddd8, ICE = 0xb1eeff, LIVE = 0xffb04a, STEEL = 0xa9c4d4, HOME = 0xffc861;
     /** Radii of a globe from its surface to the top of a connected shaft, and to a station that has let go. */
-    private static final double SHAFT = .72, LIFT = .22;
-    private static final int COUNTDOWN = 200;
+    static final double SHAFT = .72, LIFT = .22;
+    static final int COUNTDOWN = 200;
 
     // The halls in one dimension share their world, so they also share this state.
     private static Object report;
@@ -86,7 +86,7 @@ final class RouteProjection {
         arrived = -99;
     }
 
-    private static boolean same(LiftSite a, LiftSite b) {
+    static boolean same(LiftSite a, LiftSite b) {
         return a != null && b != null && a.dimension == b.dimension && a.centre.equals(b.centre);
     }
 
@@ -112,7 +112,10 @@ final class RouteProjection {
     }
 
     private static Map<OrbitSurface, double[]> worlds(double now) {
-        double t = OrbitalLift.ease((now - changed) / 1.1);
+        return blend(from, to, OrbitalLift.ease((now - changed) / 1.1));
+    }
+
+    static Map<OrbitSurface, double[]> blend(Map<OrbitSurface, double[]> from, Map<OrbitSurface, double[]> to, double t) {
         if (t >= 1) return to;
         Map<OrbitSurface, double[]> map = new EnumMap<>(OrbitSurface.class);
         for (OrbitSurface w : OrbitSurface.values()) {
@@ -130,7 +133,9 @@ final class RouteProjection {
     }
 
     /** Elevators keep their true bearings from each other. Distances are drawn closer together. */
-    static double[] bearing(LiftSite site) {
+    static double[] bearing(LiftSite site) { return bearing(site, sites); }
+
+    static double[] bearing(LiftSite site, List<LiftSite> sites) {
         double x = 0, z = 0, far = 0;
         int n = 0;
         for (LiftSite s : sites) if (s.dimension == site.dimension) {
@@ -148,8 +153,9 @@ final class RouteProjection {
     }
 
     /** How far along the route the station is, from 0 to 1. */
-    static double along() {
-        if (voyage == null) return 0;
+    static double along() { return voyage == null ? 0 : along(voyage); }
+
+    static double along(Voyage voyage) {
         if (voyage.route == Voyage.Route.SHIFT) return voyage.slide();
         boolean far = voyage.route == Voyage.Route.CROSSING;
         double half = far ? .40 : .5, p = voyage.part;
@@ -166,20 +172,25 @@ final class RouteProjection {
     static double[] place(Map<OrbitSurface, double[]> worlds, double u, double lift) {
         LiftSite origin = sites.get(0);
         double[] n = bearing(origin), c = worlds.get(origin.planet);
-        if (target == null || u <= 0) return berth(c, n, lift);
-        double[] m = bearing(target), d = worlds.get(target.planet);
-        if (u >= 1) return berth(d, m, lift);
+        if (target == null) return berth(c, n, lift, 0);
+        return place(c, n, worlds.get(target.planet), bearing(target), u, lift, .55, 0);
+    }
+
+    /** From bearing n on world c to bearing m on world d. The route leaves and arrives upright and bends by the given rise. */
+    static double[] place(double[] c, double[] n, double[] d, double[] m, double u, double lift, double rise, double least) {
+        if (u <= 0) return berth(c, n, lift, least);
+        if (u >= 1) return berth(d, m, lift, least);
         double[] out = new double[7];
-        if (origin.planet == target.planet) {
+        if (c == d) {
             double dot = Math.max(-1, Math.min(1, n[0] * m[0] + n[1] * m[1] + n[2] * m[2])), a = Math.acos(dot);
             double p = a < 1e-3 ? 1 - u : Math.sin((1 - u) * a) / Math.sin(a), q = a < 1e-3 ? u : Math.sin(u * a) / Math.sin(a);
             double[] up = {n[0] * p + m[0] * q, n[1] * p + m[1] * q, n[2] * p + m[2] * q};
-            return berth(c, up, lift + .12 * Math.sin(Math.PI * u));
+            return berth(c, up, lift + .12 * Math.sin(Math.PI * u), least);
         }
-        double[] a = berth(c, n, lift), b = berth(d, m, lift);
+        double[] a = berth(c, n, lift, least), b = berth(d, m, lift, least);
         double v = 1 - u, length = 0;
         for (int i = 0; i < 3; i++) {
-            out[i] = v * v * v * a[i] + 3 * v * v * u * (a[i] + n[i] * .55) + 3 * v * u * u * (b[i] + m[i] * .55) + u * u * u * b[i];
+            out[i] = v * v * v * a[i] + 3 * v * v * u * (a[i] + n[i] * rise) + 3 * v * u * u * (b[i] + m[i] * rise) + u * u * u * b[i];
             out[3 + i] = v * n[i] + u * m[i];
             length += out[3 + i] * out[3 + i];
         }
@@ -188,14 +199,15 @@ final class RouteProjection {
         return out;
     }
 
-    private static double[] berth(double[] c, double[] n, double lift) {
+    /** The station is never drawn smaller than the given size, or it would vanish over a little world. */
+    private static double[] berth(double[] c, double[] n, double lift, double least) {
         double far = c[3] * (1 + SHAFT + lift);
-        return new double[]{c[0] + n[0] * far, c[1] + n[1] * far, c[2] + n[2] * far, n[0], n[1], n[2], c[3] * .56};
+        return new double[]{c[0] + n[0] * far, c[1] + n[1] * far, c[2] + n[2] * far, n[0], n[1], n[2], Math.max(least, c[3] * .56)};
     }
 
-    private static double lift() {
-        return voyage == null ? 0 : LIFT * Math.min(1, voyage.gap() / 26);
-    }
+    private static double lift() { return voyage == null ? 0 : lift(voyage); }
+
+    static double lift(Voyage voyage) { return LIFT * Math.min(1, voyage.gap() / 26); }
 
     /** The station right now, for the picture and for its check. */
     static double[] station(double now) { return place(worlds(now), along(), lift()); }
@@ -264,7 +276,7 @@ final class RouteProjection {
     }
 
     /** Three jaws around the top of a shaft. Closed they form one ring. */
-    private static void collar(BufferBuilder b, Frame f, double y, double latch, boolean live) {
+    static void collar(BufferBuilder b, Frame f, double y, double latch, boolean live) {
         double r = .085 + .10 * (1 - latch), span = Math.PI / 3 * (.62 + .38 * latch);
         int rgb = latch > .98 ? 0x5ff0c8 : live ? LIVE : 0x6f8796;
         for (int jaw = 0; jaw < 3; jaw++) for (int i = 0; i < 6; i++) {
@@ -276,7 +288,7 @@ final class RouteProjection {
     }
 
     /** Two rings, eight spokes, a spindle, wings and the drive section in the south. Unit: the radius of the outer ring. */
-    private static void miniature(BufferBuilder b, Frame f) {
+    static void miniature(BufferBuilder b, Frame f) {
         f.y = .235;
         f.hoop(b, .94, 1.03, -.005, .06, 40, 0xdcecf5);
         f.hoop(b, .44, .51, -.03, .03, 28, 0xc4dbe8);
@@ -291,7 +303,7 @@ final class RouteProjection {
     }
 
     /** A local frame that stands on a globe or carries the station. Its Z axis points south along the ground. */
-    private static final class Frame {
+    static final class Frame {
         final double[] o, u, e, s = new double[3];
         final double k;
         double y;
@@ -410,42 +422,45 @@ final class RouteProjection {
                 f.band(b, h, r, r + .028, 0, TURN, waiting ? LIVE : SEA, a, a);
             }
         }
-        if (target != null) route(b, worlds, eye, now, waiting, u);
+        Path path = v -> place(worlds, v, LIFT);
+        if (target != null) route(b, path, eye, now, waiting, u, waiting ? 0 : voyage.thrust, 1);
         double[] p = place(worlds, u, lift());
         Frame f = new Frame(p, new double[]{p[3], p[4], p[5]}, p[6]);
         double latch = voyage == null ? 1 : voyage.latch();
         if (latch > 0) f.band(b, -.01, .13, .30, 0, TURN, SEA, .75 * latch, 0);
         double pulse = (now - arrived) / 2.2;
         if (pulse >= 0 && pulse < 1) f.band(b, .02, .2 + 1.5 * pulse, .28 + 1.6 * pulse, 0, TURN, SEA, 0, 1 - pulse);
-        if (voyage != null && voyage.stage == Voyage.Stage.JUMP) streaks(b, worlds, eye, u, p[6], now);
+        if (voyage != null && voyage.stage == Voyage.Stage.JUMP) streaks(b, path, eye, u, p[6], now, voyage.jump.stretch);
         table(b, now, waiting);
     }
 
-    private static void route(BufferBuilder b, Map<OrbitSurface, double[]> worlds, double[] eye, double now, boolean waiting, double u) {
+    /** The place of the station at a fraction of its route. */
+    interface Path { double[] at(double u); }
+
+    static void route(BufferBuilder b, Path path, double[] eye, double now, boolean waiting, double u, double thrust, double wide) {
         int steps = 96;
-        double[] last = place(worlds, 0, LIFT);
+        double[] last = path.at(0);
         for (int i = 1; i <= steps; i++) {
-            double[] next = place(worlds, (double)i / steps, LIFT);
+            double[] next = path.at((double)i / steps);
             double s = (i - .5) / steps;
             boolean done = !waiting && s < u;
             // Waiting: short still dashes. Under way: a solid wake and dashes that run on to the destination.
             boolean dash = waiting ? i % 6 < 3 : (i - now * 9 % 8 + 800) % 8 < 4.5;
             if (done) {
-                double fresh = Math.max(0, 1 - (u - s) / .16) * voyage.thrust;
-                ribbon(b, last, next, eye, .010, ICE, .75);
-                if (fresh > 0) ribbon(b, last, next, eye, .010 + .03 * fresh, 0x5aa8ff, .6 * fresh);
-            } else if (dash) ribbon(b, last, next, eye, .009, waiting ? LIVE : SEA,
+                double fresh = Math.max(0, 1 - (u - s) / .16) * thrust;
+                ribbon(b, last, next, eye, .010 * wide, ICE, .75);
+                if (fresh > 0) ribbon(b, last, next, eye, (.010 + .03 * fresh) * wide, 0x5aa8ff, .6 * fresh);
+            } else if (dash) ribbon(b, last, next, eye, .009 * wide, waiting ? LIVE : SEA,
                     waiting ? .55 + .35 * Math.sin(now * 4) : .7);
             last = next;
         }
     }
 
     /** Light drawn out along the heading while the station is between two stars. */
-    private static void streaks(BufferBuilder b, Map<OrbitSurface, double[]> worlds, double[] eye, double u, double size, double now) {
-        double[] a = place(worlds, u - .01, LIFT), c = place(worlds, u + .01, LIFT);
+    static void streaks(BufferBuilder b, Path path, double[] eye, double u, double size, double now, double power) {
+        double[] a = path.at(u - .01), c = path.at(u + .01);
         double[] d = {c[0] - a[0], c[1] - a[1], c[2] - a[2]};
         double length = Math.sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
-        double power = voyage.jump.stretch;
         for (int i = 0; i < 26; i++) {
             double turn = i * 2.39996, r = size * (.55 + .9 * (i * .618 % 1)), run = (now * 1.7 + i * .381) % 1;
             double reach = (.10 + .34 * power) * (.6 + .4 * (i * .271 % 1)), at = .5 - run;
@@ -459,7 +474,7 @@ final class RouteProjection {
         }
     }
 
-    private static void ribbon(BufferBuilder b, double[] p, double[] q, double[] eye, double w, int rgb, double alpha) {
+    static void ribbon(BufferBuilder b, double[] p, double[] q, double[] eye, double w, int rgb, double alpha) {
         double x = q[0] - p[0], y = q[1] - p[1], z = q[2] - p[2], ex = eye[0] - p[0], ey = eye[1] - p[1], ez = eye[2] - p[2];
         double sx = y * ez - z * ey, sy = z * ex - x * ez, sz = x * ey - y * ex, d = Math.sqrt(sx * sx + sy * sy + sz * sz);
         if (d < 1e-9) return;
@@ -508,7 +523,7 @@ final class RouteProjection {
         }
     };
 
-    private static String where(LiftSite s) { return s.centre.getX() + " / " + s.centre.getZ(); }
+    static String where(LiftSite s) { return s.centre.getX() + " / " + s.centre.getZ(); }
 
     /** World name, and below it the coordinates of the elevator that matters there. */
     static String[] caption(OrbitSurface world, LiftSite own) {
@@ -551,23 +566,27 @@ final class RouteProjection {
             if (!to.containsKey(w)) continue;
             double[] c = worlds.get(w);
             String[] text = caption(w, own);
-            String key = text[0] + '\n' + text[1];
-            Integer id = words.get(key);
-            if (id == null) words.put(key, id = LiftRenderer.texture(lettering(text[0], text[1]), true));
-            glPushMatrix();
-            double yaw = Math.atan2(eye[0] - c[0], eye[2] - c[2]);
-            glTranslated(c[0] + Math.sin(yaw) * c[3] * .8, c[1] - c[3] - .02, c[2] + Math.cos(yaw) * c[3] * .8);
-            glRotated(Math.toDegrees(yaw), 0, 1, 0);
-            glBindTexture(GL_TEXTURE_2D, id);
-            double half = .38;
-            glBegin(GL_QUADS);
-            glTexCoord2d(0, 1); glVertex3d(-half, -half / 2, 0);
-            glTexCoord2d(1, 1); glVertex3d(half, -half / 2, 0);
-            glTexCoord2d(1, 0); glVertex3d(half, 0, 0);
-            glTexCoord2d(0, 0); glVertex3d(-half, 0, 0);
-            glEnd();
-            glPopMatrix();
+            sign(text[0], text[1], c[0], c[1] - c[3] - .02, c[2], c[3] * .8, .38, eye);
         }
+    }
+
+    /** Two lines that turn to the viewer, hung below this point and moved towards the viewer by the given reach. */
+    static void sign(String title, String place, double x, double y, double z, double reach, double half, double[] eye) {
+        String key = title + '\n' + place;
+        Integer id = words.get(key);
+        if (id == null) words.put(key, id = LiftRenderer.texture(lettering(title, place), true));
+        glPushMatrix();
+        double yaw = Math.atan2(eye[0] - x, eye[2] - z);
+        glTranslated(x + Math.sin(yaw) * reach, y, z + Math.cos(yaw) * reach);
+        glRotated(Math.toDegrees(yaw), 0, 1, 0);
+        glBindTexture(GL_TEXTURE_2D, id);
+        glBegin(GL_QUADS);
+        glTexCoord2d(0, 1); glVertex3d(-half, -half / 2, 0);
+        glTexCoord2d(1, 1); glVertex3d(half, -half / 2, 0);
+        glTexCoord2d(1, 0); glVertex3d(half, 0, 0);
+        glTexCoord2d(0, 0); glVertex3d(-half, 0, 0);
+        glEnd();
+        glPopMatrix();
     }
 
     // --- a look at every state without a server behind it

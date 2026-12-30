@@ -142,24 +142,14 @@ public final class StationStrips extends TileEntityPanelLightRenderer {
             new TileEntitySpecialRenderer<PlanetProjector>() {
         @Override public void render(PlanetProjector te, double x, double y, double z, float partial, int damage, float alpha) {
             TileEntity tile = te;
-            boolean chart = StationOrbit.CHART.equals(tile.getPos()) && StationOrbit.chartInstalled;
+            // The large table is drawn once, after the world. See ChartProjection.
+            if (damage < 0 && ChartProjection.table(tile)) return;
             // A projection cannot cast a shadow. Test the entire rotating globe and its
             // orbit, not the projector block hidden under the glass table.
             if (damage >= 0 || StationSky.shadowPass()
-                    || hidden(te, partial, chart ? 2.55 : 1.56, chart ? 2.3 : 1.2)) return;
+                    || hidden(te, partial, 1.56, 1.2)) return;
             if (!projections.contains(te)) projections.add(te);
-            if (!chart) {
-                projector.render(te, x, y, z, partial, damage, alpha);
-                return;
-            }
-            GlStateManager.pushMatrix();
-            try {
-                GlStateManager.translate(x + .5, y + .52, z + .5);
-                GlStateManager.scale(1.95, 1.95, 1.95);
-                projector.render(te, -.5, -.52, -.5, partial, damage, alpha);
-            } finally {
-                GlStateManager.popMatrix();
-            }
+            projector.render(te, x, y, z, partial, damage, alpha);
         }
     };
 
@@ -224,7 +214,7 @@ public final class StationStrips extends TileEntityPanelLightRenderer {
         return hidden(tile, partial, .5, .55);
     }
 
-    private static boolean hidden(TileEntity tile, float partial, double height, double radius) {
+    static boolean hidden(TileEntity tile, float partial, double height, double radius) {
         Minecraft mc = Minecraft.getMinecraft();
         World world = tile.getWorld();
         if (!StationPreview.running() || world == null || world != mc.world || mc.player == null

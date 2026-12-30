@@ -114,6 +114,8 @@ public final class LiftLink {
         Minecraft.getMinecraft().addScheduledTask(() -> {
             reset();
             RouteProjection.stop();
+            ChartProjection.forget();
+            ChartProjection.replaced = false;
         });
     }
 

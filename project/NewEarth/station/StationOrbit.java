@@ -54,7 +54,8 @@ public final class StationOrbit extends WorldSavedData {
     static final BlockPos PANEL = new BlockPos(-1, 165, -15);
     private static final BlockPos PROJECTOR = new BlockPos(1, 165, -15);
     static final BlockPos CHART = new BlockPos(0, 176, 0);
-    static volatile boolean chartInstalled;
+    /** Another projector stands where the chart table was. It keeps its own planet. */
+    static volatile boolean chartReplaced;
     private static final String KEY = "newearth_preview_berth";
     private static final String DISPLAY = "NewEarthBridgeDisplay";
     // The dedicated preview is single player. Publish the selected enum only,
@@ -128,9 +129,10 @@ public final class StationOrbit extends WorldSavedData {
         view = station.berth;
         if (world.getTotalWorldTime() % 10 == 0 || station.chartPending) {
             TileEntity table = world.isBlockLoaded(CHART) ? world.getTileEntity(CHART) : null;
-            chartInstalled = table instanceof PlanetProjector && table.getTileData().getBoolean("ChartTable");
+            boolean original = table instanceof PlanetProjector && table.getTileData().getBoolean("ChartTable");
+            if (world.isBlockLoaded(CHART)) chartReplaced = !original;
             if (station.chartPending && world.isBlockLoaded(CHART)) {
-                if (chartInstalled) station.project(world, table);
+                if (original) station.project(world, table);
                 station.chartPending = false;
                 station.markDirty();
             }
@@ -155,7 +157,8 @@ public final class StationOrbit extends WorldSavedData {
         NBTTagCompound tag = tile.writeToNBT(new NBTTagCompound());
         boolean lit = berth == OrbitSurface.EARTH || body.getReachable();
         if (lit) tag.setInteger("Planet", berth == OrbitSurface.EARTH ? 0 : body.getDimensionID());
-        tag.setBoolean("Dark", !lit);
+        // The chart table draws every berth by itself and has no dark one.
+        tag.setBoolean("Dark", !lit && !CHART.equals(tile.getPos()));
         tile.readFromNBT(tag);
         tile.markDirty();
         BlockPos p = tile.getPos();
@@ -164,15 +167,15 @@ public final class StationOrbit extends WorldSavedData {
         return true;
     }
 
-    /** Looks at the jump of one ship, at a move to a neighbouring elevator, or at the projection in a ground hall. It only plays a picture on this client. */
+    /** Looks at the jump of one ship, at a move to a neighbouring elevator, or at the projections in a ground hall and in the chart room. It only plays a picture on this client. */
     static final class Jump extends CommandBase implements IClientCommand {
         @Override public String getName() { return "nejump"; }
-        @Override public String getUsage(ICommandSender sender) { return "/nejump <7|9|10|dock|hall>"; }
+        @Override public String getUsage(ICommandSender sender) { return "/nejump <7|9|10|dock|hall|chart>"; }
         @Override public int getRequiredPermissionLevel() { return 0; }
         @Override public boolean allowUsageWithoutPrefix(ICommandSender sender, String message) { return false; }
         @Override public List<String> getTabCompletions(MinecraftServer server, ICommandSender sender, String[] args,
                 BlockPos target) {
-            return args.length == 1 ? getListOfStringsMatchingLastWord(args, "7", "9", "10", "dock", "hall") : new ArrayList<>();
+            return args.length == 1 ? getListOfStringsMatchingLastWord(args, "7", "9", "10", "dock", "hall", "chart") : new ArrayList<>();
         }
         @Override public void execute(MinecraftServer server, ICommandSender sender, String[] args)
                 throws CommandException {
@@ -183,6 +186,11 @@ public final class StationOrbit extends WorldSavedData {
             }
             if (args.length == 1 && args[0].equals("hall")) {
                 if (!RouteProjection.preview(Minecraft.getMinecraft().player)) throw new CommandException("投影正在预览，或不在地面大厅内");
+                return;
+            }
+            if (args.length == 1 && args[0].equals("chart")) {
+                if (!StationSky.showing(Minecraft.getMinecraft()) || !ChartProjection.preview())
+                    throw new CommandException("空间站正在航行，或不在站内");
                 return;
             }
             if (args.length != 1 || !args[0].matches("7|9|10")) throw new WrongUsageException(getUsage(sender));

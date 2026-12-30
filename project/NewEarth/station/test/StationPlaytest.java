@@ -676,6 +676,10 @@ public final class StationPlaytest {
                         && StationSky.voyage.part >= Double.parseDouble(a[2]);
             case "hologram":
                 return RouteProjection.preview(mc.player);
+            case "chart":
+                return ChartProjection.preview();
+            case "charted":
+                return ChartProjection.state().equals(a[1]);
             case "projected":
                 if (!RouteProjection.state().equals(a[1])) return false;
                 wait = 25;

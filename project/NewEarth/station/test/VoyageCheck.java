@@ -1,5 +1,6 @@
 package newearth.preview;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import net.minecraft.util.math.BlockPos;
@@ -97,6 +98,94 @@ public final class VoyageCheck {
         RouteProjection.forget();
     }
 
+    /** A planet with and without moons, near and far moons, belts and other stars. */
+    private static final List<OrbitSurface> TRAVELLED = Arrays.asList(OrbitSurface.EARTH, OrbitSurface.MOON, OrbitSurface.MARS,
+            OrbitSurface.PHOBOS, OrbitSurface.JUPITER, OrbitSurface.IO, OrbitSurface.CALLISTO, OrbitSurface.SATURN, OrbitSurface.ASTEROIDS,
+            OrbitSurface.ERIS, OrbitSurface.BARNARDA_C1, OrbitSurface.TRARS9);
+
+    /** Any two worlds fit on the table in the chart room, and the station moves between them without a skip. */
+    private static void chart() {
+        double now = 100;
+        for (OrbitSurface a : OrbitSurface.values()) for (OrbitSurface b : OrbitSurface.values()) {
+            String name = "Chart of a move from " + a + " to " + b;
+            for (double time = 0; time < 600; time += 37) for (OrbitSurface to : new OrbitSurface[]{null, b}) {
+                ChartProjection.Scene s = ChartProjection.lay(a, to, time);
+                check(s.worlds.containsKey(a) && (to == null || s.worlds.containsKey(b)), name + " misses an end");
+                List<double[]> all = new ArrayList<>(s.worlds.values());
+                all.addAll(s.stars);
+                for (int i = 0; i < all.size(); i++) {
+                    double[] p = all.get(i);
+                    check(Math.hypot(p[0], p[2]) + p[3] < ChartProjection.RIM && p[1] - p[3] > .05 && p[1] + p[3] < 2.5, name + " leaves the table");
+                    for (double[] q : all.subList(0, i)) check(Math.sqrt(Math.pow(p[0] - q[0], 2) + Math.pow(p[1] - q[1], 2)
+                            + Math.pow(p[2] - q[2], 2)) > p[3] + q[3], name + " puts one world into another at " + time);
+                }
+            }
+            if (!TRAVELLED.contains(a) || !TRAVELLED.contains(b)) continue;
+            LiftSite from = new LiftSite(0, new BlockPos(32, 154, -32), a);
+            LiftSite to = new LiftSite(a == b ? 0 : 1, new BlockPos(1832, 70, 1068), b);
+            for (int tour = 0; tour < 2; tour++) {
+                if (tour == 1 && a == b) continue;
+                ChartProjection.forget();
+                List<LiftSite> sites = tour == 1 ? new ArrayList<>() : Arrays.asList(from, to);
+                Voyage v = new Voyage(a);
+                ChartProjection.follow(v, sites, -1, null, -1, now, now);
+                check(ChartProjection.state().equals("DOCKED"), name + " starts elsewhere");
+                double[] last = ChartProjection.station();
+                ChartProjection.follow(v, sites, 1, tour == 1 ? b : null, 10, now += STEP, now);
+                check(ChartProjection.state().equals("WAITING") && ChartProjection.along() == 0, name + " leaves early");
+                for (double t = 0; t < 2; t += STEP) {
+                    ChartProjection.follow(v, sites, 1, tour == 1 ? b : null, 10 - t, now += STEP, now);
+                    last = smooth(last, name);
+                }
+                if (a == b) v.shift();
+                else v.follow(b, true);
+                double reach = 0;
+                while (v.moving()) {
+                    ChartProjection.follow(v, sites, 1, null, 5, now += STEP, now);
+                    reach = ChartProjection.along();
+                    last = smooth(last, name);
+                    check(!ChartProjection.state().equals("DOCKED"), name + " docks on the way");
+                    v.advance(STEP, true);
+                }
+                check(reach > .99, name + " stops short");
+                // The server lists the new berth first.
+                List<LiftSite> after = tour == 1 ? sites : Arrays.asList(to, from);
+                for (double t = 0; t < 2; t += STEP) {
+                    ChartProjection.follow(v, after, -1, null, -1, now += STEP, now);
+                    last = smooth(last, name);
+                }
+                check(ChartProjection.state().equals("DOCKED"), name + " never docks");
+            }
+            if (a == b) continue;
+            // Recalled at any moment, the station goes back the way it came.
+            for (double t = 1; t < 24; t += 5) {
+                ChartProjection.forget();
+                Voyage v = Voyage.resume(a, b, true, t);
+                ChartProjection.follow(v, new ArrayList<>(), -1, null, -1, now += STEP, now);
+                double[] last = ChartProjection.station();
+                v.follow(a, true);
+                while (v.moving()) {
+                    ChartProjection.follow(v, new ArrayList<>(), -1, null, -1, now += STEP, now);
+                    last = smooth(last, name + " recalled at " + t);
+                    v.advance(STEP, true);
+                }
+                for (double w = 0; w < 2; w += STEP) {
+                    ChartProjection.follow(v, new ArrayList<>(), -1, null, -1, now += STEP, now);
+                    last = smooth(last, name + " recalled at " + t);
+                }
+            }
+        }
+        ChartProjection.forget();
+    }
+
+    private static double[] smooth(double[] last, String name) {
+        double[] at = ChartProjection.station();
+        double step = Math.sqrt(Math.pow(at[0] - last[0], 2) + Math.pow(at[1] - last[1], 2) + Math.pow(at[2] - last[2], 2));
+        check(step < .75, name + " skips " + step + " in " + ChartProjection.state());
+        check(at[1] > .5 && at[1] < 3.6 && Math.hypot(at[0], at[2]) < 5.4, name + " leaves the table at " + at[0] + " " + at[1] + " " + at[2]);
+        return at.clone();
+    }
+
     public static void main(String[] args) {
         OrbitSurface earth = OrbitSurface.EARTH, mars = OrbitSurface.MARS;
         total(earth, earth, 8);
@@ -128,6 +217,7 @@ public final class VoyageCheck {
         check(slow.shown == earth && slow.away() == 1, "Did not wait for the destination");
         run(slow, "late picture", picture(slow));
         projection();
+        chart();
         System.out.println("Station voyage: " + checks + " checks passed (isolated; no world or server route)");
     }
 }

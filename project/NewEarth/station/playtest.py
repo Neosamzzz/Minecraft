@@ -531,6 +531,38 @@ shot projection-approach
 projected CAPTURE
 shot projection-arrival
 """,
+    "chart": """
+go 160 0.5 177.0 8.5 180 3
+shot chart-docked
+bench chart-docked
+chart
+charted WAITING
+go 40 -5.5 177.0 -4.5 -45 4
+shot chart-waiting
+charted DOCKED
+sky moon
+stage DEPART .7
+shot chart-moon
+arrived moon
+go 60 7.7 177.0 3.1 110 3
+sky saturn
+stage APPROACH .3
+shot chart-route
+arrived saturn
+shot chart-saturn
+bench chart-saturn
+go 60 0.5 177.0 8.5 180 3
+sky kepler22b
+cruising
+shot chart-stars
+arrived kepler22b
+sky earth
+arrived earth
+shift
+stage APPROACH .2
+shot chart-shift
+stage DOCKED 0
+""",
     "warp": """
 go 160 @北窗 · 母星
 sky proxima_b

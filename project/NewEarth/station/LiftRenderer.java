@@ -332,6 +332,7 @@ public final class LiftRenderer {
         Voyage voyage = StationSky.showing(mc) && !StationSky.shadowPass() ? StationSky.voyage : null;
         if (voyage != null) VoyageRenderer.draw(voyage, trip != null && trip.orbit == dim && trip.site.planet == voyage.shown,
                 x, y, z, (mc.world.getTotalWorldTime() % 72000 + t) / 20);
+        if (voyage != null) ChartProjection.show(mc, t, x + .5, y, z + .5, camera.getEyeHeight());
         if (trip == null) return;
         boolean orbit = dim == trip.orbit;
         if (!orbit && dim != trip.site.dimension) return;

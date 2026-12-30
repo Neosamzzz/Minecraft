@@ -454,7 +454,7 @@ public final class StationPreview {
         OrbitalLift.reset();
         StationServices.stop();
         StationOrbit.view = OrbitSurface.EARTH;
-        StationOrbit.chartInstalled = false;
+        StationOrbit.chartReplaced = false;
         if (net.minecraftforge.fml.common.FMLCommonHandler.instance().getSide().isClient()) DisplayArt.reset();
         active = false;
         create = false;

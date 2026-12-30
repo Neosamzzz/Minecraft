@@ -131,6 +131,16 @@ final class Globe {
         if (body == OrbitSurface.SATURN) rings(b, x, y, z, r);
     }
 
+    /** A plain little sphere: a world far from the route, or a star, which has no dark side. */
+    static void speck(BufferBuilder b, double x, double y, double z, double r, int rgb, boolean shines) {
+        int sides = shines ? 24 : 10, rows = sides / 2;
+        for (int j = 0; j < rows; j++) for (int i = 0; i < sides; i++) for (int k = 0; k < 4; k++) {
+            double p = Math.PI * (j + (k > 1 ? 1 : 0)) / rows, a = 2 * Math.PI * (i + (k == 1 || k == 2 ? 1 : 0)) / sides;
+            double[] n = {Math.sin(p) * Math.sin(a), Math.cos(p), Math.sin(p) * Math.cos(a)};
+            vertex(b, x + n[0] * r, y + n[1] * r, z + n[2] * r, rgb, shines ? 1 : light(n), 1);
+        }
+    }
+
     private static void corner(BufferBuilder b, double[] row, int i) {
         vertex(b, row[i * 5], row[i * 5 + 1], row[i * 5 + 2], (int)row[i * 5 + 3], row[i * 5 + 4], 1);
     }
@@ -163,7 +173,10 @@ final class Globe {
 
     /** Thin air around the outline, drawn with additive blending and facing the viewer. */
     static void halo(BufferBuilder b, OrbitSurface body, double x, double y, double z, double r, double[] eye) {
-        if (body.belt()) return;
+        if (!body.belt()) halo(b, x, y, z, r, eye, 0x5fc4ff, body.air ? 1.13 : 1.045, body.air ? .55 : .3);
+    }
+
+    static void halo(BufferBuilder b, double x, double y, double z, double r, double[] eye, int rgb, double wide, double alpha) {
         double[] n = {eye[0] - x, eye[1] - y, eye[2] - z};
         double d = Math.sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
         if (d < r * 1.1) return;
@@ -173,12 +186,11 @@ final class Globe {
         double[] v = {n[1] * u[2] - n[2] * u[1], n[2] * u[0] - n[0] * u[2], n[0] * u[1] - n[1] * u[0]};
         // The outline of a near sphere lies in front of its centre and is a little smaller.
         double shift = r * r / d, edge = r * Math.sqrt(1 - r * r / (d * d));
-        double wide = body.air ? 1.13 : 1.045, alpha = body.air ? .55 : .3;
         for (int i = 0; i < LON; i++) for (int k = 0; k < 4; k++) {
             double a = 2 * Math.PI * (i + (k == 1 || k == 2 ? 1 : 0)) / LON, far = edge * (k < 2 ? .99 : wide);
             double p = Math.sin(a) * far, q = Math.cos(a) * far;
             vertex(b, x + n[0] * shift + u[0] * p + v[0] * q, y + n[1] * shift + u[1] * p + v[1] * q,
-                    z + n[2] * shift + u[2] * p + v[2] * q, 0x5fc4ff, 1, k < 2 ? alpha : 0);
+                    z + n[2] * shift + u[2] * p + v[2] * q, rgb, 1, k < 2 ? alpha : 0);
         }
     }
 }
