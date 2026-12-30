@@ -22,5 +22,5 @@
 ## 三级 · 核对依据
 
 - **资源与配方**　[星球资源与加工](research/planet-gameplay-guide.md)按天体核对来源，[EP 内容清单](../project/NewEarth/items/ep-content-inventory.md)区分保留、统一和裁剪。
-- **任务设计**　[编写与构建](../project/FTB/DEVELOPMENT.md) · [物品核对](../project/FTB/quest-item-notes.md) · [暂缓目标](../project/FTB/ftb-quest-manuscript.md)。
+- **任务设计**　[编写与构建](../project/FTB/DEVELOPMENT.md) · [物品核对](../project/FTB/quest-item-notes.md) · [不设置的目标](../project/FTB/README.md#不设置的目标)。
 - **版本变化**　[NewEarth](../project/NewEarth/RELEASES.md) · [FTB](../project/FTB/RELEASES.md) · [GSLC](../project/GSLC/RELEASES.md)。

@@ -1,6 +1,6 @@
 # 太阳系任务配置
 
-[任务定稿表](../../ftb-quest-content.md) · [暂缓内容](../../ftb-quest-manuscript.md) · [物品依据](../../quest-item-notes.md)
+[任务定稿表](../../ftb-quest-content.md) · [不设置的目标](../../README.md#不设置的目标) · [物品依据](../../quest-item-notes.md)
 
 ## 当前内容
 
