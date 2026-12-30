@@ -25,9 +25,22 @@
 | XRay | `XRay-Mod-v58-Modded-1.12.2-java25-fix.jar` | 矿物透视，仅客户端 |
 | Litematica | [Forge 1.12.2 · 0.0.0-dev.20191217.195055](https://modrinth.com/mod/litematica/version/puzJfE7s) | 建筑投影，仅客户端，[源码](https://github.com/maruohon/litematica/tree/073fd1ff62d2d05ac07d01ad7f846606546dd839) |
 | MaLiLib | [Forge 1.12.2 · 0.10.0-dev.23](https://modrinth.com/mod/malilib/version/dDzb9CtH) | Litematica 前置，仅客户端，[源码](https://github.com/maruohon/malilib/tree/82fae82205e6deae1f8aceb7c459a1287c2b30aa) |
+| NewEarth 投影汉化 | `NewEarth-Schematic-ZhCN-1.0.0.jar` | 为上述两个版本补充简体中文，仅客户端，由更新器分发 |
 | Infinity with Mending | `infwithmend-1.12.2-1.0.0.jar` | 允许弓的无限与经验修补共存，客户端与服务端安装 |
 
 Litematica 和 MaLiLib 均以原版 JAR 分发，采用 LGPL-3.0。许可证文本和对应版本源码见上表的源码链接。
+
+### 投影汉化
+
+游戏语言选为简体中文后，按 `M` 打开 Litematica，选「加载蓝图」。勾选「创建投影」后加载蓝图，点「材料清单」可查看所需方块。汉化覆盖两款模组的语言文件，少量直接写在旧版代码里的英文仍会保留。
+
+汉化源文件位于 [schematic-lang](../project/NewEarth/schematic-lang)。Litematica 译文基于上游 ShamreLtuim、Fallen_Breath、chino_desu 的简体中文贡献，按 LGPL-3.0 分发。[上游简体中文提交](https://github.com/maruohon/litematica/commit/a55cca771e2d3125532c0f3e633df7ddf35f032a)
+
+在仓库根目录运行以下构建命令，将生成的 JAR 放进发布源的 `mods/` 即可随更新器分发。
+
+```powershell
+.\dependencies\GalaxySpace\gradlew.bat -p project/NewEarth --offline schematicLangJar
+```
 
 ### 高版本移植内容
 

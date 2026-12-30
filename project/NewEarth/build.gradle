@@ -247,6 +247,22 @@ tasks.register('rocketClient', Copy) {
     into file('../../build/libs')
 }
 
+sourceSets {
+    schematicLang {
+        java.srcDir 'schematic-lang/src'
+        resources.srcDir 'schematic-lang/resources'
+        compileClasspath += sourceSets.main.compileClasspath
+    }
+}
+
+tasks.register('schematicLangJar', Jar) {
+    archiveFileName = 'NewEarth-Schematic-ZhCN-1.0.0.jar'
+    destinationDirectory = file('../../build/libs')
+    preserveFileTimestamps = false
+    reproducibleFileOrder = true
+    from sourceSets.schematicLang.output
+}
+
 // The preview and the integrated survival build share one template and runtime.
 sourceSets {
     station {
