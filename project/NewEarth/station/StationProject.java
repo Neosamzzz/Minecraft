@@ -29,7 +29,7 @@ import org.apache.logging.log4j.LogManager;
 /** The shared ledger lives in dimension zero. A ground terminal owns neither the bill nor the station. */
 @Mod.EventBusSubscriber(modid = StationPreview.ID)
 public final class StationProject extends WorldSavedData {
-    static final int CAPACITY = 27;
+    static final int CAPACITY = 4 * FreightMenu.PAGE_SIZE;
     private static final String KEY = "newearth_station_project";
     private static final List<Runnable> placements = new ArrayList<>();
     private static StationProject current;
@@ -416,9 +416,14 @@ public final class StationProject extends WorldSavedData {
     }
 
     static void openFreight(EntityPlayerMP p, BlockPos pos) {
-        Hold cargo = atPort(p.world, pos);
-        if (cargo != null && cargo.isUsableByPlayer(p)) p.displayGUIChest(cargo);
+        if (freightAt(p, pos) != null)
+            p.openGui(StationPreview.instance, FreightMenu.ID, p.world, pos.getX(), pos.getY(), pos.getZ());
         else LiftSite.tell(p, "货舱未停靠");
+    }
+
+    static InventoryBasic freightAt(EntityPlayer p, BlockPos pos) {
+        Hold cargo = atPort(p.world, pos);
+        return cargo != null && cargo.isUsableByPlayer(p) ? cargo : null;
     }
 
     private void sync(EntityPlayerMP player, int accepted) {

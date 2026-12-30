@@ -420,6 +420,17 @@ final class ConstructionCheck {
                 .getStationData(station, orbit, null).getHomePlanet() == site.dimension, "Wrong GC star map");
         check(remote.getStackInSlot(1).getItem() == Items.COAL && remote.getStackInSlot(1).getCount() == 11,
                 "Remote order changed");
+        int last = remote.getSlots() - 1;
+        check(last == 215 && remote.getStackInSlot(last).isEmpty(), "Expected four freight pages");
+        ItemStack sample = new ItemStack(Items.DIAMOND, 13).setStackDisplayName("末格样本");
+        check(remote.insertItem(last, sample.copy(), true).isEmpty() && remote.getStackInSlot(last).isEmpty(),
+                "Simulated freight insertion changed cargo");
+        check(remote.insertItem(last, sample.copy(), false).isEmpty() && home.getStackInSlot(last).isEmpty(),
+                "Last slot unavailable or shared across sites");
+        check(remote.extractItem(last, 4, true).getCount() == 4
+                && ItemStack.areItemStacksEqual(sample, remote.extractItem(last, 64, false))
+                && remote.getStackInSlot(last).isEmpty(), "Last slot quantity or tag changed");
+        LOG.info("FREIGHT slot 216: simulated and real pipe access, separate holds OK");
         LOG.info("BERTH Earth to Moon, independent holds, star map and return route OK");
     }
 

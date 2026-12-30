@@ -132,6 +132,10 @@ public final class StationPlaytest {
             net.minecraft.inventory.Container menu = mc.player.openContainer;
             switch (args[0]) {
                 case "status": break;
+                case "freight":
+                    require(mc.currentScreen instanceof FreightScreen, "Open freight first");
+                    ((FreightScreen)mc.currentScreen).select(Integer.parseInt(args[1]));
+                    break;
                 case "loading": case "chat":
                     crossingScreen = args[0];
                     break;
@@ -457,8 +461,8 @@ public final class StationPlaytest {
                 server(mc, p -> ConstructionCheck.freight(p, a[1]));
                 break;
             case "checkhold":
-                if (!(mc.currentScreen instanceof net.minecraft.client.gui.inventory.GuiChest)) return false;
-                require(mc.player.openContainer.inventorySlots.size() == 27 + 36, "Expected one cargo hold");
+                if (!(mc.currentScreen instanceof FreightScreen)) return false;
+                require(mc.player.openContainer.inventorySlots.size() == StationProject.CAPACITY + 36, "Expected one cargo hold");
                 ItemStack cargo = mc.player.openContainer.getSlot(0).getStack();
                 require(cargo.getCount() == 16 && "地面样本".equals(cargo.getDisplayName()), "Missing freight in UI");
                 break;
