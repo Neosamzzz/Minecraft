@@ -15,7 +15,10 @@ import net.minecraftforge.fml.relauncher.ReflectionHelper;
 final class ArrivalPoem extends GuiWinGame {
     private static final ResourceLocation TEXT = new ResourceLocation("newearth", "texts/arrival.txt");
     private static final int WIDTH = 274, LINE_HEIGHT = 12, CREDITS_GAP = 8;
+    /** The first line takes about 15 seconds to appear. This keeps the music in step with the text. */
+    private static final int MUSIC_DELAY = 120;
     private boolean loaded;
+    private int ticks;
 
     ArrivalPoem(Runnable finished) {
         // Without the poem flag, vanilla loads only the credits that follow the text.
@@ -23,6 +26,11 @@ final class ArrivalPoem extends GuiWinGame {
     }
 
     @Override public boolean doesGuiPauseGame() { return false; }
+
+    @Override public void updateScreen() {
+        if (ticks++ == MUSIC_DELAY) ArrivalMusic.poem();
+        super.updateScreen();
+    }
 
     @Override public void initGui() {
         super.initGui();

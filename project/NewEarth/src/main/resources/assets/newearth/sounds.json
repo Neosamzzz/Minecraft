@@ -1,0 +1,10 @@
+{
+  "music.arrival_poem": {
+    "category": "music",
+    "sounds": [{"name": "newearth:music/arrival_poem", "stream": true}]
+  },
+  "music.arrival_landing": {
+    "category": "music",
+    "sounds": [{"name": "newearth:music/arrival_landing", "stream": true}]
+  }
+}

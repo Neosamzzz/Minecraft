@@ -65,6 +65,10 @@ $env:NEWEARTH_RUNTIME_MODS = '<游戏实例>/mods'
 
 `src/main/resources/assets/newearth/energy_core/` 由构建直接打包。`dust.bin` 存储粒子初始参数，`flow` 和 `light` 两组着色器生成星尘动画。`bezel.bin` 是边框网格，`bezel_ui.bin` 是配套的 512×512 RGBA 图标，修改边框时两者需同步更新。
 
+## 终章配乐
+
+`src/main/resources/assets/newearth/sounds/music/` 存放字幕曲和探索曲，由构建直接打包，[播放时机](dimension/README.md#配乐)见终章维度。曲子为本项目原创，乐器录音来自 Versilian Studios 的 [VSCO 2 Community Edition](https://github.com/sgossner/VSCO-2-CE)（CC0），其中管风琴由 Ivy Audio 的 Simon Dalzell 录制。
+
 ## 火箭模型
 
 ### 七阶火箭外观

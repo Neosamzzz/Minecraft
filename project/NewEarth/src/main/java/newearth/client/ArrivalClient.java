@@ -41,6 +41,7 @@ public final class ArrivalClient extends ArrivalNetwork.ClientBridge {
             if (screen != null && mc.currentScreen == screen || mc.currentScreen instanceof Cover) mc.displayGuiScreen(null);
             screen = null;
             ArrivalDistantLoading.stop();
+            ArrivalMusic.leave();
             return;
         }
         if (mc.world != null && EndDimension.isDestination(mc.world)) {
@@ -54,6 +55,7 @@ public final class ArrivalClient extends ArrivalNetwork.ClientBridge {
             pending = null;
             serverLevel = state.loadLevel;
             if (progress.accept(state)) {
+                ArrivalMusic.stage(progress.stage);
                 if (progress.stage == ArrivalNetwork.POEM) {
                     final String id = progress.session;
                     screen = new ArrivalPoem(() -> {
