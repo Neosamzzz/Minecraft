@@ -8,7 +8,7 @@ import java.util.List;
 import micdoodle8.mods.galacticraft.api.prefab.entity.EntitySpaceshipBase;
 import micdoodle8.mods.galacticraft.api.prefab.entity.EntityTieredRocket;
 import micdoodle8.mods.galacticraft.core.energy.tile.EnergyStorageTile;
-import micdoodle8.mods.galacticraft.core.tile.TileEntityOxygenStorageModule;
+import micdoodle8.mods.galacticraft.core.tile.TileEntityOxygen;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.tileentity.TileEntity;
@@ -39,7 +39,8 @@ public final class StationReadings implements IMessage {
     static final class Bay {
         static final byte EMPTY = 0, PARKED = 1, COUNTDOWN = 2, FLYING = 3;
         byte phase = NONE;
-        int tier, seconds, fuel, tank, height, speed;
+        boolean fueling;
+        int tier, seconds, fuel, tank, height, speed, supply = NONE;
     }
 
     static final class Crew {
@@ -65,6 +66,9 @@ public final class StationReadings implements IMessage {
     final Tank[] tanks = {new Tank(), new Tank(), new Tank(), new Tank()};
     final List<Crew> crew = new ArrayList<>();
     boolean chartReplaced;
+    int capacity, load, busy = NONE;
+    long iron = NONE, plates = NONE;
+    final byte[] loaders = none(3);
 
     private static byte[] none(int n) {
         byte[] values = new byte[n];
@@ -111,10 +115,22 @@ public final class StationReadings implements IMessage {
         }
         for (int i = 0; i < OXYGEN; i++) {
             TileEntity te = tile(world, new BlockPos(-181, 147, -32 + i));
-            if (te instanceof TileEntityOxygenStorageModule)
-                oxygen[i] = percent(((TileEntityOxygenStorageModule)te).getOxygenStored(), ((TileEntityOxygenStorageModule)te).getMaxOxygenStored());
+            if (te instanceof TileEntityOxygen && StationServices.original(te))
+                oxygen[i] = percent(((TileEntityOxygen)te).getOxygenStored(), ((TileEntityOxygen)te).getMaxOxygenStored());
         }
         racks(world);
+        StationNetwork.sample(world, this);
+        for (TileEntity tile : world.loadedTileEntityList) {
+            if (!(tile instanceof newearth.outpost.PowerPanel) || tile.isInvalid() || !StationServices.original(tile)) continue;
+            newearth.outpost.PowerPanel panel = (newearth.outpost.PowerPanel)tile;
+            capacity += panel.outputLimit();
+            load += panel.lastOutput();
+        }
+        for (int i = 0; i < loaders.length; i++) {
+            TileEntity loader = tile(world, new BlockPos(-83, 145, 306 + 10 * i));
+            if (loader instanceof newearth.outpost.VehicleLoader)
+                loaders[i] = (byte)((newearth.outpost.VehicleLoader)loader).reading();
+        }
         for (int i = 0; i < UNITS; i++) {
             BlockPos p = new BlockPos(29 + i % 3 * 6, 148, i < 3 ? -179 : -171);
             if (!world.isBlockLoaded(p)) continue;
@@ -175,6 +191,14 @@ public final class StationReadings implements IMessage {
     }
 
     private static void bay(WorldServer world, int x, Bay bay) {
+        TileEntity loader = tile(world, new BlockPos(x, 145, 322));
+        if (loader instanceof micdoodle8.mods.galacticraft.core.energy.tile.TileBaseElectricBlock
+                && StationServices.original(loader)
+                && "extraplanets:advanced_fuel_loader".equals(loader.getBlockType().getRegistryName().toString()))
+            bay.fueling = ((micdoodle8.mods.galacticraft.core.energy.tile.TileBaseElectricBlock)loader).shouldUseEnergy();
+        TileEntity supply = tile(world, new BlockPos(x, 145, 323));
+        if (supply instanceof micdoodle8.mods.galacticraft.core.tile.TileEntityFluidTank && StationServices.original(supply))
+            bay.supply = ((micdoodle8.mods.galacticraft.core.tile.TileEntityFluidTank)supply).fluidTank.getFluidAmount();
         if (!world.isAreaLoaded(new BlockPos(x, 146, 319), 10)) return;
         bay.phase = Bay.EMPTY;
         for (EntitySpaceshipBase r : world.getEntitiesWithinAABB(EntitySpaceshipBase.class,
@@ -194,10 +218,11 @@ public final class StationReadings implements IMessage {
 
     @Override public void toBytes(ByteBuf buf) {
         for (Bay bay : new Bay[]{west, east}) {
-            buf.writeByte(bay.phase);
-            for (int n : new int[]{bay.tier, bay.seconds, bay.fuel, bay.tank, bay.height, bay.speed}) buf.writeInt(n);
+            buf.writeByte(bay.phase).writeBoolean(bay.fueling);
+            for (int n : new int[]{bay.tier, bay.seconds, bay.fuel, bay.tank, bay.height, bay.speed, bay.supply}) buf.writeInt(n);
         }
         for (byte[] values : new byte[][]{energy, oxygen, trays, water, racks, units}) buf.writeBytes(values);
+        buf.writeInt(capacity).writeInt(load).writeInt(busy).writeLong(iron).writeLong(plates).writeBytes(loaders);
         buf.writeByte(cargo == null ? 0 : cargo.length);
         if (cargo != null) buf.writeBytes(cargo);
         for (Tank tank : tanks) {
@@ -215,14 +240,22 @@ public final class StationReadings implements IMessage {
     @Override public void fromBytes(ByteBuf buf) {
         for (Bay bay : new Bay[]{west, east}) {
             bay.phase = buf.readByte();
+            bay.fueling = buf.readBoolean();
             bay.tier = buf.readInt();
             bay.seconds = buf.readInt();
             bay.fuel = buf.readInt();
             bay.tank = buf.readInt();
             bay.height = buf.readInt();
             bay.speed = buf.readInt();
+            bay.supply = buf.readInt();
         }
         for (byte[] values : new byte[][]{energy, oxygen, trays, water, racks, units}) buf.readBytes(values);
+        capacity = buf.readInt();
+        load = buf.readInt();
+        busy = buf.readInt();
+        iron = buf.readLong();
+        plates = buf.readLong();
+        buf.readBytes(loaders);
         int slots = buf.readUnsignedByte();
         if (slots > 0) buf.readBytes(cargo = new byte[slots]);
         for (Tank tank : tanks) {

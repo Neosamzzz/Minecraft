@@ -18,6 +18,12 @@ public final class VehicleLoader extends StockTile implements ITickable {
     private String status = "待机";
 
     public VehicleLoader() { super(9); }
+
+    // 0 paused, 1/2 armed, 3/4 actually transferring during the last polling interval.
+    public int reading() {
+        return mode == STOP ? STOP : mode + (world.getTotalWorldTime() - lastMove < 10 ? 2 : 0);
+    }
+    private long lastMove = -100;
     @Override boolean accepts(ItemStack stack) { return super.accepts(stack) && !(stack.getItem() instanceof PackedScout); }
     @Override int allowance(ItemStack stack) { return mode == LOAD ? super.allowance(stack) : 0; }
     @Override boolean mayExtract() { return mode == UNLOAD; }
@@ -40,7 +46,9 @@ public final class VehicleLoader extends StockTile implements ITickable {
             }
         }
         InvWrapper car = new InvWrapper(trunk);
-        status = (mode == LOAD ? move(stock, car) : move(car, stock)) ? "正在装卸" : "没有货物或空间不足";
+        boolean moved = mode == LOAD ? move(stock, car) : move(car, stock);
+        if (moved) lastMove = world.getTotalWorldTime();
+        status = moved ? "正在装卸" : "没有货物或空间不足";
         if (finishingOrder && empty()) {
             finishingOrder = false;
             mode = STOP;

@@ -32,6 +32,13 @@ public final class PowerPanel extends ConsoleTile implements ITickable {
     }
     private boolean open(int port) { return port >= 0 && (enabled & (1 << port)) != 0; }
 
+    public int outputLimit() { return enabled == 0 ? 0 : RATE; }
+
+    public int lastOutput() {
+        meter();
+        return load[0] + load[1] + load[2] + load[3];
+    }
+
     private void meter() {
         long now = world == null ? 0 : world.getTotalWorldTime();
         if (meterTick == now) return;

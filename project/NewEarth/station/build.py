@@ -18,7 +18,7 @@ import propulsion
 import traffic
 import utilities
 from blocks import (
-    AIR, AIR_IN, CLEAR, E, N, GLAZE, HYDRAULIC, LOGISTICS, LUX, VEC, WALL, at, block, export, fittings,
+    AIR, AIR_IN, CLEAR, E, N, GLAZE, HYDRAULIC, LOGISTICS, LUX, S, W, VEC, WALL, at, block, export, fittings,
     palette, sections,
 )
 from layout import EXPANSIONS, ROOMS, audit
@@ -335,10 +335,29 @@ def check_services():
         if len(ends) != 1 or targets[ends.pop()] != wanted:
             raise ValueError(f"Incomplete or mixed freight route {p} -> {wanted}")
     network = connected((-36, 147, -182), {block("ae:cable_bus")})
+    # The ore planes share a single work cell but must never share an inventory.
+    ore = connected((37, 148, -166), {block("ae:cable_bus"), block("ae:energy_acceptor")})
+    if (ore != {(37, 148, -166), (38, 148, -166), (37, 149, -166)}
+            or fittings[(38, 148, -166)][1].split("\t")[1:3] != [str(WALL[E]), "320"]
+            or fittings[(39, 148, -165)][1] != f"me\t{WALL[N]}\t300"
+            or (39, 148, -165) not in network or at(39, 148, -166) not in (AIR, AIR_IN)):
+        raise ValueError("Unsafe ore processing cell")
+    for x in (-51, -43, -34, -26):
+        if (at(x, 155, -361) != block("gs:hydroponic_base")
+                or fittings[(x, 155, -362)][1] != f"me\t{WALL[S]}\t240"):
+            raise ValueError(f"Hydroponic output missing at {x}")
+    for i, z in enumerate((-368, -361, -347, -340)):
+        bank = connected((-65, 154, -361 if i < 2 else -347), {block("ae:cable_bus"), block("ae:energy_acceptor")})
+        if (-65, 155, z) not in bank or fittings[(-65, 155, z)][1] != f"me\t{WALL[W]}\t260\tgalacticraftcore:food\t{i}":
+            raise ValueError(f"Missing food export at {z}")
     processors = {i for i, (name, _) in enumerate(palette) if name.startswith("appliedenergistics2:crafting_")}
     monitors = []
     for p, (state, spec) in fittings.items():
-        if p[2] < -160 and spec.startswith("me\t") and state == block("ae:cable_bus") and p not in network:
+        if p in ((37, 148, -166), (38, 148, -166)):
+            if p in network:
+                raise ValueError("Ore input must stay separate from public storage")
+            continue
+        if -200 < p[2] < -160 and spec.startswith("me\t") and state == block("ae:cable_bus") and p not in network:
             raise ValueError(f"Disconnected workshop bus {p}")
         if state == block("ae:crafting_monitor"):
             monitors.append(p)

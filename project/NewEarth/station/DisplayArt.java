@@ -154,11 +154,11 @@ final class DisplayArt {
                 break;
             case WEST: s.append(describe(data.west)); break;
             case EAST: s.append(describe(data.east)); break;
-            case PORT: s.append(describe(data.west)).append(describe(data.east)); break;
-            case GRID: s.append(Arrays.toString(data.energy)); break;
+            case PORT: s.append(Arrays.toString(data.loaders)).append(describe(data.west)).append(describe(data.east)); break;
+            case GRID: s.append(data.capacity).append("/").append(data.load).append(Arrays.toString(data.energy)); break;
             case AIR: s.append(Arrays.toString(data.oxygen)); break;
-            case DATA: s.append(Arrays.toString(data.racks)); break;
-            case CPU: s.append(Arrays.toString(data.units)); break;
+            case DATA: s.append(data.iron).append("/").append(data.plates).append(Arrays.toString(data.racks)); break;
+            case CPU: s.append(data.busy).append("/").append(data.iron).append(Arrays.toString(data.units)); break;
             case BOTANY: s.append(Arrays.toString(data.trays)).append(Arrays.toString(data.water)); break;
             case DRIVE:
                 s.append(power(StationSky.thrust())).append('/').append(power(StationSky.jets())).append('/').append(p == null ? -1 : p.reserve);
@@ -173,7 +173,7 @@ final class DisplayArt {
     }
 
     private static String describe(StationReadings.Bay b) {
-        return b.phase + "/" + b.tier + "/" + b.seconds + "/" + b.fuel + "/" + b.height + "/" + b.speed + ";";
+        return b.fueling + "/" + b.supply + "/" + b.phase + "/" + b.tier + "/" + b.seconds + "/" + b.fuel + "/" + b.height + "/" + b.speed + ";";
     }
 
     /** Steps of five are finer than anyone can see on the plume. */
@@ -291,7 +291,9 @@ final class DisplayArt {
             case GRID:
                 int charge = StationReadings.average(data.energy);
                 focus(charge < 0 ? OFF : charge + "%", "储能集群", charge >= 0 && charge < 20);
-                for (int i = 0; i < data.energy.length; i++) row((i + 1) + " 号", percent(data.energy[i]));
+                row("已加载配电箱", data.capacity + " FE/t");
+                row("实际输出", data.load + " FE/t");
+                row("剩余功率", Math.max(0, data.capacity - data.load) + " FE/t");
                 break;
             case AIR:
                 int air = StationReadings.average(data.oxygen);
@@ -314,13 +316,14 @@ final class DisplayArt {
             case DATA:
                 int fitted = StationReadings.present(data.racks), slots = 10 * fitted;
                 focus(fitted == 0 ? OFF : String.valueOf(StationReadings.sum(data.racks, 0, 48)), fitted == 0 ? "ME 硬盘柜" : "已装存储盘，共 " + slots + " 个盘位", false);
-                row("西列", fitted == 0 ? OFF : StationReadings.sum(data.racks, 0, 24) + " 盘");
-                row("东列", fitted == 0 ? OFF : StationReadings.sum(data.racks, 24, 48) + " 盘");
+                row("铁锭", data.iron < 0 ? OFF : Long.toString(data.iron));
+                row("致密铁板", data.plates < 0 ? OFF : Long.toString(data.plates));
                 break;
             case CPU:
                 int there = StationReadings.present(data.units), up = StationReadings.sum(data.units, 0, 6);
                 focus(there == 0 ? OFF : up + " / " + there, there == 0 ? "合成机组" : "合成机组在线", there > 0 && up < there);
-                if (there > 0) row("未通电或未成形", String.valueOf(there - up), up < there);
+                row("加工中", data.busy < 0 ? OFF : data.busy + " 组");
+                if (data.iron >= 0) row("压制一块铁板", data.iron < 2 ? "缺 " + (2 - data.iron) + " 铁锭" : "原料充足", data.iron < 2);
                 break;
             case BOTANY:
                 int ripe = 0, planted = 0;
@@ -349,6 +352,7 @@ final class DisplayArt {
     private void bay(StationReadings.Bay b) {
         focus(phase(b), b.phase == StationReadings.NONE ? "发射井" : b.phase == StationReadings.Bay.EMPTY ? "可以停放火箭"
                 : StationStyle.tier(b.tier) + (b.tier > 0 ? "火箭" : ""), b.phase >= StationReadings.Bay.COUNTDOWN);
+        if (b.supply >= 0) row(b.fueling ? "加注中" : "供料罐", b.supply + " mB", b.fueling);
         if (b.phase <= StationReadings.Bay.EMPTY) return;
         row("燃料", StationStyle.number(b.fuel) + " mB");
         row("高度", "Y " + b.height);
@@ -458,13 +462,22 @@ final class DisplayArt {
             }
             int x = left + 134, space = room - 134;
             type(DUST, BOLD, 21, i == 0 ? "西井" : "东井", x, 138);
-            fit(ink, PLAIN, 42, phase(b), x - 2, 186, space);
+            fit(ink, PLAIN, 42, b.fueling ? "加注中" : phase(b), x - 2, 186, space);
             if (b.phase <= StationReadings.Bay.EMPTY) continue;
             fit(BONE, BOLD, 20, StationStyle.tier(b.tier) + (b.tier > 0 ? "火箭" : ""), x, 232, space);
             fit(DUST, BOLD, 20, "燃料 " + (b.tank <= 0 ? 0 : Math.round(100F * b.fuel / b.tank)) + "%", x, 262, space);
             if (b.phase == StationReadings.Bay.FLYING) fit(DUST, BOLD, 20, "Y " + b.height, x, 292, space);
         }
-        if (wide()) fill(LINE, width / 2, 96, 1, 250);
+        if (wide()) {
+            fill(LINE, width / 2, 96, 1, 230);
+            String[] labels = {"暂停", "待装", "待卸", "装车中", "卸车中"};
+            int span = (width - 2 * EDGE) / 3;
+            for (int i = 0; i < data.loaders.length; i++) {
+                int mode = data.loaders[i];
+                fit(mode >= 3 ? BONE : DUST, BOLD, 19, "0" + (i + 1) + "  "
+                        + (mode < 0 || mode >= labels.length ? OFF : labels[mode]), EDGE + i * span, 362, span - 8);
+            }
+        }
     }
 
     private void crew() {

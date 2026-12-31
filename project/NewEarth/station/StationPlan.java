@@ -394,6 +394,14 @@ public final class StationPlan {
                 pattern(cards, true, part("galacticraftcore:fluid_pipe", 0, 6), glass,glass,glass, blank,blank,blank, glass,glass,glass);
                 pattern(cards, true, part("galaxyspace:machineframes", 0, 1), steel,chip,steel, wire,new ItemStack(Blocks.REDSTONE_BLOCK),wire, steel,chip,steel);
                 break;
+            case "food":
+                ItemStack can = part("galacticraftcore:canister", 0, 1);
+                ItemStack[] fruit = {new ItemStack(Items.APPLE), new ItemStack(Items.CARROT),
+                        new ItemStack(Items.MELON), new ItemStack(Items.POTATO)};
+                for (int i = 0; i < fruit.length; i++)
+                    pattern(cards, true, part("galacticraftcore:food", i, 1), can, fruit[i], fruit[i],
+                            blank, blank, blank, blank, blank, blank);
+                break;
             case "plates":
                 pattern(cards, false, gc(11, 1), new ItemStack(Items.IRON_INGOT, 2));
                 for (int i = 3; i <= 5; i++) pattern(cards, false, gc(i + 3, 1), gc(i, 2));
@@ -438,8 +446,26 @@ public final class StationPlan {
                 tag.setTag("def:" + side, one("appliedenergistics2:part", Integer.parseInt(args[2])));
                 if (args.length > 3) {
                     NBTTagCompound extra = new NBTTagCompound();
-                    extra.setTag("configuredItem", one(args[3], Integer.parseInt(args[4])));
-                    extra.setBoolean("isLocked", true);
+                    NBTTagCompound item = one(args[3], Integer.parseInt(args[4]));
+                    if ("320".equals(args[2])) {
+                        NBTTagCompound filter = new NBTTagCompound();
+                        int index = 0;
+                        for (String ore : new String[]{"coal_ore", "redstone_ore", "lapis_ore", "diamond_ore", "emerald_ore", "quartz_ore"}) {
+                            NBTTagCompound entry = one("minecraft:" + ore, 0);
+                            entry.setLong("Cnt", 1);
+                            filter.setTag("#" + index++, entry);
+                        }
+                        extra.setTag("config", filter);
+                    } else if ("260".equals(args[2])) {
+                        // UEL export bus filter. No crafting card: only move finished cans.
+                        item.setLong("Cnt", 1);
+                        NBTTagCompound config = new NBTTagCompound();
+                        config.setTag("#0", item);
+                        extra.setTag("config", config);
+                    } else {
+                        extra.setTag("configuredItem", item);
+                        extra.setBoolean("isLocked", true);
+                    }
                     tag.setTag("extra:" + side, extra);
                 }
             }

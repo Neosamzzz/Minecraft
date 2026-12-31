@@ -36,6 +36,8 @@ import net.minecraft.world.chunk.Chunk;
 import net.minecraft.world.chunk.storage.ExtendedBlockStorage;
 import net.minecraftforge.energy.CapabilityEnergy;
 import net.minecraftforge.energy.IEnergyStorage;
+import micdoodle8.mods.galacticraft.core.tile.TileEntityFluidTank;
+import micdoodle8.mods.galacticraft.core.wrappers.IFluidHandlerWrapper;
 import net.minecraftforge.fluids.FluidRegistry;
 import net.minecraftforge.fluids.FluidStack;
 import newearth.outpost.PowerPanel;
@@ -48,7 +50,7 @@ import newearth.outpost.PowerPanel;
  */
 public final class StationServices {
     private static final String MARKER = "NewEarthPreviewSocket";
-    private static final int POWER = 1, OXYGEN = 2, PANEL = 4, WATER = 8;
+    private static final int POWER = 1, OXYGEN = 2, PANEL = 4, WATER = 8, TAP = 16, FUEL = 32;
     private static final int SEND_BUDGET = 72;
     private static int remainingSend = SEND_BUDGET;
 
@@ -261,12 +263,21 @@ public final class StationServices {
                 mode = POWER | OXYGEN;
                 break;
             case "galacticraftcore:fluid_tank":
+                BlockPos p = tile.getPos();
+                if (p.getX() == -181 && p.getY() == 146 && (p.getZ() == -34 || p.getZ() == -26)) mode = TAP;
+                if (Math.abs(p.getX()) == 38 && p.getY() == 145 && p.getZ() == 323) mode = FUEL;
                 break;
             case "newearth:power_panel":
                 mode = PANEL;
                 break;
             case "galaxyspace:hydroponic_base":
                 mode = POWER | WATER;
+                break;
+            case "galaxyspace:gravitation_module":
+                if (tile.getPos().getX() > 0
+                        && tile instanceof micdoodle8.mods.galacticraft.core.energy.tile.TileBaseElectricBlock)
+                    ((micdoodle8.mods.galacticraft.core.energy.tile.TileBaseElectricBlock)tile).setDisabled(0, true);
+                mode = POWER;
                 break;
             case "galacticraftplanets:telepad_short":
             case "extraplanets:vehicle_charger":
@@ -278,7 +289,6 @@ public final class StationServices {
             case "galaxyspace:universal_recycler":
             case "galaxyspace:liquid_separator":
             case "galaxyspace:modern_storage_module":
-            case "galaxyspace:gravitation_module":
             case "galacticraftcore:machine_tiered":
             case "galacticraftcore:cargo":
             case "galacticraftcore:machine4":
@@ -431,6 +441,31 @@ public final class StationServices {
         if (changed && save) chunk.markDirty();
     }
 
+    private static void serviceTank(WorldServer world, TileEntityFluidTank tank, int mode) {
+        if (mode == TAP) {
+            if (tank.fluidTank.getFluidAmount() < 16000 && tank.fill(EnumFacing.UP,
+                    new FluidStack(FluidRegistry.WATER, 100), true) > 0) tank.markDirty();
+            return;
+        }
+        if (mode != FUEL || tank.fluidTank.getFluidAmount() == 0) return;
+        BlockPos pos = tank.getPos().north();
+        if (!world.isBlockLoaded(pos)) return;
+        TileEntity loader = world.getTileEntity(pos);
+        if (!(loader instanceof IFluidHandlerWrapper) || !original(loader)
+                || !"extraplanets:advanced_fuel_loader".equals(loader.getBlockType().getRegistryName().toString())) return;
+        FluidStack offer = tank.fluidTank.drain(100, false);
+        if (offer == null) return;
+        // EP checks its configured input side, fuel type and remaining capacity.
+        for (EnumFacing side : EnumFacing.VALUES) {
+            int sent = ((IFluidHandlerWrapper)loader).fill(side, offer, true);
+            if (sent <= 0) continue;
+            tank.fluidTank.drain(sent, true);
+            tank.markDirty();
+            loader.markDirty();
+            break;
+        }
+    }
+
     public static void tick(WorldServer world, boolean before) {
         if (!StationAir.station(world)) return;
         if (!before) {
@@ -449,11 +484,15 @@ public final class StationServices {
         // A capability query may load a neighbouring chunk and register more tiles.
         // Snapshot this tick's list and never ask the world to load a missing chunk.
         for (TileEntity tile : world.loadedTileEntityList.toArray(new TileEntity[0])) {
-            if (!(tile instanceof EnergyStorageTile || tile instanceof PowerPanel)
+            if (!(tile instanceof EnergyStorageTile || tile instanceof PowerPanel || tile instanceof TileEntityFluidTank)
                     || tile.isInvalid() || !world.isBlockLoaded(tile.getPos())) continue;
             if (!original(tile) || world.getTileEntity(tile.getPos()) != tile) continue;
             if (tile instanceof TileEntityShortRangeTelepad) boarding(world, (TileEntityShortRangeTelepad) tile);
             int mode = tile.getTileData().getInteger(MARKER + "Mode");
+            if (tile instanceof TileEntityFluidTank) {
+                if ((world.getTotalWorldTime() & 3) == 0) serviceTank(world, (TileEntityFluidTank)tile, mode);
+                continue;
+            }
             if ((mode & POWER) != 0 && tile instanceof EnergyStorageTile) {
                 EnergyStorageTile unit = (EnergyStorageTile) tile;
                 unit.storage.receiveEnergyGC(400, false);

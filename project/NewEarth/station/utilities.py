@@ -219,6 +219,10 @@ def life():
     for z in (26, 36):
         display(-180, 149, z, W, "AIR", 5, 2)
     bank(-180, 146, -30, W, [("gs:oxygen_storage_module_1", 0), ("gs:oxygen_storage_module_1", 0)], GREEN)
+    # Output faces west into the room. Leave the pipe face unobstructed.
+    for z in (-34, -26):
+        put(block("gs:oxygen_storage_module_1", N), -181, 147, z)
+        put(block("gc:fluid_tank"), -181, 146, z)
     disk(STEEL, -191, 145, -35, 4)
     disk(CYAN, -191, 145, -35, 3, 3)
     put(block("gs:gravitation_module"), -191, 146, -35)

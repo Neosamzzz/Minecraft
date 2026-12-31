@@ -20,7 +20,11 @@ final class StationNetwork {
     private static final BlockPos[] BRANCHES = {
         new BlockPos(-4, 195, 5), new BlockPos(4, 195, 5),
         new BlockPos(-9, 128, -9), new BlockPos(9, 128, -9),
-        new BlockPos(-85, 144, 306), new BlockPos(-85, 144, 316), new BlockPos(-85, 144, 326)
+        new BlockPos(-85, 144, 306), new BlockPos(-85, 144, 316), new BlockPos(-85, 144, 326),
+        new BlockPos(-51, 155, -363), new BlockPos(-43, 155, -363),
+        new BlockPos(-34, 155, -363), new BlockPos(-26, 155, -363), new BlockPos(-65, 154, -361), new BlockPos(-65, 154, -347),
+        new BlockPos(38, 154, -393), new BlockPos(42, 154, -393), new BlockPos(54, 154, -393),
+        new BlockPos(58, 154, -393), new BlockPos(70, 154, -393), new BlockPos(74, 154, -393)
     };
     private static ForgeChunkManager.Ticket ticket;
     private static WorldServer active;
@@ -66,6 +70,9 @@ final class StationNetwork {
                 for (int x = -1; x <= 0; x++)
                     for (int z = -1; z <= 0; z++) chunks.add(new ChunkPos(x, z));
                 for (int z = 19; z <= 20; z++) chunks.add(new ChunkPos(-6, z));
+                // Garden and pantry run with the workshop. Cabin terminals wake only on approach.
+                for (int x = -5; x <= -2; x++) chunks.add(new ChunkPos(x, -23));
+                chunks.add(new ChunkPos(-5, -22));
                 for (ChunkPos chunk : chunks) {
                     if (ticket.getChunkListDepth() > 0 && ticket.getChunkList().size() >= ticket.getChunkListDepth()) break;
                     ForgeChunkManager.forceChunk(ticket, chunk);
@@ -98,6 +105,62 @@ final class StationNetwork {
             warn(failure);
         }
         return null;
+    }
+
+    // Read the cached monitor, never enumerate every cell or request a simulated craft.
+    static void sample(WorldServer w, StationReadings data) {
+        if (!net.minecraftforge.fml.common.Loader.isModLoaded("appliedenergistics2")) return;
+        try {
+            Object root = node(original(w, WORKSHOP));
+            if (root == null || !(Boolean)Api.online.invoke(root)) return;
+            Object grid = Api.grid.invoke(root);
+            Object crafting = Monitor.cache.invoke(grid, Monitor.crafting);
+            int busy = 0;
+            for (Object cpu : (Iterable<?>)Monitor.cpus.invoke(crafting))
+                if ((Boolean)Monitor.busy.invoke(cpu)) busy++;
+            data.busy = busy;
+            Object storage = Monitor.cache.invoke(grid, Monitor.storage);
+            Object inventory = Monitor.inventory.invoke(storage, Monitor.items);
+            Object list = Monitor.list.invoke(inventory);
+            data.iron = Monitor.count(list, new net.minecraft.item.ItemStack(net.minecraft.init.Items.IRON_INGOT));
+            data.plates = Monitor.count(list, new net.minecraft.item.ItemStack(
+                    micdoodle8.mods.galacticraft.core.GCItems.basicItem, 1, 11));
+        } catch (ReflectiveOperationException | LinkageError failure) {
+            warn(failure);
+        }
+    }
+
+    // Keep display-only API lookups independent of the transport link.
+    private static final class Monitor {
+        static final Class<?> crafting, storage;
+        static final Method cache, cpus, busy, inventory, list, find, stack, amount;
+        static final Object items;
+        static {
+            try {
+                String base = "appeng.api.";
+                Class<?> channel = Class.forName(base + "storage.IStorageChannel");
+                Class<?> aeStack = Class.forName(base + "storage.data.IAEStack");
+                Object api = Class.forName(base + "AEApi").getMethod("instance").invoke(null);
+                Object helper = Class.forName(base + "IAppEngApi").getMethod("storage").invoke(api);
+                items = Class.forName(base + "storage.IStorageHelper").getMethod("getStorageChannel", Class.class)
+                        .invoke(helper, Class.forName(base + "storage.channels.IItemStorageChannel"));
+                cache = Class.forName(base + "networking.IGrid").getMethod("getCache", Class.class);
+                crafting = Class.forName(base + "networking.crafting.ICraftingGrid");
+                storage = Class.forName(base + "networking.storage.IStorageGrid");
+                cpus = crafting.getMethod("getCpus");
+                busy = Class.forName(base + "networking.crafting.ICraftingCPU").getMethod("isBusy");
+                inventory = storage.getMethod("getInventory", channel);
+                list = Class.forName(base + "storage.IMEMonitor").getMethod("getStorageList");
+                find = Class.forName(base + "storage.data.IItemList").getMethod("findPrecise", aeStack);
+                stack = channel.getMethod("createStack", Object.class);
+                amount = aeStack.getMethod("getStackSize");
+            } catch (ReflectiveOperationException e) { throw new ExceptionInInitializerError(e); }
+        }
+
+        static long count(Object list, net.minecraft.item.ItemStack item) throws ReflectiveOperationException {
+            Object entry = find.invoke(list, stack.invoke(items, item));
+            return entry == null ? 0L : (Long)amount.invoke(entry);
+        }
     }
 
     private static void warn(Throwable failure) {

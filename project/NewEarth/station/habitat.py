@@ -46,6 +46,9 @@ from blocks import (
     disk,
     display,
     fit,
+    network,
+    bus,
+    cable,
     light,
     put,
     sign,
@@ -137,6 +140,9 @@ def dome():
         box(GRAPHITE, i - 2, 154, -365, i + 2, 154, -361)
         box(ALLOY, i - 2, 155, -365, i + 2, 155, -361)
         put(block("gs:hydroponic_base"), i, 155, -361)
+        network(i, 155, -362, S, "cable_bus", 240)
+        network(i, 155, -363, S, "energy_acceptor")
+        put(block("ne:power_panel", S), i, 154, -363)
         # GS only finds farms stacked directly on top of their base.
         for h in (156, 157):
             put(block("gs:hydroponic_farm"), i, h, -361)
@@ -200,7 +206,7 @@ def mess():
     # run into the same ring as the window seating opposite.
     for x in (-84, -68):
         box(ALLOY, x, 153, -370, x, 153, -338)
-    for z in (-368, -361, -347, -340):
+    for food, z in enumerate((-368, -361, -347, -340)):
         box(STEEL, -67, 154, z - 2, -63, 160, z + 2)
         box(LINING, -67, 154, z - 2, -67, 154, z + 2)
         box(SHELF, -68, 154, z - 2, -68, 154, z + 2)
@@ -212,10 +218,23 @@ def mess():
         put(COBALT, -68, 154, z - 2)
         for k in range(-1, 2):
             strip(-67, 157, z + k, 0, 0xFFDBAB, True)
-        put(block("gc:parachest", WALL[W]), -66, 155, z)
+        put(block("mc:white_shulker_box", 1), -66, 155, z)
+        put(AIR_IN, -66, 156, z)
         display(-67, 155, z + 2, W, "BOTANY" if z < -354 else "CREW")
         put(block("mc:cauldron", 3), -67, 154, z - 1)
         put(PIPE, -67, 153, z - 1)
+        network(-65, 155, z, W, "cable_bus", 260, "galacticraftcore:food", food)
+        if z == -361:
+            network(-65, 154, z, W, "energy_acceptor")
+            put(block("ne:power_panel", W), -65, 153, z)
+            network(-65, 155, z - 1)
+            bus(-66, 155, z - 1, W, "craft")
+            network(-64, 155, z + 1, W, "interface", "food")
+            put(block("ae:molecular_assembler"), -64, 155, z + 2)
+    cable((-65, 155, -368), (-65, 155, -360))
+    cable((-65, 155, -347), (-65, 155, -340))
+    network(-65, 154, -347, W, "energy_acceptor")
+    put(block("ne:power_panel", W), -65, 153, -347)
     box(ALLOY, -89, 164, -371, -63, 164, -337)
     box(PORCELAIN, -88, 163, -371, -86, 163, -337)
     box(PORCELAIN, -66, 163, -371, -64, 163, -337)
@@ -407,7 +426,9 @@ def cabins():
             display(desk - s, 155, z - 2, work, ("ORBIT", "DRIVE", "BOTANY")[category], 3, 2)
             put(block("gc:parachest", WALL[work]), desk - s, 155, z)
             put(block("ne:power_panel", work), desk, 155, z + 3)
-            put(block("gc:enclosed", 15), desk, 155, z + 4)
+            network(desk, 154, z + 3, work, "energy_acceptor")
+            bus(desk, 154, z + 4, work, "craft")
+            put(block("gs:gravitation_module"), desk, 155, z + 4)
             if category == 0:
                 box(AIR_IN, desk, 155, z + 1, desk, 156, z + 1)
                 put(block("ne:planet_projector"), desk, 154, z + 1)

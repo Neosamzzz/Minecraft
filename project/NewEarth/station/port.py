@@ -106,6 +106,7 @@ def launch(n):
             put(LAMP, x + i, 145, z + j)
     box(block("gs:advanced_landing_pad"), x - 2, 145, z - 2, x + 2, 145, z + 2)
     put(block("ep:advanced_fuel_loader", N), x, 145, z + 3)
+    put(block("gc:fluid_tank"), x, 145, z + 4)
     put(block("gp:mars_machine", 8), x, 145, z - 3)
     box(PIPE, x, 136, z + 3, x, 144, z + 3)
     box(BUS, x, 136, z - 3, x, 144, z - 3)

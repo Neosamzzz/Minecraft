@@ -259,6 +259,7 @@ def computers():
         network(28, 148, z - dz, face, "interface", "rail" if z == -179 else "spare")
         put(block("ae:molecular_assembler"), 28, 147, z - dz)
         sign(33, 148, z - dz, face, "合成终端")
+        put(block("ne:power_panel", E), 46, 147, z - dz)
     box(GRAPHITE, 47, 146, -179, 47, 152, -171)
     display(47, 148, -175, W, "CPU", 7, 4)
     for z in (-180, -170):
@@ -303,9 +304,25 @@ def production():
         for x in (27, 45):
             network(x, 147, back)
         put(block("ae:dense_energy_cell"), 28, 147, back)
+    put(block("gs:gravitation_module"), 39, 147, -165)
     for x in (37, 40, 43):
         put(ALLOY, x, 146, -165)
         put(block("gc:compact_workbench", N), x, 147, -165)
+    # Isolated input. The only storage on this small network is the filtered plane.
+    # The public plane faces the same glass cell from the back, never the aisle.
+    box(STEEL, 36, 147, -166, 40, 147, -166)
+    put(block("mc:light_blue_shulker_box", 1), 36, 148, -166)
+    network(37, 148, -166, W, "cable_bus", 240)
+    network(37, 149, -166, N, "energy_acceptor")
+    put(block("ne:power_panel", N), 37, 150, -166)
+    network(38, 148, -166, E, "cable_bus", 320, "minecraft:coal_ore", 0)
+    network(39, 148, -165, N, "cable_bus", 300)
+    put(AIR_IN, 39, 148, -166)
+    put(GLAZE, 39, 148, -167)
+    put(GLAZE, 40, 148, -166)
+    put(LAMP, 39, 149, -166)
+    put(AIR_IN, 36, 149, -166)
+    sign(36, 150, -166, N, "原矿破碎")
     # Six more assembly chambers share the existing workshop network.
     for x in (37, 40, 43):
         network(x, 147, -164, N, "interface", "craft")

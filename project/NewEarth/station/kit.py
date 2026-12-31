@@ -362,4 +362,7 @@ def service_wall(axis, u, y, k, facing, liquid=True):
         draw(mat, u, y + 1, v, u, y + 1, v)
         draw(LAMP if i in (1, 4) else ALLOY, u, y + 2, v, u, y + 2, v)
     x, z = (u, k) if axis == "x" else (k, u)
+    # Panels output on their sides. Turn two flush outlets toward the bay.
+    for v in (k - 3, k + 3):
+        draw(block("ne:power_panel", (facing + 1) % 4), u, y + 2, v, u, y + 2, v)
     sign(x, y + 3, z, facing, "电力与物流")
