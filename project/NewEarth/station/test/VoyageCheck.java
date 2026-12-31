@@ -186,7 +186,50 @@ public final class VoyageCheck {
         return at.clone();
     }
 
+    private static void names() {
+        LiftSite first = new LiftSite(0, BlockPos.ORIGIN, OrbitSurface.EARTH);
+        LiftSite second = new LiftSite(0, new BlockPos(256, 64, 256), OrbitSurface.EARTH);
+        LiftSite moon = new LiftSite(-28, BlockPos.ORIGIN, OrbitSurface.MOON);
+        List<LiftSite> sites = new ArrayList<>();
+        for (LiftSite site : Arrays.asList(first, second, moon)) {
+            site.assignNumber(sites);
+            sites.add(site);
+        }
+        check(first.number == 1 && second.number == 2 && moon.number == 1, "Per-world numbering");
+        String original = second.label();
+        check(second.validateName("北区油田", sites) == null, "Chinese name");
+        second.alias = "北区油田";
+        check(first.validateName(second.alias, sites) != null && moon.validateName(second.alias, sites) == null, "Duplicate scope");
+        check(first.validateName(original, sites) != null, "Reserved number");
+        for (String bad : Arrays.asList("123456789", "A§c", "A\nB"))
+            check(first.validateName(bad, sites) != null, "Illegal name");
+        java.util.Collections.swap(sites, 0, 1);
+        LiftSite restored = LiftSite.load(sites.get(0).save());
+        check(restored.label().equals("北区油田") && restored.centre.equals(second.centre), "Name round trip");
+        restored.alias = "";
+        check(restored.label().equals(original), "Reset after docking");
+        net.minecraft.nbt.NBTTagCompound old = first.save();
+        old.removeTag("SiteName");
+        old.removeTag("SiteNumber");
+        LiftSite legacy = LiftSite.load(old);
+        legacy.assignNumber(new ArrayList<>());
+        check(legacy.label().equals(first.label()), "Legacy number");
+        for (String text : Arrays.asList("北区油田", "环山二号采矿基地", "", "环形山二号采矿基地")) {
+            LiftLink.Rename sent = new LiftLink.Rename(), received = new LiftLink.Rename();
+            sent.window = 37;
+            sent.name = text;
+            io.netty.buffer.ByteBuf bytes = io.netty.buffer.Unpooled.buffer();
+            try {
+                sent.toBytes(bytes);
+                received.fromBytes(bytes);
+                if (text.length() > LiftSite.MAX_NAME) check(received.name == null, "Oversized packet");
+                else check(received.window == 37 && text.equals(received.name) && !bytes.isReadable(), "Name packet");
+            } finally { bytes.release(); }
+        }
+    }
+
     public static void main(String[] args) {
+        names();
         OrbitSurface earth = OrbitSurface.EARTH, mars = OrbitSurface.MARS;
         total(earth, earth, 8);
         total(earth, mars, 24);

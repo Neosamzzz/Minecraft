@@ -92,7 +92,7 @@ public final class StationProject extends WorldSavedData {
             project.countdown = 0;
             for (EntityPlayerMP p : player.getServer().getPlayerList().getPlayers())
                 if (p.dimension == project.orbit) project.countdown = 200;
-            project.announce(player.getServer(), "准备换泊  ·  " + s.planet.title + " " + s.centre.getX() + " / " + s.centre.getZ());
+            project.announce(player.getServer(), "准备换泊  ·  " + s.label() + " " + s.centre.getX() + " / " + s.centre.getZ());
             project.dirty();
             return;
         }
@@ -142,7 +142,7 @@ public final class StationProject extends WorldSavedData {
             sites.remove(destination);
             sites.add(0, destination);
             OrbitalLift.connect(server.getWorld(0), orbit, destination);
-            stopVoyage(server, "已对接  ·  " + destination.planet.title);
+            stopVoyage(server, "已对接  ·  " + destination.label());
             return;
         }
         if (server.getTickCounter() % 10 != 0) return;
@@ -165,7 +165,7 @@ public final class StationProject extends WorldSavedData {
             }
         }
         sailing = duration(origin, destination);
-        announce(server, "航行中  ·  " + destination.planet.title);
+        announce(server, "航行中  ·  " + destination.label());
         dirty();
     }
 
@@ -269,6 +269,7 @@ public final class StationProject extends WorldSavedData {
         for (int i = 0; i < stations.tagCount(); i++) {
             NBTTagCompound entry = stations.getCompoundTagAt(i);
             LiftSite site = LiftSite.load(entry);
+            site.assignNumber(sites);
             sites.add(site);
             Hold cargo = new Hold(site);
             // Older worlds stored only the first car's freight at the root.
@@ -340,9 +341,25 @@ public final class StationProject extends WorldSavedData {
 
     static void addSite(WorldServer world, LiftSite site) {
         if (current == null || site.dimension != world.provider.getDimension()) throw new IllegalStateException();
+        site.assignNumber(current.sites);
         current.sites.add(site);
         current.holds.put(site, current.new Hold(site));
         current.dirty();
+    }
+
+    static void rename(EntityPlayerMP player, int window, String value) {
+        if (current == null || !(player.openContainer instanceof BuildMenu)) return;
+        BuildMenu menu = (BuildMenu)player.openContainer;
+        if (menu.windowId != window || !menu.canInteractWith(player)) return;
+        for (LiftSite site : current.sites) {
+            if (site.dimension != player.dimension || !site.terminal().equals(menu.terminal())) continue;
+            String name = value.trim();
+            String problem = site.validateName(name, current.sites);
+            if (problem != null) { LiftSite.tell(player, problem); return; }
+            site.alias = name;
+            current.dirty();
+            return;
+        }
     }
 
     private void dirty() {

@@ -26,6 +26,8 @@ final class BuildScreen extends GuiContainer {
     private boolean missing = true, wide, pickedUp, handled;
     private LiftLink.Project display;
     private StationBill.Line hover;
+    private net.minecraft.client.gui.GuiTextField editor;
+    private String problem;
 
     BuildScreen(BuildMenu menu) {
         super(menu);
@@ -33,6 +35,7 @@ final class BuildScreen extends GuiContainer {
     }
 
     @Override public void initGui() {
+        stopEditing();
         wide = width >= 505;
         xSize = Math.min(wide ? 550 : 425, width - 10);
         int footer = wide ? 15 : 113;
@@ -76,6 +79,7 @@ final class BuildScreen extends GuiContainer {
     @Override public void updateScreen() {
         super.updateScreen();
         if (timeout > 0) timeout--;
+        if (editor != null) editor.updateCursorCounter();
     }
 
     private void rect(int x, int y, int dx, int dy, int c) {
@@ -99,6 +103,11 @@ final class BuildScreen extends GuiContainer {
         hover = null;
         drawDefaultBackground();
         super.drawScreen(x, y, delta);
+        if (editor != null) {
+            editor.drawTextBox();
+            if (problem != null) drawHoveringText(problem, guiLeft + 72, guiTop + 32);
+            return;
+        }
         if (!mc.player.inventory.getItemStack().isEmpty()) return;
         if (hover != null) {
             String source = hover.id.getNamespace().replace("galacticraftcore", "GC")
@@ -126,10 +135,20 @@ final class BuildScreen extends GuiContainer {
         center("×", w - 16, 14, PAPER);
         if (display == null) return;
         StationBill bill = display.bill;
-        if (!display.sites.isEmpty())
-            label(display.sites.get(0).planet.title + (display.installed ? "  ·  已竣工" : "  ·  施工中"), 67, 14, DIM);
+        int local = localSite();
+        if (editor != null) {
+            if (local < 0) { stopEditing(); return; }
+            rect(w - 104, 8, 43, 18, PAPER);
+            center("保存", w - 83, 14, BASE);
+            center("取消", w - 44, 14, DIM);
+        } else if (local >= 0) {
+            LiftSite site = display.sites.get(local);
+            label(fontRenderer.trimStringToWidth(site.label(), w - 225), 67, 14, PAPER);
+            rect(w - 154, 8, 42, 18, mx >= w - 154 && mx < w - 112 && my >= 8 && my < 26 ? LIFTED : CARD);
+            center("改名", w - 133, 14, PAPER);
+        }
         int n = bill.delivered(-1), target = StationBill.TOTAL[StationBill.ZONES];
-        if (display.installed) {
+        if (editor == null && display.installed) {
             int here = localSite();
             String status = display.target > 0 ? display.sailing > 0 ? "航行 " + display.sailing / 20 + "s"
                     : display.target == here ? "取消 " + display.countdown / 20 + "s" : "调度中"
@@ -138,7 +157,7 @@ final class BuildScreen extends GuiContainer {
             boolean call = here > 0 && display.target < 0, cancel = here > 0 && display.target == here && display.sailing == 0;
             if (call || cancel) rect(w - 105, 8, 76, 18, cancel || mx >= w - 105 && mx < w - 29 && my >= 8 && my < 26 ? LIVE : PAPER);
             center(status, w - 67, 14, call || cancel ? BASE : display.target > 0 ? LIVE : DIM);
-        } else number(StationStyle.number(n) + " / " + StationStyle.number(target), w - 32, 14, PAPER);
+        } else if (editor == null) number(StationStyle.number(n) + " / " + StationStyle.number(target), w - 32, 14, PAPER);
         bar(10, 29, w - 20, n, target);
         rect(4, 34, rail - 4, h - 38, CARD);
         for (int i = 0; i <= StationBill.ZONES; i++) {
@@ -252,6 +271,34 @@ final class BuildScreen extends GuiContainer {
         handleMouseClick(menu.getSlot(0), 0, button, ClickType.PICKUP);
     }
 
+    private void stopEditing() {
+        if (editor != null) org.lwjgl.input.Keyboard.enableRepeatEvents(false);
+        editor = null;
+        problem = null;
+    }
+
+    @Override public void onGuiClosed() {
+        stopEditing();
+        super.onGuiClosed();
+    }
+
+    private void saveName() {
+        int index = localSite();
+        if (index < 0) { stopEditing(); return; }
+        String value = editor.getText().trim();
+        problem = display.sites.get(index).validateName(value, display.sites);
+        if (problem != null) return;
+        LiftLink.rename(menu.windowId, value);
+        stopEditing();
+    }
+
+    @Override protected void keyTyped(char ch, int key) throws IOException {
+        if (editor == null) { super.keyTyped(ch, key); return; }
+        if (key == org.lwjgl.input.Keyboard.KEY_ESCAPE) stopEditing();
+        else if (key == org.lwjgl.input.Keyboard.KEY_RETURN || key == org.lwjgl.input.Keyboard.KEY_NUMPADENTER) saveName();
+        else if (editor.textboxKeyTyped(ch, key)) problem = null;
+    }
+
     private int localSite() {
         if (display == null) return -1;
         for (int i = 0; i < display.sites.size(); i++) {
@@ -265,6 +312,23 @@ final class BuildScreen extends GuiContainer {
         int a = x - guiLeft, b = y - guiTop;
         handled = true;
         pickedUp = false;
+        if (editor != null) {
+            if (button == 0 && b >= 8 && b < 26 && a >= xSize - 104 && a < xSize - 61) saveName();
+            else if (button == 0 && b >= 8 && b < 26 && a >= xSize - 61) stopEditing();
+            else editor.mouseClicked(x, y, button);
+            return;
+        }
+        if (button == 0 && a >= xSize - 154 && a < xSize - 112 && b >= 8 && b < 26
+                && localSite() >= 0 && mc.player.inventory.getItemStack().isEmpty()) {
+            editor = new net.minecraft.client.gui.GuiTextField(0, fontRenderer, guiLeft + 65, guiTop + 8, xSize - 178, 18);
+            editor.setMaxStringLength(LiftSite.MAX_NAME);
+            editor.setText(display.sites.get(localSite()).alias);
+            editor.setCanLoseFocus(false);
+            editor.setFocused(true);
+            editor.setSelectionPos(0);
+            org.lwjgl.input.Keyboard.enableRepeatEvents(true);
+            return;
+        }
         if (button == 0 && display != null && display.installed && a >= xSize - 105 && a < xSize - 29
                 && b >= 8 && b < 26) {
             int here = localSite();

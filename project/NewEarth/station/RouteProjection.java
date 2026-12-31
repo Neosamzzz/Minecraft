@@ -523,7 +523,7 @@ final class RouteProjection {
         }
     };
 
-    static String where(LiftSite s) { return s.centre.getX() + " / " + s.centre.getZ(); }
+    static String where(LiftSite s) { return (s.number > 0 ? s.label() + "  " : "") + s.centre.getX() + " / " + s.centre.getZ(); }
 
     /** World name, and below it the coordinates of the elevator that matters there. */
     static String[] caption(OrbitSurface world, LiftSite own) {

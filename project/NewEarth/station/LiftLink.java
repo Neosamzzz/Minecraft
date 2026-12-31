@@ -41,6 +41,7 @@ public final class LiftLink {
         channel.registerMessage(Dispatch.class, Move.class, 4, Side.SERVER);
         channel.registerMessage(Instruments.class, StationReadings.class, 5, Side.CLIENT);
         channel.registerMessage(TankClient.class, TankState.class, 6, Side.CLIENT);
+        channel.registerMessage(RenameHandler.class, Rename.class, 7, Side.SERVER);
     }
 
     public static final class TankState implements IMessage {
@@ -141,6 +142,10 @@ public final class LiftLink {
             for (String flight : flights) net.minecraftforge.fml.common.network.ByteBufUtils.writeUTF8String(b, flight);
             for (LiftSite site : sites) writeSite(b, site);
             for (int n : bill.amounts) b.writeShort(n);
+            for (LiftSite site : sites) {
+                b.writeInt(site.number);
+                net.minecraftforge.fml.common.network.ByteBufUtils.writeUTF8String(b, site.alias);
+            }
         }
         @Override public void fromBytes(ByteBuf b) {
             accepted = b.readInt();
@@ -159,6 +164,10 @@ public final class LiftLink {
                 throw new IllegalArgumentException("Invalid station ledger");
             for (int i = 0; i < count; i++) sites.add(readSite(b));
             for (int i = 0; i < bill.amounts.length; i++) bill.amounts[i] = b.readUnsignedShort();
+            if (b.isReadable()) for (LiftSite site : sites) {
+                site.number = b.readInt();
+                site.alias = net.minecraftforge.fml.common.network.ByteBufUtils.readUTF8String(b);
+            }
         }
     }
 
@@ -266,6 +275,38 @@ public final class LiftLink {
                 if (p.connection == context.getServerHandler() && p.connection.netManager.isChannelOpen()
                         && StationAir.station(p.world))
                     StationProject.dispatch(p, StationOrbit.PANEL, move.dimension, move.centre, move.cancel);
+            });
+            return null;
+        }
+    }
+
+    public static final class Rename implements IMessage {
+        int window;
+        String name;
+        @Override public void toBytes(ByteBuf b) {
+            b.writeInt(window);
+            b.writeCharSequence(name, java.nio.charset.StandardCharsets.UTF_8);
+        }
+        @Override public void fromBytes(ByteBuf b) {
+            window = b.readInt();
+            if (b.readableBytes() <= LiftSite.MAX_NAME * 3)
+                name = b.readCharSequence(b.readableBytes(), java.nio.charset.StandardCharsets.UTF_8).toString();
+        }
+    }
+
+    static void rename(int window, String name) {
+        Rename msg = new Rename();
+        msg.window = window;
+        msg.name = name;
+        channel.sendToServer(msg);
+    }
+
+    public static final class RenameHandler implements IMessageHandler<Rename, IMessage> {
+        @Override public IMessage onMessage(Rename msg, MessageContext ctx) {
+            EntityPlayerMP player = ctx.getServerHandler().player;
+            if (msg.name != null) player.getServerWorld().addScheduledTask(() -> {
+                if (player.connection == ctx.getServerHandler() && player.connection.netManager.isChannelOpen())
+                    StationProject.rename(player, msg.window, msg.name);
             });
             return null;
         }

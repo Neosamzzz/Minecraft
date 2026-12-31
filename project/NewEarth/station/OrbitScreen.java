@@ -88,7 +88,7 @@ final class OrbitScreen extends GuiScreen {
             boolean target = i == p.target, open = i > 0 && (p.target < 0 || target && p.sailing == 0);
             drawRect(u + 9, top, end, top + 19, SOLID | (i == over && open ? RAISED : PLATE));
             icon(site.planet, u + 14, top + 3);
-            fontRenderer.drawString(site.planet.title, u + 31, ink, BONE);
+            fontRenderer.drawString(fontRenderer.trimStringToWidth(site.label(), 72), u + 31, ink, BONE);
             fontRenderer.drawString("X " + number(site.centre.getX()), u + 105, ink, DUST);
             fontRenderer.drawString("Z " + number(site.centre.getZ()), u + 165, ink, DUST);
             if (target && p.sailing > 0) {
@@ -113,6 +113,12 @@ final class OrbitScreen extends GuiScreen {
             warn = far && p.reserve < 1;
             note = warn ? "推进储备不足，每 5 分钟恢复 1 格" : far ? "前往另一颗星球，用 1 格推进储备" : "同星球换梯，不用推进储备";
         } else note = p.sites.size() == 1 ? "在别处再建一座电梯，就能把空间站调过去" : "共 " + p.sites.size() + " 座电梯";
+        if (over >= 0 && over < p.sites.size() && p.flights.length == 0 && !warn) {
+            LiftSite s = p.sites.get(over);
+            String place = s.alias.isEmpty() ? s.label() : s.planet.title + " · " + s.alias;
+            note = place + "    " + s.centre.getX() + " / " + s.centre.getZ()
+                    + (over > 0 && p.target < 0 ? (s.dimension == from.dimension ? "    同星球免费" : "    消耗 1 格") : "");
+        }
         fontRenderer.drawString(fontRenderer.trimStringToWidth(note, W - 22), u + 11, v + H - 13, warn ? ORANGE : DUST);
         if (p.sites.size() > 9) {
             int track = 179, thumb = Math.max(12, track * 9 / p.sites.size());

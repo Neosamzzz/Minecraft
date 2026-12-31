@@ -24,6 +24,33 @@ final class LiftSite {
     final int dimension;
     final BlockPos centre;
     final OrbitSurface planet;
+    static final int MAX_NAME = 8;
+    int number;
+    String alias = "";
+
+    String label() {
+        if (!alias.isEmpty()) return alias;
+        return number == 0 ? planet.title : planet.title + (number < 10 ? " 0" : " ") + number;
+    }
+
+    // Docking moves the current site to index zero. Never use list position as a permanent ID.
+    void assignNumber(List<LiftSite> existing) {
+        if (number > 0) return;
+        number = 1;
+        for (LiftSite other : existing)
+            if (other.dimension == dimension) number = Math.max(number, other.number + 1);
+    }
+
+    String validateName(String name, List<LiftSite> existing) {
+        if (name.isEmpty()) return null;
+        if (name.length() > MAX_NAME || !name.matches("[\\p{L}\\p{N} _·-]+")
+                || name.matches(".* [0-9]+") && name.startsWith(planet.title + " "))
+            return "站名限 8 字，不能占用默认编号";
+        for (LiftSite other : existing)
+            if (other != this && other.dimension == dimension && name.equalsIgnoreCase(other.label()))
+                return "本星球已有同名电梯";
+        return null;
+    }
 
     static {
         for (int y = -1; y <= 4; y++)
@@ -50,13 +77,18 @@ final class LiftSite {
         tag.setInteger("Dimension", dimension);
         tag.setLong("Centre", centre.toLong());
         tag.setString("Planet", planet.key);
+        tag.setInteger("SiteNumber", number);
+        tag.setString("SiteName", alias);
         return tag;
     }
 
     static LiftSite load(NBTTagCompound tag) {
         OrbitSurface body = OrbitSurface.parse(tag.getString("Planet"));
         if (body == null) throw new IllegalArgumentException("Unknown elevator surface " + tag);
-        return new LiftSite(tag.getInteger("Dimension"), BlockPos.fromLong(tag.getLong("Centre")), body);
+        LiftSite site = new LiftSite(tag.getInteger("Dimension"), BlockPos.fromLong(tag.getLong("Centre")), body);
+        site.number = tag.getInteger("SiteNumber");
+        site.alias = tag.getString("SiteName");
+        return site;
     }
 
     static OrbitSurface surface(int dimension) {
