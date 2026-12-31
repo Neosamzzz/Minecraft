@@ -37,7 +37,7 @@ public final class StationProject extends WorldSavedData {
     final StationBill bill = new StationBill();
     private int orbit;
     private String construction = "";
-    private boolean installed, paused, changed;
+    private boolean installed, paused, changed, publicGrid;
     private int startAfter;
     private final FlightTraffic traffic = new FlightTraffic(this::dirty);
 
@@ -180,6 +180,8 @@ public final class StationProject extends WorldSavedData {
         final LiftSite site;
         final IItemHandler handler = new InvWrapper(this);
         final FreightTanks fluids = new FreightTanks(this::markDirty);
+        boolean automatic, pending;
+        int cursor;
 
         Hold(LiftSite site) {
             super("随梯货舱", true, CAPACITY);
@@ -238,6 +240,8 @@ public final class StationProject extends WorldSavedData {
         for (LiftSite site : sites) {
             NBTTagCompound entry = site.save();
             entry.setTag("Freight", holds.get(site).save());
+            entry.setBoolean("AutoUnload", holds.get(site).automatic);
+            entry.setBoolean("DeliveryPending", holds.get(site).pending);
             entry.setTag("Fluids", holds.get(site).fluids.save());
             stations.appendTag(entry);
         }
@@ -247,6 +251,7 @@ public final class StationProject extends WorldSavedData {
         tag.setString("Construction", construction);
         tag.setInteger("Orbit", orbit);
         tag.setBoolean("Installed", installed);
+        tag.setBoolean("PublicGrid", publicGrid);
         tag.removeTag("Freight");
         tag.setInteger("Target", sites.indexOf(destination));
         tag.setInteger("Countdown", countdown);
@@ -269,6 +274,8 @@ public final class StationProject extends WorldSavedData {
             // Older worlds stored only the first car's freight at the root.
             NBTTagCompound source = i == 0 && !entry.hasKey("Freight", 9) ? tag : entry;
             cargo.restore(source.getTagList("Freight", 10));
+            cargo.automatic = entry.getBoolean("AutoUnload");
+            cargo.pending = cargo.automatic && entry.getBoolean("DeliveryPending");
             cargo.fluids.load(entry.getCompoundTag("Fluids"));
             holds.put(site, cargo);
         }
@@ -281,6 +288,7 @@ public final class StationProject extends WorldSavedData {
         bill.load(tag.getCompoundTag("Delivered"));
         orbit = tag.getInteger("Orbit");
         installed = tag.getBoolean("Installed");
+        publicGrid = tag.getBoolean("PublicGrid");
         construction = tag.getString("Construction");
         // The orbit is reserved only after the whole bill was paid.
         if (installed || !construction.isEmpty()) bill.settle();
@@ -422,6 +430,84 @@ public final class StationProject extends WorldSavedData {
             return;
         }
         OrbitalLift.sendFreight(world, player);
+        if (!OrbitalLift.parked(world.provider.getDimension())) {
+            cargo.pending = cargo.automatic && world.provider.getDimension() != current.orbit;
+            cargo.markDirty();
+        }
+    }
+
+    static boolean supportsGrid() {
+        return !StationPreview.constructing() || current != null && current.publicGrid;
+    }
+
+    static boolean automatic(InventoryBasic inventory) {
+        return inventory instanceof Hold && ((Hold)inventory).automatic;
+    }
+
+    static void toggleAutomatic(InventoryBasic inventory) {
+        if (!supportsGrid() || !(inventory instanceof Hold)) return;
+        Hold hold = (Hold)inventory;
+        hold.automatic = !hold.automatic;
+        if (!hold.automatic) hold.pending = false;
+        hold.markDirty();
+    }
+
+    static void cancelDelivery(LiftSite site) {
+        Hold cargo = current == null ? null : current.holds.get(site);
+        if (cargo != null && cargo.pending) {
+            cargo.pending = false;
+            cargo.markDirty();
+        }
+    }
+
+    static boolean delivering(WorldServer w) {
+        return current != null && current.installed && !current.paused && !dispatching()
+                && !current.sites.isEmpty() && current.orbit == w.provider.getDimension()
+                && OrbitalLift.parked(current.orbit) && current.holds.get(current.sites.get(0)).pending;
+    }
+
+    // Unattended upward trips only. Never consume a passenger's return supplies.
+    static void transfer(WorldServer w) {
+        if (!delivering(w)) return;
+        Hold hold = atPort(w, LiftSite.ORBIT_FREIGHT);
+        if (hold == null) return;
+        TileEntity intake = StationNetwork.intake(w);
+        IItemHandler target = intake == null ? null : intake.getCapability(
+                net.minecraftforge.items.CapabilityItemHandler.ITEM_HANDLER_CAPABILITY, net.minecraft.util.EnumFacing.SOUTH);
+        if (target != null && !hold.isEmpty()) {
+            for (int n = 0; n < CAPACITY; n++) {
+                int slot = hold.cursor++ % CAPACITY;
+                ItemStack stack = hold.getStackInSlot(slot);
+                if (stack.isEmpty()) continue;
+                int left = net.minecraftforge.items.ItemHandlerHelper.insertItemStacked(target, stack.copy(), false).getCount();
+                if (left < stack.getCount()) {
+                    hold.decrStackSize(slot, stack.getCount() - left);
+                    intake.markDirty();
+                    hold.markDirty();
+                }
+                break;
+            }
+            hold.cursor %= CAPACITY;
+        }
+        boolean liquid = false;
+        for (int i = 0; i < FreightTanks.COUNT; i++) {
+            net.minecraftforge.fluids.FluidTank tank = hold.fluids.tanks[i];
+            if (tank.getFluidAmount() == 0) continue;
+            liquid = true;
+            BlockPos pos = new BlockPos(i < 2 ? i - 4 : i + 1, 126, -8);
+            if (!w.isBlockLoaded(pos)) continue;
+            TileEntity to = w.getTileEntity(pos);
+            if (!(to instanceof micdoodle8.mods.galacticraft.core.tile.TileEntityFluidTank)
+                    || !StationServices.original(to)) continue;
+            int sent = ((micdoodle8.mods.galacticraft.core.tile.TileEntityFluidTank)to).fill(
+                    net.minecraft.util.EnumFacing.UP, tank.drain(1000, false), true);
+            if (sent > 0) { tank.drain(sent, true); to.markDirty(); }
+        }
+        if (liquid || !hold.isEmpty() || target == null || w.getTotalWorldTime() % 40 != 0) return;
+        // A full network can leave the final stack buffered in the intake.
+        for (int i = 0; i < target.getSlots(); i++)
+            if (!target.getStackInSlot(i).isEmpty()) return;
+        sendFreight(w, LiftSite.ORBIT_FREIGHT, null);
     }
 
     static final BlockPos RECEIVER = new BlockPos(0, 127, -8);
@@ -500,6 +586,14 @@ public final class StationProject extends WorldSavedData {
         }
         MinecraftServer server = FMLCommonHandler.instance().getMinecraftServerInstance();
         current.navigate(server);
+        // An empty orbit may have unloaded during the trip or a server restart.
+        if (server.getTickCounter() % 20 == 0 && current.publicGrid && current.installed && !current.paused
+                && !current.sites.isEmpty() && current.holds.get(current.sites.get(0)).pending
+                && OrbitalLift.parked(current.orbit) && !dispatching()
+                && net.minecraftforge.common.DimensionManager.getWorld(current.orbit) == null) {
+            WorldServer station = server.getWorld(current.orbit);
+            if (station != null && StationAir.station(station)) StationNetwork.tick(station, true);
+        }
         if (!current.changed && current.startAfter == 0) return;
         List<EntityPlayerMP> players = server.getPlayerList().getPlayers();
         if (current.changed) {
@@ -573,6 +667,7 @@ public final class StationProject extends WorldSavedData {
                 if (!station.getChunkProvider().saveChunks(true))
                     throw new IOException("Incomplete orbit save " + orbit);
                 station.getChunkProvider().flushToDisk();
+                publicGrid = true;
                 reservation.built = true;
                 reservation.markDirty();
                 station.getPerWorldStorage().saveAllData();

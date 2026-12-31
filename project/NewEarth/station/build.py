@@ -18,7 +18,7 @@ import propulsion
 import traffic
 import utilities
 from blocks import (
-    AIR, AIR_IN, CLEAR, GLAZE, HYDRAULIC, LOGISTICS, LUX, VEC, WALL, at, block, export, fittings,
+    AIR, AIR_IN, CLEAR, E, N, GLAZE, HYDRAULIC, LOGISTICS, LUX, VEC, WALL, at, block, export, fittings,
     palette, sections,
 )
 from layout import EXPANSIONS, ROOMS, audit
@@ -342,6 +342,20 @@ def check_services():
             raise ValueError(f"Disconnected workshop bus {p}")
         if state == block("ae:crafting_monitor"):
             monitors.append(p)
+    tools = {"plates": 2, "steel": 2, "chips": 2, "alloy": 2, "recycle": 2, "smelt": 4, "wool": 1}
+    for (x, y, z), (state, spec) in fittings.items():
+        if state != block("ae:interface") or not spec.startswith("me\t0\t"):
+            continue
+        tools[spec.split("\t")[2]] -= 1
+        below = x, y - 2, z
+        if below not in network or fittings[below][1] != "me\t1\t240":
+            raise ValueError(f"Missing workshop return bus at {below}")
+    if any(tools.values()) or any(at(28, 147, z) != block("ae:dense_energy_cell") for z in (-184, -164)):
+        raise ValueError(f"Incomplete workshop or energy buffers: {tools}")
+    for z in (306, 316, 326):
+        if (fittings[(-83, 144, z)][1] != "me\t1\t240" or fittings[(-85, 145, z)][1] != f"me\t{WALL[E]}\t260"
+                or at(-84, 145, z) != block("ne:order_filler", N) or at(-83, 145, z) != block("ne:vehicle_loader", N)):
+            raise ValueError(f"Incomplete hangar supply at {z}")
     if len(monitors) != 6:
         raise ValueError("Expected six local crafting monitors")
     for p in monitors:

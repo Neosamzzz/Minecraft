@@ -23,6 +23,8 @@ import static newearth.preview.StationProject.CAPACITY;
 final class FreightMenu extends Container {
     static final int ID = 2, PAGE_SIZE = 54, PAGES = CAPACITY / PAGE_SIZE, SORT = PAGES;
     static final int SEND = SORT + 1, FILL = SEND + 1, DRAIN = FILL + FreightTanks.COUNT;
+    static final int AUTO = DRAIN + FreightTanks.COUNT;
+    boolean automatic, available;
     final FreightTanks fluids;
     private int sent = -1;
     private final EntityPlayer owner;
@@ -53,10 +55,21 @@ final class FreightMenu extends Container {
 
     @Override public void detectAndSendChanges() {
         super.detectAndSendChanges();
+        if (owner instanceof EntityPlayerMP && (automatic != StationProject.automatic(cargo)
+                || available != StationProject.supportsGrid())) {
+            available = StationProject.supportsGrid();
+            automatic = StationProject.automatic(cargo);
+            for (net.minecraft.inventory.IContainerListener l : listeners)
+                l.sendWindowProperty(this, 0, !available ? 0 : automatic ? 2 : 1);
+        }
         if (owner instanceof EntityPlayerMP && sent != fluids.revision && !listeners.isEmpty()) {
             LiftLink.tanks((EntityPlayerMP)owner, windowId, fluids);
             sent = fluids.revision;
         }
+    }
+
+    @Override @SideOnly(Side.CLIENT) public void updateProgressBar(int id, int value) {
+        if (id == 0) { available = value != 0; automatic = value == 2; }
     }
 
     @Override public boolean enchantItem(EntityPlayer p, int action) {
@@ -68,6 +81,11 @@ final class FreightMenu extends Container {
         if (!(p instanceof EntityPlayerMP)) return false;
         EntityPlayerMP player = (EntityPlayerMP)p;
         ItemStack held = p.inventory.getItemStack();
+        if (action == AUTO && held.isEmpty()) {
+            StationProject.toggleAutomatic(cargo);
+            detectAndSendChanges();
+            return true;
+        }
         if (action == SEND && held.isEmpty()) {
             StationProject.sendFreight(player.getServerWorld(), port, player);
             return true;

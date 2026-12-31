@@ -273,6 +273,46 @@ def computers():
             light(x + 1, 149, z)
 
 
+def production():
+    # Input from above, return from below. The service cables sit behind the two counters.
+    rows = [
+        (-183, S, [
+            ("gs:adv_circuit_fabricator", "chips"), ("gs:adv_circuit_fabricator", "chips"),
+            ("gs:assembly_machine", "alloy"), ("gs:assembly_machine", "alloy"),
+            ("gc:machine4", "plates"), ("gc:machine4", "plates"),
+            ("gc:machine4", "steel"), ("gc:machine4", "steel"),
+            ("gs:universal_recycler", "recycle"), ("gs:universal_recycler", "recycle")]),
+        (-165, N, [("gc:machine_tiered", "smelt")] * 4 + [("ne:wool_machine", "wool")]),
+    ]
+    for z, face, units in rows:
+        back = z - 1 if face == S else z + 1
+        trunk = -180 if face == S else -170
+        cable((27, 146, back), (45, 146, back), (45, 148, back), (27, 148, back),
+              (27, 150, back), (27, 150, trunk), (28, 150, trunk))
+        for i, (unit, job) in enumerate(units):
+            x = 27 + 2 * i
+            put(block(unit, face + (12 if job == "smelt" else 0)), x, 147, z)
+            put(BUS, x, 147, back)
+            fit(block("ae:cable_bus"), x, 146, z, "me", 1, 240)
+            fit(block("ae:interface"), x, 148, z, "me", 0, job)
+            put(LAMP, x, 149, z)
+            for h in range(146, 149):
+                put(STEEL if h == 146 else LINING, x - 1, h, z)
+            if job == "wool":
+                put(block("ne:power_panel", W), x, 147, back)
+        for x in (27, 45):
+            network(x, 147, back)
+        put(block("ae:dense_energy_cell"), 28, 147, back)
+    for x in (37, 40, 43):
+        put(ALLOY, x, 146, -165)
+        put(block("gc:compact_workbench", N), x, 147, -165)
+    # Six more assembly chambers share the existing workshop network.
+    for x in (37, 40, 43):
+        network(x, 147, -164, N, "interface", "craft")
+        put(block("ae:molecular_assembler"), x - 1, 147, -164)
+        put(block("ae:molecular_assembler"), x + 1, 147, -164)
+
+
 def receiving():
     shell("sort", "ns")
     shell("shop", "ns")
@@ -318,27 +358,7 @@ def receiving():
     put(block("ne:environment_monitor", W), 11, 147, -186)
     inbound()
     computers()
-    # Real orbit-crafting machines face the centre and have local cable runs.
-    for x, unit in (
-        (27, "gs:adv_circuit_fabricator"),
-        (33, "gs:assembly_machine"),
-        (39, "gc:machine4"),
-        (45, "gs:universal_recycler"),
-    ):
-        box(STEEL, x - 2, 146, -184, x + 2, 146, -183)
-        box(LINING, x - 1, 147, -185, x + 1, 149, -185)
-        put(block(unit, S), x, 147, -183)
-        put(BUS, x, 147, -184)
-        put(LAMP, x, 149, -184)
-        for u in (-2, 2):
-            put(stair(W if u > 0 else E, True), x + u, 147, -183)
-    box(WIRE, 27, 147, -184, 45, 147, -184)
-    put(block("gc:machine_tiered", 8), 46, 147, -184)
-    # A continuous waist-high fabrication bench leaves the east-west doors clear.
-    box(ALLOY, 28, 146, -165, 44, 146, -165)
-    for x in (28, 36, 44):
-        put(block("gc:compact_workbench"), x, 147, -165)
-    # A single projection island, with recessed gallery cabinets along both walls.
+    production()
     # Sample collection: a distinct delivery point and twelve usable one-item cases.
     for s in SIDES:
         x = -69 + s * 9

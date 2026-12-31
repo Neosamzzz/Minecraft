@@ -265,7 +265,10 @@ public final class StationPlan {
             String[] args = entry.getValue();
             switch (args[0]) {
                 case "me":
-                    if (ae2) installNetwork(te, args);
+                    if (ae2) {
+                        installNetwork(te, args);
+                        StationNetwork.mark(te);
+                    }
                     break;
                 case "drawer": {
                     NBTTagCompound n = te.writeToNBT(new NBTTagCompound());
@@ -350,21 +353,78 @@ public final class StationPlan {
         return new ItemStack(item, 1, damage).writeToNBT(new NBTTagCompound());
     }
 
-    // A single removable, standard crafting pattern. The interface starts empty of
-    // ingredients. Only AE2 can request a job, reserve stock and insert the product.
-    private static NBTTagCompound railingPattern() {
+    private static ItemStack part(String id, int meta, int count) throws IOException {
+        ItemStack item = new ItemStack(one(id, meta));
+        item.setCount(count);
+        return item;
+    }
+
+    private static ItemStack gc(int meta, int count) throws IOException {
+        return part("galacticraftcore:basic_item", meta, count);
+    }
+
+    private static void pattern(NBTTagList cards, boolean crafting, ItemStack result, ItemStack... inputs) throws IOException {
         NBTTagList in = new NBTTagList(), out = new NBTTagList();
-        for (int slot = 0; slot < 9; ++slot) {
-            NBTTagCompound item = new NBTTagCompound();
-            if (slot < 6) new ItemStack(Items.IRON_INGOT).writeToNBT(item);
-            in.appendTag(item);
-        }
-        out.appendTag(new ItemStack(Blocks.IRON_BARS, 16).writeToNBT(new NBTTagCompound()));
+        for (ItemStack input : inputs)
+            in.appendTag(input.isEmpty() ? new NBTTagCompound() : input.writeToNBT(new NBTTagCompound()));
+        out.appendTag(result.writeToNBT(new NBTTagCompound()));
         NBTTagCompound recipe = new NBTTagCompound();
         recipe.setTag("in", in);
         recipe.setTag("out", out);
-        recipe.setBoolean("crafting", true);
-        return recipe;
+        recipe.setBoolean("crafting", crafting);
+        NBTTagCompound stack = one("appliedenergistics2:encoded_pattern", 0);
+        stack.setTag("tag", recipe);
+        stack.setInteger("Slot", cards.tagCount());
+        cards.appendTag(stack);
+    }
+
+    // Installed once on new stations. The machines consume the ingredients themselves.
+    static NBTTagList patterns(String job) throws IOException {
+        NBTTagList cards = new NBTTagList();
+        ItemStack iron = new ItemStack(Items.IRON_INGOT), blank = ItemStack.EMPTY;
+        switch (job) {
+            case "rail":
+                pattern(cards, true, new ItemStack(Blocks.IRON_BARS, 16), iron, iron, iron, iron, iron, iron, blank, blank, blank);
+                break;
+            case "craft":
+                ItemStack wire = part("galacticraftcore:aluminum_wire", 0, 1);
+                ItemStack wool = new ItemStack(Blocks.WOOL), al = gc(5, 1), glass = new ItemStack(Blocks.GLASS_PANE);
+                ItemStack steel = gc(9, 1), chip = gc(13, 1);
+                pattern(cards, true, part("galacticraftcore:aluminum_wire", 0, 6), wool,wool,wool, al,al,al, wool,wool,wool);
+                pattern(cards, true, part("galacticraftcore:fluid_pipe", 0, 6), glass,glass,glass, blank,blank,blank, glass,glass,glass);
+                pattern(cards, true, part("galaxyspace:machineframes", 0, 1), steel,chip,steel, wire,new ItemStack(Blocks.REDSTONE_BLOCK),wire, steel,chip,steel);
+                break;
+            case "plates":
+                pattern(cards, false, gc(11, 1), new ItemStack(Items.IRON_INGOT, 2));
+                for (int i = 3; i <= 5; i++) pattern(cards, false, gc(i + 3, 1), gc(i, 2));
+                break;
+            case "steel":
+                pattern(cards, false, gc(9, 1), gc(11, 1), new ItemStack(Items.COAL, 2));
+                pattern(cards, false, gc(10, 1), gc(6, 1), gc(7, 1));
+                pattern(cards, false, part("galaxyspace:compressed_plates", 0, 1), new ItemStack(Items.COAL, 9));
+                break;
+            case "chips":
+                pattern(cards, false, gc(13, 5), new ItemStack(Items.DIAMOND), gc(2, 2), new ItemStack(Items.REDSTONE), new ItemStack(Blocks.REDSTONE_TORCH));
+                pattern(cards, false, gc(14, 2), new ItemStack(Items.DIAMOND), gc(2, 2), new ItemStack(Items.REDSTONE), new ItemStack(Items.REPEATER));
+                pattern(cards, false, gc(12, 15), new ItemStack(Items.DIAMOND), gc(2, 2), new ItemStack(Items.REDSTONE), new ItemStack(Items.DYE, 1, 4));
+                break;
+            case "alloy":
+                pattern(cards, false, part("galaxyspace:compressed_plates", 4, 1), gc(10, 1), part("galaxyspace:compressed_plates", 0, 1), gc(8, 1));
+                pattern(cards, false, part("galaxyspace:gs_basic", 0, 1), gc(9, 8), new ItemStack(Blocks.GLASS_PANE));
+                break;
+            case "smelt":
+                pattern(cards, false, new ItemStack(Items.IRON_INGOT, 2), new ItemStack(Blocks.IRON_ORE));
+                pattern(cards, false, new ItemStack(Items.GOLD_INGOT, 2), new ItemStack(Blocks.GOLD_ORE));
+                pattern(cards, false, new ItemStack(Blocks.GLASS), new ItemStack(Blocks.SAND));
+                break;
+            case "recycle":
+                pattern(cards, false, part("galaxyspace:gs_basic", 4, 6), part("galaxyspace:gs_basic", 3, 1));
+                break;
+            case "wool":
+                pattern(cards, false, new ItemStack(Blocks.WOOL, 8), new ItemStack(Items.PAPER));
+                break;
+        }
+        return cards;
     }
 
     /** UEL 0.56.6 native save tags, before the first AE grid tick. Only new templates receive parts. */
@@ -392,12 +452,13 @@ public final class StationPlan {
                 for (int i = 0; i < Integer.parseInt(args[2]); ++i)
                     inventory.setTag("item" + i, one("appliedenergistics2:storage_cell_1k", 0));
                 tag.setTag("inv", inventory);
-            } else if (id.equals("interface") && args.length > 2 && args[2].equals("rail")) {
-                NBTTagCompound stack = one("appliedenergistics2:encoded_pattern", 0);
-                stack.setTag("tag", railingPattern());
-                stack.setInteger("Slot", 0);
-                NBTTagList patterns = new NBTTagList();
-                patterns.appendTag(stack);
+            } else if (id.equals("interface") && args.length > 2) {
+                NBTTagList patterns = patterns(args[2]);
+                if (side == 0) {
+                    tag.setString("up", "NORTH");
+                    tag.setBoolean("omniDirectional", false);
+                    tag.setString("BLOCK", "YES");
+                }
                 NBTTagCompound slots = tag.getCompoundTag("patterns");
                 slots.setTag("Items", patterns);
                 tag.setTag("patterns", slots);

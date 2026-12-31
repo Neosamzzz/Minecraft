@@ -242,6 +242,11 @@ def lower_spine():
         bus(9 * s, 127, -8, S, "terminal")
         network(9 * s, 128, -9, S, "energy_acceptor")
         put(block("ne:power_panel", S), 9 * s, 129, -9)
+    # The east ME intake buffers deliveries. Four independent 32-bucket columns.
+    network(8, 127, -8, S, "interface", "intake")
+    for x in (-4, -3, 3, 4):
+        for y in (126, 127):
+            put(block("gc:fluid_tank"), x, y, -8)
     for i in range(12, 168):
         box(STEEL, -2, 130, -i, 2, 130, -i)
         box(STRUT, -2, 132, -i, 2, 132, -i)

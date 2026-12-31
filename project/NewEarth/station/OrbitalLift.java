@@ -112,7 +112,10 @@ public final class OrbitalLift extends WorldSavedData {
                     && p.getDistanceSqToCenter(LiftSite.DOCK) < 42) return false;
         }
         if (current.step == 0) return true;
-        if (current.clearLanding(server, current.site.dimension)) current.direction = -1;
+        if (current.clearLanding(server, current.site.dimension)) {
+            StationProject.cancelDelivery(current.site);
+            current.direction = -1;
+        }
         return false;
     }
 
@@ -295,6 +298,7 @@ public final class OrbitalLift extends WorldSavedData {
         }
         passengers.addAll(group);
         LOG.info("Lift departing from {} with {} passengers", from, passengers.size());
+        StationProject.cancelDelivery(site);
         direction = from == site.dimension ? 1 : -1;
         for (EntityPlayerMP p : server.getPlayerList().getPlayers()) {
             if (group.contains(p.getUniqueID())) {

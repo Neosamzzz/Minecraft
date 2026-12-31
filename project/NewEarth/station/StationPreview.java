@@ -443,6 +443,7 @@ public final class StationPreview {
 
     @Mod.EventHandler
     public void closing(FMLServerStoppingEvent event) {
+        StationNetwork.close();
         if (!active) return;
         for (WorldServer world : DimensionManager.getWorlds()) {
             if (!StationAir.station(world)) continue;

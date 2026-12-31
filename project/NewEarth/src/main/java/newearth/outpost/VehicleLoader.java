@@ -14,6 +14,7 @@ public final class VehicleLoader extends StockTile implements ITickable {
     static final int STOP = 0, LOAD = 1, UNLOAD = 2;
     int mode;
     private int cursor;
+    private boolean finishingOrder;
     private String status = "待机";
 
     public VehicleLoader() { super(9); }
@@ -27,8 +28,24 @@ public final class VehicleLoader extends StockTile implements ITickable {
         if (pad == null) { status = "未连接完整的平台"; return; }
         IInventory trunk = pad.dockedTrunk();
         if (trunk == null) { status = "等待车辆停稳"; return; }
+        // Adjacent dispatchers expose their stock only once the entire order is ready.
+        if (mode == LOAD && !finishingOrder && world.isBlockLoaded(pos.west())) {
+            net.minecraft.tileentity.TileEntity neighbour = world.getTileEntity(pos.west());
+            if (neighbour instanceof OrderFiller && !neighbour.isInvalid()) {
+                OrderFiller filler = (OrderFiller)neighbour;
+                if (move(filler.port, stock) && filler.empty()) {
+                    finishingOrder = true;
+                    markDirty();
+                }
+            }
+        }
         InvWrapper car = new InvWrapper(trunk);
         status = (mode == LOAD ? move(stock, car) : move(car, stock)) ? "正在装卸" : "没有货物或空间不足";
+        if (finishingOrder && empty()) {
+            finishingOrder = false;
+            mode = STOP;
+            markDirty();
+        }
     }
 
     // Both handlers are local, synchronous and under our control. Commit only what fits.
@@ -60,16 +77,19 @@ public final class VehicleLoader extends StockTile implements ITickable {
     }
     @Override void press(OutpostMenu menu, int action) {
         if (action < STOP || action > UNLOAD) return;
+        if (action == UNLOAD) finishingOrder = false;
         mode = action;
         status = "待机";
         markDirty();
     }
     @Override public NBTTagCompound writeToNBT(NBTTagCompound tag) {
         tag.setInteger("Mode", mode);
+        tag.setBoolean("FinishingOrder", finishingOrder);
         return super.writeToNBT(tag);
     }
     @Override public void readFromNBT(NBTTagCompound tag) {
         super.readFromNBT(tag);
+        finishingOrder = tag.getBoolean("FinishingOrder");
         int stored = tag.getInteger("Mode");
         mode = stored == LOAD || stored == UNLOAD ? stored : STOP;
     }

@@ -40,6 +40,8 @@ final class FreightScreen extends GuiContainer {
         if (x >= guiLeft + 178 && x < guiLeft + 282 && button <= 1) {
             if (dy >= 20 && dy < 176 && mc.player.inventory.getItemStack().getCount() == 1)
                 select((button == 0 ? FILL : DRAIN) + (dy - 20) / 39);
+            if (menu.available && dy >= 178 && dy < 196 && button == 0 && mc.player.inventory.getItemStack().isEmpty())
+                select(AUTO);
             if (dy >= 198 && dy < 222 && button == 0 && mc.player.inventory.getItemStack().isEmpty())
                 select(SEND);
             return;
@@ -109,7 +111,10 @@ final class FreightScreen extends GuiContainer {
                 drawRect(left + 4 + level, top + 29, left + 5 + level, top + 33, SOLID | ORANGE);
             }
         }
-        fontRenderer.drawString("手持容器左存右取", left, y + 182, DUST);
+        drawRect(left, y + 178, left + 104, y + 196, SOLID | (menu.automatic ? RAISED : PLATE));
+        String mode = menu.available && mc.player.inventory.getItemStack().isEmpty()
+                ? (menu.automatic ? "卸货返航  开" : "卸货返航  关") : "手持容器左存右取";
+        fontRenderer.drawString(mode, left + 5, y + 183, menu.automatic ? BONE : DUST);
         boolean send = mouseX >= left && mouseX < left + 104 && mouseY >= y + 198 && mouseY < y + 222;
         drawRect(left, y + 198, left + 104, y + 222, SOLID | (send ? ORANGE : BONE));
         String route = mc.player.dimension == (LiftLink.view == null ? Integer.MIN_VALUE : LiftLink.view.orbit)

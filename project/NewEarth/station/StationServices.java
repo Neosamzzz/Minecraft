@@ -71,6 +71,7 @@ public final class StationServices {
     }
 
     static void stop() {
+        StationNetwork.close();
         arrivals.clear();
         serverLights.clear();
     }
@@ -259,6 +260,8 @@ public final class StationServices {
             case "galaxyspace:oxygen_storage_module_1":
                 mode = POWER | OXYGEN;
                 break;
+            case "galacticraftcore:fluid_tank":
+                break;
             case "newearth:power_panel":
                 mode = PANEL;
                 break;
@@ -439,6 +442,9 @@ public final class StationServices {
             arrivals.clear();
             return;
         }
+        boolean delivery = StationProject.delivering(world);
+        if (StationProject.supportsGrid() && world.getTotalWorldTime() % 20 == 0) StationNetwork.tick(world, delivery);
+        if (delivery && world.getTotalWorldTime() % 4 == 0) StationProject.transfer(world);
         remainingSend = SEND_BUDGET;
         // A capability query may load a neighbouring chunk and register more tiles.
         // Snapshot this tick's list and never ask the world to load a missing chunk.

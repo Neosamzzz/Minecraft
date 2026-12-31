@@ -11,6 +11,8 @@ from blocks import (
     GREEN,
     LAMP,
     LOGISTICS,
+    network,
+    bus,
     MESH,
     PIN,
     PIPE,
@@ -58,6 +60,15 @@ def berth(x, y, z, side=1, loading=False):
     put(BUS, x + side * 3, y - 2, z)
     if loading:
         put(block("ne:vehicle_loader", N), x, y - 1, z - 3)
+        put(block("ne:order_filler", N), x - 1, y - 1, z - 3)
+        # Two native ME buses. Import opens only in unload mode. The export bus
+        # feeds the order filler until its configured batch is complete.
+        fit(block("ae:cable_bus"), x, y - 2, z - 3, "me", 1, 240)
+        network(x - 1, y - 2, z - 3)
+        network(x - 2, y - 2, z - 3, N, "energy_acceptor")
+        put(block("ne:power_panel", N), x - 2, y - 3, z - 3)
+        network(x - 2, y - 1, z - 3, E, "cable_bus", 260)
+        bus(x - 3, y - 1, z - 3, N, "craft")
     name = {
         (57, -21): "中央接驳坪",
         (109, -242): "北区基地坪",
