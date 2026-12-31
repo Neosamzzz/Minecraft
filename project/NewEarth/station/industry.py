@@ -308,6 +308,10 @@ def production():
     for x in (37, 40, 43):
         put(ALLOY, x, 146, -165)
         put(block("gc:compact_workbench", N), x, 147, -165)
+    # Side-feed the oil intake without touching the paper interface or output bus.
+    network(36, 146, -165)
+    network(36, 147, -165, W, "cable_bus", 261)
+    bus(36, 148, -165, N, "fluid")
     # Isolated input. The only storage on this small network is the filtered plane.
     # The public plane faces the same glass cell from the back, never the aisle.
     box(STEEL, 36, 147, -166, 40, 147, -166)

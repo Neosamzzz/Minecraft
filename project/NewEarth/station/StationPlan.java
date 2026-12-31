@@ -248,6 +248,7 @@ public final class StationPlan {
             TileEntity te = w.getTileEntity(pos);
             if (te == null) throw new IOException("Missing tile at " + pos + ": " + w.getBlockState(pos));
             StationServices.connect(te);
+            if (ae2) StationNetwork.mark(te);
             if (pos.equals(StationOrbit.CHART)) te.getTileData().setBoolean("ChartTable", true);
             if (te instanceof EnergyStorageTile) {
                 EnergyStorageTile e = (EnergyStorageTile) te;
@@ -267,7 +268,6 @@ public final class StationPlan {
                 case "me":
                     if (ae2) {
                         installNetwork(te, args);
-                        StationNetwork.mark(te);
                     }
                     break;
                 case "drawer": {
@@ -444,7 +444,25 @@ public final class StationPlan {
             tag.setTag("def:6", one("appliedenergistics2:part", 16));
             if (args.length > 2) {
                 tag.setTag("def:" + side, one("appliedenergistics2:part", Integer.parseInt(args[2])));
-                if (args.length > 3) {
+                if ("241".equals(args[2])) {
+                    NBTTagCompound speed = one("appliedenergistics2:material", 30);
+                    speed.setInteger("Slot", 0);
+                    NBTTagList cards = new NBTTagList();
+                    cards.appendTag(speed);
+                    NBTTagCompound upgrades = new NBTTagCompound(), extra = new NBTTagCompound();
+                    upgrades.setTag("Items", cards);
+                    upgrades.setInteger("Size", 4);
+                    extra.setTag("upgrades", upgrades);
+                    tag.setTag("extra:" + side, extra);
+                } else if ("261".equals(args[2])) {
+                    NBTTagCompound oil = new net.minecraftforge.fluids.FluidStack(
+                            micdoodle8.mods.galacticraft.core.GCFluids.fluidOil, 1000).writeToNBT(new NBTTagCompound());
+                    oil.setLong("Cnt", 1000);
+                    NBTTagCompound config = new NBTTagCompound(), extra = new NBTTagCompound();
+                    config.setTag("#0", oil);
+                    extra.setTag("config", config);
+                    tag.setTag("extra:" + side, extra);
+                } else if (args.length > 3) {
                     NBTTagCompound extra = new NBTTagCompound();
                     NBTTagCompound item = one(args[3], Integer.parseInt(args[4]));
                     if ("320".equals(args[2])) {
@@ -477,6 +495,8 @@ public final class StationPlan {
                 NBTTagCompound inventory = new NBTTagCompound();
                 for (int i = 0; i < Integer.parseInt(args[2]); ++i)
                     inventory.setTag("item" + i, one("appliedenergistics2:storage_cell_1k", 0));
+                if (te.getPos().equals(new BlockPos(28, 149, -180)))
+                    inventory.setTag("item5", one("appliedenergistics2:fluid_storage_cell_1k", 0));
                 tag.setTag("inv", inventory);
             } else if (id.equals("interface") && args.length > 2) {
                 NBTTagList patterns = patterns(args[2]);

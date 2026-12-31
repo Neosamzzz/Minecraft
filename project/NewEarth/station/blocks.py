@@ -236,7 +236,7 @@ def cable(*points):
 
 
 def bus(x, y, z, face, part, *item):
-    parts = {"terminal": 380, "craft": 360, "storage": 220, "monitor": 400, "convert": 420,
+    parts = {"fluid": 520, "terminal": 380, "craft": 360, "storage": 220, "monitor": 400, "convert": 420,
              "patterns": 340, "orders": 480, "import": 240}
     network(x, y, z, face, "cable_bus", parts[part], *item)
 

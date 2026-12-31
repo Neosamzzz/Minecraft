@@ -335,6 +335,25 @@ def check_services():
         if len(ends) != 1 or targets[ends.pop()] != wanted:
             raise ValueError(f"Incomplete or mixed freight route {p} -> {wanted}")
     network = connected((-36, 147, -182), {block("ae:cable_bus")})
+    for s in (-1, 1):
+        bay = connected((s * 9, 127, -9), {block("ae:cable_bus")})
+        for i in (3, 4):
+            tap = (s * i, 126, -9)
+            if tap not in bay or fittings[tap][1] != f"me\t{WALL[S]}\t241" or any(
+                at(s * i, y, -8) != block("gc:fluid_tank") for y in (126, 127)
+            ):
+                raise ValueError(f"Missing freight tank or fluid import at {tap}")
+        terminal = (s * 6, 127, -8)
+        if terminal not in bay or fittings[terminal][1] != f"me\t{WALL[S]}\t520":
+            raise ValueError(f"Missing freight liquid terminal at {terminal}")
+    if (fittings[(36, 147, -165)][1] != f"me\t{WALL[W]}\t261"
+            or at(35, 147, -165) != block("ne:wool_machine", N)
+            or at(28, 149, -180) != block("ae:drive")):
+        raise ValueError("Missing oil supply or public fluid drive")
+    for x, z, machine, face, switch in ((180, -35, "gs:modern_storage_module", E, 1),
+                                        (-180, 29, "ep:advanced_oxygen_compressor", W, 2)):
+        if at(x, 147, z) != block(machine, face) or at(x + VEC[face][0], 147, z) != block("mc:lever", switch):
+            raise ValueError(f"Missing recharge machine or control at {x}, {z}")
     # The ore planes share a single work cell but must never share an inventory.
     ore = connected((37, 148, -166), {block("ae:cable_bus"), block("ae:energy_acceptor")})
     if (ore != {(37, 148, -166), (38, 148, -166), (37, 149, -166)}

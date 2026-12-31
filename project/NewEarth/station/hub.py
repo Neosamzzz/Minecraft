@@ -247,6 +247,16 @@ def lower_spine():
     for x in (-4, -3, 3, 4):
         for y in (126, 127):
             put(block("gc:fluid_tank"), x, y, -8)
+    # One intake per column. Keep the four landing buffers independent of ME writes.
+    for s in SIDES:
+        # GC simulates a drain against the bottom tank but validates the actual
+        # typed drain against the tapped block. Never mount the bus on the top tank.
+        for i in (3, 4):
+            network(s * i, 126, -9, S, "cable_bus", 241)
+        network(s * 4, 127, -9)
+        for i in (5, 6):
+            network(s * i, 127, -9)
+        bus(s * 6, 127, -8, S, "fluid")
     for i in range(12, 168):
         box(STEEL, -2, 130, -i, 2, 130, -i)
         box(STRUT, -2, 132, -i, 2, 132, -i)

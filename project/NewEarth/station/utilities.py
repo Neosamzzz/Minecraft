@@ -253,3 +253,8 @@ def life():
 def build():
     power()
     life()
+    # Dedicated bays. Powered lever pauses new jobs. Machines remain usable by hand.
+    for x, z, face, meta, label in ((180, -35, E, 1, "电池回充"), (-180, 29, W, 2, "氧瓶回充")):
+        dx = VEC[face][0]
+        put(block("mc:lever", meta), x + dx, 147, z)
+        sign(x, 149, z, face, label)
