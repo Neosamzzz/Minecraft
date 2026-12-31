@@ -29,7 +29,7 @@ public final class PackedScout extends Item {
         info.add(n.getBoolean("FlightUpgrade")?"§b已安装飞行改装件，驾驶时按 R 切换形态":"§7安装飞行改装件后可以飞行");
         info.add("§b电量  "+(int)n.getDouble("Energy")+" / "+Rover.CAPACITY+" FE");
         info.add("§7后备箱  "+n.getCompoundTag("Cargo").getTagList("Items",10).tagCount()+" / "+Cargo.SIZE+" 格");
-        info.add("§7对地面右键放车，空手潜行右键收车");
+        info.add("§7右键放车，空手潜行右键收车，左键敲击拆卸");
     }
     private static NBTTagCompound factoryState(){
         NBTTagCompound n=new NBTTagCompound();
@@ -42,6 +42,11 @@ public final class PackedScout extends Item {
         ItemStack stack=new ItemStack(ITEM);
         NBTTagCompound n=stack.getOrCreateSubCompound("Scout");
         r.writeEntityToNBT(n);
+        // The placement check is for the road chassis, even after an orbital recovery.
+        n.setInteger("PivotTick",0);
+        n.removeTag("FlightParked");
+        n.removeTag("FlightNose");
+        n.removeTag("FlightBank");
         n.setUniqueId("Vehicle",r.getUniqueID());
         return stack;
     }
@@ -49,16 +54,36 @@ public final class PackedScout extends Item {
         if(r.isDead||p.getRidingEntity()!=null||!p.getHeldItemMainhand().isEmpty()){
             say(p,"请先下车，再空手潜行右键收车");return;
         }
-        if(!r.folded()){say(p,"请先切回陆地形态");return;}
-        if(!r.onGround||Math.hypot(r.motionX,r.motionZ)>.005){say(p,"车辆尚未停稳");return;}
-        if(r.isBeingRidden()){say(p,"请先让乘客下车");return;}
+        if(!canRecover(r,p))return;
         ItemStack stack=capture(r);
         p.setHeldItem(EnumHand.MAIN_HAND,stack);
         if(p.getHeldItemMainhand()!=stack)return;
-        r.setDead();
-        r.trunk.clear(); // A trunk window that is still open must not hand the cargo out again.
+        finish(r);
         p.inventory.markDirty();
         say(p,"车辆已收起，剩余电量 "+r.percent()+"%，后备箱物品已保留");
+    }
+    static boolean canRecover(Rover r,EntityPlayer p){
+        if(r.world.isRemote||r.isDead||r.world!=p.world||p.isSpectator()||!p.isEntityAlive()||p.isRiding())return false;
+        if(r.isBeingRidden()){say(p,"请先让乘客下车");return false;}
+        if(!r.folded()&&!r.expanded()){say(p,"请等待变形完成");return false;}
+        if(r.folded()&&(!r.onGround||Math.hypot(r.motionX,r.motionZ)>.005)){
+            say(p,"车辆尚未停稳");return false;
+        }
+        return true;
+    }
+    static boolean drop(Rover r,EntityPlayer p){
+        // The hull is several blocks wide. Spawn within pickup range, not under the cabin.
+        net.minecraft.entity.item.EntityItem item=new net.minecraft.entity.item.EntityItem(
+                r.world,p.posX,p.posY+.45,p.posZ,capture(r));
+        item.motionX=item.motionY=item.motionZ=0;
+        if(!r.world.spawnEntity(item))return false;
+        finish(r);
+        return true;
+    }
+    private static void finish(Rover r){
+        r.setDead();
+        r.trunk.clear();
+        if(OrbitReturn.recovered!=null)OrbitReturn.recovered.accept(r);
     }
     static boolean fits(World w,double x,double y,double z,float yaw){
         BlockPos center=new BlockPos(x,y,z);

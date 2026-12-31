@@ -82,7 +82,8 @@ public final class RideClient {
     }
     private void switchForm(Rover r){
         if(r==null||mc.currentScreen!=null)return;
-        if(r.seat(mc.player)==0)DriveInput.send(r,DriveInput.CHANGE);
+        if(mc.gameSettings.keyBindSneak.isKeyDown()&&r.emergencyExit())DriveInput.send(r,DriveInput.EXIT);
+        else if(r.seat(mc.player)==0)DriveInput.send(r,DriveInput.CHANGE);
         else PackedScout.say(mc.player,"只有驾驶员能切换形态");
     }
     RideClient(){
@@ -162,7 +163,8 @@ public final class RideClient {
         Rover r=seated();
         boolean down=transform.isKeyDown(),press=false;
         while(transform.isPressed())press=true;
-        if((press||down)&&!rDown&&!GuiScreen.isCtrlKeyDown()&&!GuiScreen.isAltKeyDown()&&!GuiScreen.isShiftKeyDown())
+        if((press||down)&&!rDown&&!GuiScreen.isCtrlKeyDown()&&!GuiScreen.isAltKeyDown()
+                &&(!GuiScreen.isShiftKeyDown()||r!=null&&r.emergencyExit()&&mc.gameSettings.keyBindSneak.isKeyDown()))
             switchForm(r);
         rDown=down;
         boolean docking=dock.isKeyDown();

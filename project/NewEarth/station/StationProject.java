@@ -231,9 +231,10 @@ public final class StationProject extends WorldSavedData {
             surface.getPerWorldStorage().setData(KEY, current);
         }
         newearth.scout.OrbitReturn.route = current::flights;
+        newearth.scout.OrbitReturn.recovered = current.traffic::track;
     }
 
-    static void reset() { newearth.scout.OrbitReturn.route = null; current = null; placements.clear(); }
+    static void reset() { newearth.scout.OrbitReturn.recovered = null; newearth.scout.OrbitReturn.route = null; current = null; placements.clear(); }
 
     @Override public NBTTagCompound writeToNBT(NBTTagCompound tag) {
         NBTTagList stations = new NBTTagList();

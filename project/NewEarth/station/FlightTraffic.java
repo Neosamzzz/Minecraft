@@ -52,7 +52,7 @@ final class FlightTraffic {
         return lines.toArray(new String[0]);
     }
 
-    private void track(Rover car) {
+    void track(Rover car) {
         UUID id = car.getUniqueID();
         if (car.isDead || !car.airborne()) {
             if (outside.remove(id) != null) {

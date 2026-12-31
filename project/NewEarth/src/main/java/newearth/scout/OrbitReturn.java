@@ -31,6 +31,7 @@ import newearth.NewEarth;
 public final class OrbitReturn {
     public interface Route { boolean handle(WorldServer world); }
     public static Route route;
+    public static java.util.function.Consumer<Rover> recovered;
 
     // GC and the first movement packet after a dimension change can both restore sneak.
     // On a flying craft Shift is a descent request, never an EVA command.

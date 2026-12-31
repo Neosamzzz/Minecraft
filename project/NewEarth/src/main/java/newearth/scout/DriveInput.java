@@ -12,7 +12,7 @@ public final class DriveInput implements IMessage {
     static final int CHANGE=64;
     private static final int FLY=65;
     static final int DOCK=66;
-    static final int CARGO=67,LIGHTS=68,BEACON=69;
+    static final int CARGO=67,LIGHTS=68,BEACON=69,EXIT=70;
     private int id,flags,keys;
     private float yaw,pitch;
     public DriveInput(){}
@@ -41,6 +41,13 @@ public final class DriveInput implements IMessage {
                 if(r.isDead||r.getEntityId()!=d.id||r.world!=p.world||r.seat(p)<0||p.isSpectator())return;
                 if(d.flags==BEACON && p.openContainer==p.inventoryContainer) {
                     newearth.outpost.DockBeacon.cycle(p);
+                    return;
+                }
+                if(d.flags==EXIT){
+                    if(r.emergencyExit()&&p.openContainer==p.inventoryContainer&&r.transferDelay==0){
+                        p.setSneaking(false);
+                        p.dismountRidingEntity();
+                    }
                     return;
                 }
                 if(d.flags==CARGO){

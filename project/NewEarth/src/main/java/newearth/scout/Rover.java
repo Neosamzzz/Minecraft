@@ -216,6 +216,25 @@ public class Rover extends Entity implements micdoodle8.mods.galacticraft.api.en
     }
     @Override public boolean canBeCollidedWith(){return !isDead&&!(world.isRemote&&RideClient.inCab(this));}
     @Override public boolean canBePushed(){return false;}
+    private float dismantleDamage;
+    private int lastStrike;
+    @Override public boolean attackEntityFrom(DamageSource source,float amount){
+        if(isDead||isEntityInvulnerable(source)||amount<=0||!"player".equals(source.getDamageType())
+                ||!(source.getImmediateSource() instanceof EntityPlayer)
+                ||source.getImmediateSource()!=source.getTrueSource()||source.isProjectile()||source.isExplosion())return false;
+        if(world.isRemote)return true;
+        EntityPlayer player=(EntityPlayer)source.getTrueSource();
+        if(player instanceof net.minecraftforge.common.util.FakePlayer)return false;
+        if(!PackedScout.canRecover(this,player))return false;
+        // GC rockets lose one damage point per tick and break above 90.
+        dismantleDamage=Math.max(0,dismantleDamage-(ticksExisted-lastStrike))+amount*10;
+        lastStrike=ticksExisted;
+        if(!player.capabilities.isCreativeMode&&dismantleDamage<=90)return true;
+        return PackedScout.drop(this,player);
+    }
+    boolean emergencyExit(){
+        return airborne()&&energy()==0&&world.provider instanceof micdoodle8.mods.galacticraft.api.world.IOrbitDimension;
+    }
     @Override public boolean processInitialInteract(EntityPlayer player,EnumHand h){
         if(player.isSpectator()||player.isRiding()||isDead)return false;
         if(player.getHeldItem(h).getItem()==Scout.UPGRADE){

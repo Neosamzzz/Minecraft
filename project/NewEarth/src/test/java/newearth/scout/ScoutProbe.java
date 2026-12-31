@@ -23,6 +23,7 @@ public final class ScoutProbe {
         trunk();
         olderTrunk();
         packing();
+        recovery();
         leavingOrbit();
         hull();
         unfolding();
@@ -70,6 +71,52 @@ public final class ScoutProbe {
         Rover copy = new Rover(WORLD);
         copy.readEntityFromNBT(again);
         check(copy.trunk.getStackInSlot(89).getCount() == 3 && copy.trunk.getStackInSlot(17).getCount() == 18, "The last slot is packed with the car");
+    }
+
+    private static void recovery() {
+        EmptyWorld world = new EmptyWorld() {
+            @Override public boolean spawnEntity(net.minecraft.entity.Entity entity) {
+                return loadedEntityList.add(entity);
+            }
+        };
+        EntityPlayer player = new EntityPlayer(world, new GameProfile(new UUID(3, 4), "recovery")) {
+            @Override public boolean isSpectator() { return false; }
+            @Override public boolean isCreative() { return false; }
+        };
+        Rover craft = new Rover(world);
+        NBTTagCompound state = new NBTTagCompound();
+        state.setBoolean("FlightUpgrade", true);
+        state.setInteger("PivotTick", Pivot.LAST);
+        state.setDouble("Energy", 0);
+        state.setDouble("Meters", 125.5);
+        craft.readEntityFromNBT(state);
+        craft.trunk.setInventorySlotContents(89, new ItemStack(Items.DIAMOND, 7));
+        player.setHeldItem(net.minecraft.util.EnumHand.MAIN_HAND, new ItemStack(Items.IRON_SWORD));
+        net.minecraft.util.DamageSource hit = net.minecraft.util.DamageSource.causePlayerDamage(player);
+        check(craft.airborne() && !craft.attackEntityFrom(net.minecraft.util.DamageSource.FALL, 20), "Fall cannot dismantle");
+        EntityPlayer rider = new EntityPlayer(world, new GameProfile(new UUID(5, 6), "rider")) {
+            @Override public boolean isSpectator() { return false; }
+            @Override public boolean isCreative() { return false; }
+        };
+        Rover occupied = new Rover(world);
+        occupied.readEntityFromNBT(state);
+        check(rider.startRiding(occupied, true), "Board aircraft");
+        check(!occupied.attackEntityFrom(hit, 30) && !occupied.isDead, "Occupied craft protected");
+        check(craft.attackEntityFrom(hit, 6) && !craft.isDead, "First strike");
+        craft.ticksExisted += 12;
+        check(craft.attackEntityFrom(hit, 6) && craft.isDead, "Second strike");
+        check(!craft.attackEntityFrom(hit, 6) && world.loadedEntityList.size() == 1 && craft.trunk.isEmpty(), "One drop only");
+        ItemStack item = ((net.minecraft.entity.item.EntityItem)world.loadedEntityList.get(0)).getItem();
+        NBTTagCompound packed = item.getSubCompound("Scout");
+        check(packed.getUniqueId("Vehicle").equals(craft.getUniqueID()) && packed.getBoolean("FlightUpgrade"), "Identity and upgrade");
+        Rover copy = new Rover(world);
+        copy.readEntityFromNBT(packed);
+        check(copy.folded() && copy.energy() == 0 && copy.odometer == 125.5 && copy.trunk.getStackInSlot(89).getCount() == 7, "Road deploy and cargo");
+        player.setHeldItem(net.minecraft.util.EnumHand.MAIN_HAND, ItemStack.EMPTY);
+        Rover direct = new Rover(world);
+        direct.readEntityFromNBT(state);
+        PackedScout.pack(direct, player);
+        check(direct.isDead && player.getHeldItemMainhand().getItem() == PackedScout.ITEM, "Recover in midair");
     }
 
     private static void packing() {
