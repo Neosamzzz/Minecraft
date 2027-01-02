@@ -228,7 +228,24 @@ public final class VoyageCheck {
         }
     }
 
+    private static void shaders() {
+        java.util.Set<String> changes = new java.util.HashSet<>();
+        String other = "//#define BORDER_FOG\n#define CLOUD_STYLE_DEFINE 3\n"
+                + "#define DISTANCE_FOG 0.8\n#define ATMOSPHERIC_FOG_COLOR vec3(1.)\n#define BLOOM\n";
+        check(StationShaders.vacuum(other, changes).equals(other) && changes.isEmpty(), "Unknown shader options");
+        String generic = "  #define DISTANCE_FOG // enabled\r\n#define VOLUMETRIC_CLOUDS\r\n";
+        check(StationShaders.vacuum(generic, changes).equals("#undef DISTANCE_FOG\r\n#undef VOLUMETRIC_CLOUDS\r\n"),
+                "Generic station switches");
+        String pack = "#define ATMOSPHERIC_FOG\n#define LIGHTSHAFT_QUALI_DEFINE 2 //[0 1 2 3 4]\n"
+                + "#define CLOUD_STYLE_DEFINE -1\n#define BLOOM\n";
+        check(StationShaders.vacuum(pack, changes).equals("#undef ATMOSPHERIC_FOG\n#define LIGHTSHAFT_QUALI_DEFINE 0\n"
+                + "#define CLOUD_STYLE_DEFINE 0\n#define BLOOM\n"), "Station sky without losing lamp bloom");
+        check(StationShaders.source(pack) == pack && StationShaders.select(pack, null, "minecraft:overworld", "world0") == pack,
+                "Shared Overworld shaders stay untouched");
+    }
+
     public static void main(String[] args) {
+        shaders();
         names();
         OrbitSurface earth = OrbitSurface.EARTH, mars = OrbitSurface.MARS;
         total(earth, earth, 8);

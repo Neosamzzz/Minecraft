@@ -63,6 +63,7 @@ public final class StationLampPlugin implements IFMLLoadingPlugin, IClassTransfo
         if ("micdoodle8.mods.galacticraft.core.client.render.tile.TileEntityArclampRenderer".equals(mapped))
             return lampDisplay(bytes);
         if (RENDERER.equals(mapped)) return renderMaterials(bytes);
+        if ("net.coderbot.iris.shaderpack.ShaderPack".equals(mapped)) return stationShaders(bytes);
         if ("micdoodle8.mods.galacticraft.core.tile.TileEntityTelemetry".equals(mapped)) return telemetryUnit(bytes);
         if ("micdoodle8.mods.galacticraft.core.blocks.BlockTelemetry".equals(mapped)) return telemetryDrop(bytes);
         if (!SURVIVAL && LOD_QUEUE.equals(mapped)) return deferredLod(bytes);
@@ -126,6 +127,54 @@ public final class StationLampPlugin implements IFMLLoadingPlugin, IClassTransfo
         ClassWriter writer = new ClassWriter(0);
         node.accept(writer);
         return writer.toByteArray();
+    }
+
+    // Actinium caches sources by folder (often world0), but pipelines by dimension.
+    // Specialize only the returned set, never the shared folder cache or the user's zip.
+    private static byte[] stationShaders(byte[] bytes) {
+        String hook = "newearth/preview/StationShaders";
+        String programs = "net/coderbot/iris/shaderpack/ProgramSet";
+        ClassNode node = new ClassNode();
+        new ClassReader(bytes).accept(node, 0);
+        int sources = 0, returns = 0;
+        for (MethodNode method : node.methods) {
+            boolean select = method.name.equals("getProgramSet")
+                    && method.desc.equals("(Ljava/lang/String;)L" + programs + ";");
+            int folder = -1;
+            for (AbstractInsnNode insn : method.instructions.toArray()) {
+                if (insn instanceof MethodInsnNode) {
+                    MethodInsnNode call = (MethodInsnNode)insn;
+                    if (select && call.owner.equals(node.name) && call.name.equals("resolveDimensionFolder")
+                            && call.getNext().getOpcode() == Opcodes.ASTORE)
+                        folder = ((VarInsnNode)call.getNext()).var;
+                    if (call.owner.equals("net/coderbot/iris/shaderpack/ShaderPackWorkarounds")
+                            && call.name.equals("apply") && call.desc.equals("(Ljava/lang/String;)Ljava/lang/String;")) {
+                        method.instructions.insert(call, new MethodInsnNode(Opcodes.INVOKESTATIC, hook,
+                                "source", call.desc, false));
+                        sources++;
+                    }
+                }
+                if (!select || insn.getOpcode() != Opcodes.ARETURN) continue;
+                if (folder < 0) return bytes;
+                InsnList args = new InsnList();
+                args.add(new VarInsnNode(Opcodes.ALOAD, 0));
+                args.add(new VarInsnNode(Opcodes.ALOAD, 1));
+                if (insn.getPrevious() instanceof FieldInsnNode
+                        && ((FieldInsnNode)insn.getPrevious()).name.equals("base"))
+                    args.add(new InsnNode(Opcodes.ACONST_NULL));
+                else args.add(new VarInsnNode(Opcodes.ALOAD, folder));
+                args.add(new MethodInsnNode(Opcodes.INVOKESTATIC, hook, "select",
+                        "(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/String;Ljava/lang/String;)Ljava/lang/Object;", false));
+                args.add(new org.objectweb.asm.tree.TypeInsnNode(Opcodes.CHECKCAST, programs));
+                method.instructions.insertBefore(insn, args);
+                returns++;
+            }
+            if (select) method.maxStack = Math.max(4, method.maxStack);
+        }
+        if (sources != 1 || returns != 2) return bytes;
+        ClassWriter out = new ClassWriter(0);
+        node.accept(out);
+        return out.toByteArray();
     }
 
     // Hand GC the entity its unit is bound to before it reports.
