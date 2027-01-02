@@ -51,6 +51,12 @@ final class StationSky extends SkyProviderOrbit {
 
     private static DynamicTexture surface, ice, parent;
     private static OrbitSurface loaded;
+    private static double[] reflected;
+    private static double disk;
+
+    static double planetLight(int channel) {
+        return voyage == null || loaded != voyage.shown || reflected == null ? 0 : reflected[channel] * disk;
+    }
     /** The windows follow the berth at the pace of this voyage. */
     static Voyage voyage;
     private static long clock, settled;
@@ -195,6 +201,7 @@ final class StationSky extends SkyProviderOrbit {
         fetching = null;
         next = null;
         surface = upload(surface, img);
+        reflected = body.belt() ? null : StationShaders.reflectance(img.pixels, img.width, img.height);
         parent = upload(parent, img.companion);
         if (globe == 0) globe = glGenLists(1);
         glNewList(globe, GL_COMPILE);
@@ -357,6 +364,7 @@ final class StationSky extends SkyProviderOrbit {
 
     private void planet() {
         travel();
+        disk = 0;
         WarpCurve jump = voyage.jump;
         double away = voyage.away();
         if (jump != null) {
@@ -383,6 +391,8 @@ final class StationSky extends SkyProviderOrbit {
         // Turn it so that its northern edge stays at the same height in the bridge windows.
         double dip = body.limb * Math.PI / 2;
         double edge = Math.atan2(near * Math.cos(dip), near * Math.sin(dip) + 1 - near);
+        // Projected area of the moving disk. The next terrain pass sees the sky just drawn.
+        disk = Math.sin(edge) * Math.sin(edge) * (1 - away);
         glRotated(90 - Math.toDegrees(dip + edge), 1, 0, 0);
         if (body == OrbitSurface.SATURN) {
             if (rings == 0) createRings();

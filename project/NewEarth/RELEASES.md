@@ -3,6 +3,7 @@
 各节记录对应版本的功能变化；当前用法与已知问题以[物品与制造](items/README.md)及[终章维度](dimension/README.md)为准。
 
 ## 未发布
+- 空间站在 Complementary Reimagined r5.9.3 下增加行星反射光。站体背光面随下方天体变换色调，换泊时补光随距离渐变。
 - 空间站使用 Actinium 光影时自动减轻远环雾色。适配 Complementary Reimagined r5.9.3 和其他光影包中可识别的同类开关，其他维度的光影设置不变。
 
 ## 4.1.6(Stable)

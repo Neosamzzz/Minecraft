@@ -242,6 +242,22 @@ public final class VoyageCheck {
                 + "#define CLOUD_STYLE_DEFINE 0\n#define BLOOM\n"), "Station sky without losing lamp bloom");
         check(StationShaders.source(pack) == pack && StationShaders.select(pack, null, "minecraft:overworld", "world0") == pack,
                 "Shared Overworld shaders stay untouched");
+        String lighting = pack + "#define FRAGMENT_SHADER\n#define GBUFFERS_TERRAIN\n"
+                + "void DoLighting(inout vec4 color, vec3 worldGeoNormal, vec2 lightmap, float emission) {\n"
+                + "float shadowMultFloat = 0.; vec3 light = blockLighting + pow2(sceneLighting) + minLighting; }";
+        for (String pass : Arrays.asList("GBUFFERS_TERRAIN", "DH_TERRAIN", "GBUFFERS_HAND", "GBUFFERS_ENTITIES")) {
+            String result = StationShaders.vacuum(lighting.replace("GBUFFERS_TERRAIN", pass), changes);
+            check(result.contains("vec3(nePlanetR, nePlanetG, nePlanetB)") == pass.endsWith("_TERRAIN"),
+                    "Planet illumination pass " + pass);
+        }
+        check(!StationShaders.vacuum(lighting.replace("worldGeoNormal", "otherNormal"), changes).contains("nePlanet"),
+                "Skip unknown lighting layout");
+        double[] ocean = StationShaders.reflectance(new int[]{0xff0000, 0x5070a0, 0x5070a0}, 1, 3);
+        double[] dust = StationShaders.reflectance(new int[]{0xb07040}, 1, 1);
+        double[] ice = StationShaders.reflectance(new int[]{0xffffff}, 1, 1);
+        check(ocean[2] > ocean[1] && ocean[1] > ocean[0] && dust[0] > dust[1] && dust[1] > dust[2],
+                "Sample ocean and dust without the limb");
+        check(ice[0] == ice[1] && ice[1] == ice[2] && ice[0] > 0 && ice[0] < .3, "Limit bright ice");
     }
 
     public static void main(String[] args) {

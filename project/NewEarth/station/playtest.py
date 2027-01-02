@@ -477,6 +477,22 @@ shot solar
 go 164 @制氧充装间
 shot oxygen
 """,
+    "planet-light": """
+sky earth
+arrived earth
+go 180 0.5 50 24 25 -40
+shot bounce-ring
+go 100 1.5 44 25.5 -17 -40
+shot bounce-earth
+sky mars
+stage DEPART 0.78
+shot bounce-away
+arrived mars
+go 40 1.5 44 25.5 -17 -40
+shot bounce-mars
+go 70 0.5 50 24 25 -40
+shot bounce-mars-ring
+""",
     "orbit": """
 sky saturn
 arrived saturn

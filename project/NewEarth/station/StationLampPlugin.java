@@ -64,6 +64,7 @@ public final class StationLampPlugin implements IFMLLoadingPlugin, IClassTransfo
             return lampDisplay(bytes);
         if (RENDERER.equals(mapped)) return renderMaterials(bytes);
         if ("net.coderbot.iris.shaderpack.ShaderPack".equals(mapped)) return stationShaders(bytes);
+        if ("net.coderbot.iris.pipeline.DeferredWorldRenderingPipeline".equals(mapped)) return planetUniforms(bytes);
         if ("micdoodle8.mods.galacticraft.core.tile.TileEntityTelemetry".equals(mapped)) return telemetryUnit(bytes);
         if ("micdoodle8.mods.galacticraft.core.blocks.BlockTelemetry".equals(mapped)) return telemetryDrop(bytes);
         if (!SURVIVAL && LOD_QUEUE.equals(mapped)) return deferredLod(bytes);
@@ -127,6 +128,33 @@ public final class StationLampPlugin implements IFMLLoadingPlugin, IClassTransfo
         ClassWriter writer = new ClassWriter(0);
         node.accept(writer);
         return writer.toByteArray();
+    }
+
+    // Register once on the shared input holder. DH also invokes CommonUniforms for
+    // each program, then binds these same shared inputs to its terrain passes.
+    private static byte[] planetUniforms(byte[] bytes) {
+        ClassNode node = new ClassNode();
+        new ClassReader(bytes).accept(node, 0);
+        for (MethodNode method : node.methods) {
+            if ((method.access & Opcodes.ACC_STATIC) != 0 || !method.desc.equals(
+                    "(Lnet/coderbot/iris/shaderpack/ProgramSet;Lnet/coderbot/iris/gl/uniform/UniformHolder;)V")) continue;
+            for (AbstractInsnNode insn : method.instructions.toArray()) {
+                if (!(insn instanceof MethodInsnNode)) continue;
+                MethodInsnNode call = (MethodInsnNode)insn;
+                if (!call.owner.equals("net/coderbot/iris/uniforms/CommonUniforms")
+                        || !call.name.equals("addNonDynamicUniforms")) continue;
+                InsnList register = new InsnList();
+                register.add(new VarInsnNode(Opcodes.ALOAD, 1));
+                register.add(new VarInsnNode(Opcodes.ALOAD, 2));
+                register.add(new MethodInsnNode(Opcodes.INVOKESTATIC, "newearth/preview/StationShaders",
+                        "register", "(Ljava/lang/Object;Ljava/lang/Object;)V", false));
+                method.instructions.insert(call, register);
+                ClassWriter out = new ClassWriter(0);
+                node.accept(out);
+                return out.toByteArray();
+            }
+        }
+        return bytes;
     }
 
     // Actinium caches sources by folder (often world0), but pipelines by dimension.
