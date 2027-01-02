@@ -275,14 +275,13 @@ final class LiftTerminal {
             // A recessed, non-emissive backdrop leaves the whole two-block opening clear.
             place(right, 1, 6, frame);
             place(right, 2, 6, frame);
+            place(right, 0, 7, dx == 0 ? frame : braces);
             if (dx == 0) {
-                place(right, 0, 7, frame);
-                place(right, -1, 9, carbon);
-            } else {
-                // Keep the lights flush with the worktop and floor, clear of the hologram and feed port.
-                lamp(w, site.centre.add(right, 0, 7), EnumFacing.UP, PanelType.SF, alloy, 0x66edf2);
-                place(right, 0, 8, stair(seat, EnumFacing.NORTH, true));
+                // Drop the front edge to floor level so the port stays accessible to hoppers.
                 lamp(w, site.centre.add(right, -1, 9), EnumFacing.UP, PanelType.LINEAR, frame, 0x66edf2);
+            } else {
+                lamp(w, site.centre.add(right, 0, 8), EnumFacing.UP, PanelType.SF, frame, 0x66edf2);
+                place(right, 0, 9, stair(stairs, EnumFacing.NORTH, false));
             }
             place(right, 3, 7, cap);
         }
