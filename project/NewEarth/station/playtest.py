@@ -55,7 +55,7 @@ shot up-panel
 depart
 walk -3.45
 look 166 34
-ride 290
+ride 500
 shot coast
 """
 RETURN = """
@@ -65,10 +65,10 @@ shot down-panel
 depart guide
 walk -3.45
 look 178 26
-ride 351
+ride 501
 shot descent
 look 165 33
-ride 624
+ride 1040
 shot return-coast
 walk 0.8
 look 0 0
@@ -181,10 +181,10 @@ aim
 depart
 freight locked
 look 177 16
-ride 340
-ride 625
+ride 600
+ride 1100
 shot construction-approach
-ride 820
+ride 1410
 land orbit
 walk 9.5
 remodel
@@ -200,11 +200,11 @@ aim
 depart
 look 170 25
 transitfloor remove
-ride 345
-ride 628
+ride 490
+ride 1045
 transitfloor restore
 shot construction-descent
-ride 844
+ride 1400
 land surface
 walk -21.5
 freight return
@@ -325,15 +325,15 @@ shot recovered
 """,
     "elevator": BOARD + """
 look 180 30
-ride 447
+ride 820
 shot clouds
-ride 542
+ride 992
 shot shutters
-ride 635
+ride 1120
 shot approach
 walk 0.8
 look 0 -4
-ride 820
+ride 1410
 shot berth
 land orbit
 shot doors

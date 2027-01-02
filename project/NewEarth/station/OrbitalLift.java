@@ -28,7 +28,8 @@ import org.apache.logging.log4j.Logger;
 @Mod.EventBusSubscriber(modid = StationPreview.ID)
 public final class OrbitalLift extends WorldSavedData {
     private static final Logger LOG = LogManager.getLogger(StationPreview.ID);
-    static final int G = 69, O = 44, TRIP = 900, CROSS = 550;
+    static final int G = 69, O = 44, TRIP = 1500, CROSS = 1000;
+    static final int START = 74, STOP = TRIP - 50;
     private static final int MAX_LANDING_WAIT = 15 * 20;
     private static final String KEY = "newearth_preview_lift", RIDING = "NewEarthPreviewPassenger";
     private static OrbitalLift current;
@@ -171,10 +172,10 @@ public final class OrbitalLift extends WorldSavedData {
     static double altitude(double tick, boolean above) {
         if (above) {
             // Orbit's automatic re-entry starts at Y30. Slow down into the existing Y44 socket.
-            double r = Math.max(0, Math.min(1, (850 - tick) / 290));
+            double r = Math.max(0, Math.min(1, (STOP - tick) / (STOP - CROSS - 10)));
             return O - 11 * r * r;
         }
-        double r = Math.max(0, Math.min(1, (tick - 74) / 466));
+        double r = Math.max(0, Math.min(1, (tick - START) / (CROSS - 10 - START)));
         return G + 172 * r * r;
     }
 
@@ -458,7 +459,7 @@ public final class OrbitalLift extends WorldSavedData {
             AxisAlignedBB gate = new AxisAlignedBB(-1.24, 0, 5.59, 2.24, 4, 6.8);
             if (gate.intersects(box)) e.getCollisionBoxesList().add(gate.offset(at));
         }
-        if (above ? tick >= 850 : tick <= 74)
+        if (above ? tick >= STOP : tick <= START)
             for (AxisAlignedBB part : SHELL)
                 if (part.intersects(box)) e.getCollisionBoxesList().add(part.offset(at));
     }

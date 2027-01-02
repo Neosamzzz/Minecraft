@@ -195,44 +195,16 @@ public final class LiftRenderer {
         glVertex3d(s * r1 + c * w1, y1, c * r1 - s * w1);
         glVertex3d(s * r1 - c * w1, y1, c * r1 + s * w1);
     }
-    private static void cheek(double s, double c, double x, double y, double z) {
-        glVertex3d(c * x + s * z, y, c * z - s * x);
-    }
     static void major(double y) {
-        // One pair of locking rings every four shaft sections. Fins flare in from both sides.
-        skin(y - 8, y - 4, 6.32, 8.6, 0x46637b, false);
-        skin(y - 4, y - 4, 8.55, 8.94, 0x445367, false);
-        skin(y - 2.1, y - 2.1, 8.21, 8.94, 0x172e3f, false);
-        skin(y + 1.9, y + 1.9, 8.21, 9.27, 0x152432, false);
-        skin(y + 4.7, y + 4.7, 8.66, 9.27, 0xdae8f1, false);
-        skin(y - 4, y - 2.1, 8.94, 8.94, 0x162637, false);
-        skin(y - 2.12, y + 1.9, 8.25, 8.25, 0x1b394b, false);
-        skin(y - .54, y + .54, 8.44, 8.44, 0x61f4fa, false);
-        skin(y + 1.9, y + 4.7, 9.27, 9.27, 0x253549, false);
-        skin(y + 4.7, y + 8, 8.66, 6.55, 0xabb9cb, false);
-        skin(y + 3.5, y + 4.4, 9.31, 9.31, 0xd1e1ec, false);
-        for (int i = 0; i < 4; i++) {
-            double a = Math.PI * (i + .5) * .5;
-            int bright = i == 0 || i == 3 ? 0xecf2f6 : 0x8a9fb9;
-            fin(a, y - 14, y - 2.8, 6.42, 10.82, 1.14, 2.49, 0x263c53);
-            fin(a, y - 2.8, y + 3.8, 10.82, 10.82, 2.49, 2.49, 0x162434);
-            fin(a, y + 3.8, y + 13.8, 10.82, 6.45, 2.49, 1.12, bright);
-            fin(a, y - 1.4, y + 1.7, 10.91, 10.91, 1.64, 1.64, 0x223c4f);
-            fin(a, y - .58, y + .59, 11.03, 11.03, 1.28, 1.28, 0xff9a42);
-            double s = Math.sin(a), c = Math.cos(a);
-            for (int side : new int[] {-1, 1}) {
-                tone(side > 0 ? 0x536b82 : 0xb7c8d8, 1);
-                double edge = side * 2.49;
-                cheek(s, c, edge, y - 2.8, 10.82);
-                cheek(s, c, edge, y + 3.8, 10.82);
-                cheek(s, c, edge, y - 2.8, 7);
-                cheek(s, c, side * 1.12, y - 14, 6.42);
-                cheek(s, c, edge, y + 3.8, 10.82);
-                cheek(s, c, side * 1.12, y + 13.8, 6.45);
-                cheek(s, c, edge, y + 3.8, 7);
-                cheek(s, c, edge, y - 2.8, 7);
-            }
-        }
+        // Recess the light between two chamfered armour bands.
+        skin(y - 3.2, y - 1.9, 6.36, 7.62, 0x526a80, false);
+        skin(y - 1.9, y - .62, 7.62, 7.62, 0x98adbf, false);
+        skin(y - .62, y - .42, 7.62, 7.22, 0x44576a, false);
+        skin(y - .42, y + .42, 7.22, 7.22, 0x16273a, false);
+        skin(y - .12, y + .12, 7.24, 7.24, 0x61e4f4, false);
+        skin(y + .42, y + .62, 7.22, 7.62, 0x304457, false);
+        skin(y + .62, y + 1.9, 7.62, 7.62, 0xc4d5e1, false);
+        skin(y + 1.9, y + 3.2, 7.62, 6.36, 0xe1ebf2, false);
     }
     static void ribs(double start, double end) {
         skin(start, end, 6.42, 6.42, 0, true);
@@ -341,6 +313,15 @@ public final class LiftRenderer {
                 x - offset.getX(), y - offset.getY(), z - offset.getZ());
     }
 
+    // Window scenery only. The deck stays inside each dimension's safe Y range.
+    private static double guideOffset(LiftLink.State trip, boolean orbit) {
+        double tick = trip.step - trip.direction * (1 - Minecraft.getMinecraft().getRenderPartialTicks());
+        double elapsed = Math.max(0, orbit ? STOP - tick : tick - START);
+        double ramp = 160;
+        double travel = elapsed < ramp ? elapsed * elapsed / ramp : 2 * elapsed - ramp;
+        return orbit ? -travel : travel;
+    }
+
     private static void renderSite(LiftLink.State trip, boolean orbit, boolean ride, double x, double y, double z) {
         double distance = Math.hypot(x, z);
         if (orbit && (distance > 512 || !Minecraft.getMinecraft().world.isBlockLoaded(LiftSite.DOCK))) return;
@@ -351,7 +332,7 @@ public final class LiftRenderer {
         double open = trip == null ? 0 : OrbitalLift.door(trip.step, trip.direction, orbit);
         Voyage voyage = orbit ? StationSky.voyage : null;
         if (voyage != null) open *= voyage.door();
-        double shade = trip == null ? 0 : ease((trip.step - 496) / 36.) * (1 - ease((trip.step - 572) / 34.));
+        double shade = trip == null ? 0 : ease((trip.step - CROSS + 54) / 36.) * (1 - ease((trip.step - CROSS - 22) / 34.));
         boolean outside = !ride && (distance > 5.6 || y > floor + 4.6 || y < floor - 1);
         enter();
         try {
@@ -389,11 +370,12 @@ public final class LiftRenderer {
                 door("cab", open, 3.51);
                 if (shade > .002) at("shutters", 0, (1 - shade) * 4.05, 0);
                 if (outside) draw("hull");
-                if (ride && (orbit || carY > G + 3.8)) {
-                    int index = (int) Math.floor((carY - floor) / 16.);
+                if (ride) {
+                    double offset = guideOffset(trip, orbit);
+                    int index = (int) Math.floor(offset / 16.);
                     for (int k = index - 5; k <= index + 4; k++) {
                         if (!orbit && k < 1 || orbit && k >= 0) continue;
-                        at("guide", 0, floor - carY + 16 * k, 0);
+                        at("guide", 0, 16 * k - offset, 0);
                     }
                 }
                 glPopMatrix();
