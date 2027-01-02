@@ -39,6 +39,14 @@ $env:NEWEARTH_RUNTIME_MODS = '<游戏实例>/mods'
 .\dependencies\GalaxySpace\gradlew.bat -p project/NewEarth --offline drawerAutoRefillCheck drawerTransferCheck disenchanterCheck ae2Check
 ```
 
+## 星球地表光影
+
+客户端使用 Actinium 和 Complementary Reimagined r5.9.3 时，登陆后自动按天体调整日照、环境光、天空和能见度。无需切换光影包或编辑参数文件。主世界与特拉尔斯-9 保持各自的原有设置。[空间站窗景](station/README.md#窗景与光影)独立处理。
+
+- 月球、水星和多数岩质卫星使用黑色天空，冰卫星的阴影略偏冷。火星有浅褐尘霾和日落时太阳附近的蓝色散射。金星与土卫六降低直射光，远景随距离渐隐。
+- 在适配的卫星上朝北抬头可见母星。太阳系母星的视直径按 [JPL 行星半径](https://ssd.jpl.nasa.gov/planets/phys_par.html)和[卫星轨道半长轴](https://ssd.jpl.nasa.gov/sats/elem/)估算，方位和明暗面固定。土卫六的浓雾中不显示清晰的土星。
+- [地表参数](station/SurfaceLight.java)按星图天体名选择，GS 和 EP 的同名天体共用一套。巨行星的可登陆地形和系外天体采用游戏设定。光影不影响环境伤害、方块亮度或太阳能发电。首次进入某类环境时可能需要等待光影编译。
+
 ## 探索车
 
 [制造、回收和驾驶方式](items/README.md#轻型探索车)见物品与制造。构建时从仓库内的 ExtraPlanets 源码编译 `IPowerable` 接口，游戏运行时由 ExtraPlanets 提供该接口。

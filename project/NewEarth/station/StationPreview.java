@@ -288,7 +288,9 @@ public final class StationPreview {
     @SubscribeEvent
     public static void labels(RenderWorldLastEvent e) {
         Minecraft mc = Minecraft.getMinecraft();
-        if (!running() || mc.world == null) return;
+        if (mc.world == null) return;
+        StationSky.surfaceParent(mc);
+        if (!running()) return;
         if (StationAir.station(mc.world)) StationSky.behindStation(mc, e.getPartialTicks());
         else if (LiftLink.view == null || mc.world.provider.getDimension() != LiftLink.view.site.dimension) return;
         Entity camera = mc.getRenderViewEntity();

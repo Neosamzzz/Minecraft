@@ -77,6 +77,7 @@ public final class StationPlaytest {
     private static boolean initialized, entered;
     private static NBTTagList luggage;
     private static int boardingDim, crossed;
+    private static volatile int surfaceDim;
     private static long departed;
     private static boolean ascending;
     private static double previousY;
@@ -275,7 +276,8 @@ public final class StationPlaytest {
         }
         if (!StationPreview.running() || mc.world == null || mc.player == null
                 || !(mc.world.provider instanceof WorldProviderOverworldOrbit
-                     || StationPreview.constructing() || mc.player.dimension == 0 && LiftLink.view != null)
+                     || StationPreview.constructing() || mc.player.dimension == 0 && LiftLink.view != null
+                     || surfaceDim != 0 && mc.player.dimension == surfaceDim)
                 || !mc.isIntegratedServerRunning() || mc.getIntegratedServer() == null
                 || !StationPreview.SAVE.equals(mc.getIntegratedServer().getFolderName())) return;
         try {
@@ -348,7 +350,8 @@ public final class StationPlaytest {
             try {
                 EntityPlayerMP player = server.getPlayerList().getPlayerByUUID(id);
                 require(StationPreview.running() && server.isSinglePlayer() && player != null
-                        && (player.world.provider instanceof WorldProviderOverworldOrbit || player.dimension == 0 || StationPreview.constructing())
+                        && (player.world.provider instanceof WorldProviderOverworldOrbit || player.dimension == 0
+                            || StationPreview.constructing() || player.dimension == surfaceDim)
                         && StationPreview.SAVE.equals(server.getFolderName()), "Left isolated station");
                 test.accept(player);
             } catch (RuntimeException | LinkageError e) {
@@ -552,6 +555,33 @@ public final class StationPlaytest {
                 ItemStack cargo = mc.player.openContainer.getSlot(0).getStack();
                 require(cargo.getCount() == 16 && "地面样本".equals(cargo.getDisplayName()), "Missing freight in UI");
                 break;
+            case "surface": {
+                OrbitSurface body = OrbitSurface.parse(a[1]);
+                CelestialBody target = StationOrbit.body(body);
+                require(target != null && target.getReachable(), "No surface for " + body);
+                int dim = target.getDimensionID();
+                if (attempts == 0) {
+                    server(mc, player -> {
+                        WorldServer world = player.getServer().getWorld(dim);
+                        world.getChunk(2, 2);
+                        int y = Math.min(240, world.getHeight(32, 32) + 8);
+                        surfaceDim = dim;
+                        if (player.dimension != dim) player.changeDimension(dim,
+                                (w, e, yaw) -> e.setPositionAndRotation(32.5, y, 32.5, 180, 5));
+                        player.capabilities.isFlying = true;
+                        player.sendPlayerAbilities();
+                        player.connection.setPlayerLocation(32.5, y, 32.5, 180, 5);
+                    });
+                    wait = 90;
+                    return false;
+                }
+                if (mc.player.dimension != dim || mc.world.provider.getDimension() != dim) return false;
+                require(LiftSite.surface(dim) == body, "Wrong test surface " + dim);
+                require(mc.world.isAirBlock(mc.player.getPosition().up()), "Camera obstructed on " + body);
+                LOG.info("SURFACE {} {} at {} sky={}", body, dim, mc.player.getPosition(), mc.world.provider.getSkyRenderer());
+                wait = 50;
+                break;
+            }
             case "station":
                 if (mc.world.provider instanceof WorldProviderOverworldOrbit) return true;
                 if (attempts == 0) {

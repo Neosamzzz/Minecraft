@@ -50,6 +50,8 @@ final class StationSky extends SkyProviderOrbit {
     }
 
     private static DynamicTexture surface, ice, parent;
+    private static DynamicTexture groundParent;
+    private static OrbitSurface groundMoon;
     private static OrbitSurface loaded;
     private static double[] reflected;
     private static double disk;
@@ -352,14 +354,56 @@ final class StationSky extends SkyProviderOrbit {
         glRotatef(spinAngle + 43, 0, 1, 0);
         glRotated(height, 1, 0, 0);
         glColor4d(1, 1, 1, Math.min(1, (1 - voyage.away()) * 5));
-        GlStateManager.bindTexture(parent.getGlTextureId());
+        globeQuad(parent, half);
+        glPopMatrix();
+    }
+
+    // Complementary discards legacy custom sky textures. Only replace the missing disk
+    // on the adapted pipeline. A tidally locked near-side observer sees it in a fixed direction.
+    static void surfaceParent(Minecraft mc) {
+        OrbitSurface moon = StationShaders.moon(mc.world.provider.getDimension());
+        if (moon == null || !SHADERS.getAsBoolean() || shadowPass() || mc.player == null
+                || mc.player.isInWater() || mc.player.isInLava()
+                || mc.player.isPotionActive(net.minecraft.init.MobEffects.BLINDNESS)) return;
+        if (groundMoon != moon) {
+            groundParent = upload(groundParent, read("/newearth/station/" + moon.key + "-parent.png"));
+            groundMoon = moon;
+        }
+        double radius = SurfaceLight.radius(moon);
+        double half = 90 * Math.tan(radius) * moon.parent.margin();
+        DistantDepth.protect();
+        glPushAttrib(GL_ENABLE_BIT | GL_DEPTH_BUFFER_BIT | GL_VIEWPORT_BIT | GL_COLOR_BUFFER_BIT | GL_CURRENT_BIT);
+        glPushMatrix();
+        try {
+            glEnable(GL_DEPTH_TEST);
+            glDepthFunc(GL_EQUAL);
+            glDepthMask(false);
+            glDepthRange(1, 1);
+            glDisable(GL_FOG);
+            glDisable(GL_LIGHTING);
+            glDisable(GL_CULL_FACE);
+            glDisable(GL_ALPHA_TEST);
+            glEnable(GL_TEXTURE_2D);
+            glEnable(GL_BLEND);
+            glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+            glColor4f(1, 1, 1, 1);
+            glRotated(Math.max(20, Math.toDegrees(radius) + 9), 1, 0, 0);
+            globeQuad(groundParent, half);
+        } finally {
+            glPopMatrix();
+            glPopAttrib();
+            GlStateManager.color(1, 1, 1, 1);
+        }
+    }
+
+    private static void globeQuad(DynamicTexture image, double half) {
+        GlStateManager.bindTexture(image.getGlTextureId());
         glBegin(GL_QUADS);
         glTexCoord2f(0, 1); glVertex3d(-half, -half, -90);
         glTexCoord2f(1, 1); glVertex3d(half, -half, -90);
         glTexCoord2f(1, 0); glVertex3d(half, half, -90);
         glTexCoord2f(0, 0); glVertex3d(-half, half, -90);
         glEnd();
-        glPopMatrix();
     }
 
     private void planet() {

@@ -260,8 +260,44 @@ public final class VoyageCheck {
         check(ice[0] == ice[1] && ice[1] == ice[2] && ice[0] > 0 && ice[0] < .3, "Limit bright ice");
     }
 
+    private static void surfaces() {
+        check(SurfaceLight.forBody(null) == null, "Unknown dimension");
+        for (OrbitSurface body : OrbitSurface.values()) {
+            SurfaceLight light = SurfaceLight.forBody(body);
+            if (body == OrbitSurface.EARTH || body == OrbitSurface.TRARS9) {
+                check(light == null, "Preserve " + body);
+                continue;
+            }
+            check(light != null, "Missing surface " + body);
+            for (int i = 0; i < SurfaceLight.INPUTS.length; i++) {
+                double value = light.input(i, body);
+                check(value >= 0 && value <= 1, "Invalid " + SurfaceLight.INPUTS[i] + " on " + body);
+            }
+            check((SurfaceLight.radius(body) > 0) == (body.parent != null && body != OrbitSurface.TITAN),
+                    "Visible parent for " + body);
+        }
+        check(SurfaceLight.radius(OrbitSurface.IO) > SurfaceLight.radius(OrbitSurface.EUROPA)
+                && SurfaceLight.radius(OrbitSurface.EUROPA) > SurfaceLight.radius(OrbitSurface.GANYMEDE),
+                "Apparent diameter of Jupiter");
+        check(SurfaceLight.LUNAR.input(9, OrbitSurface.MOON) == 0
+                && SurfaceLight.DUST.input(9, OrbitSurface.MARS) < SurfaceLight.ACID.input(9, OrbitSurface.VENUS),
+                "Vacuum, dust and dense atmosphere");
+        String pack = "#define OVERWORLD\n#define CLOUD_STYLE_DEFINE -1\n#define LIGHTSHAFT_QUALI_DEFINE 2\n"
+                + "uniform vec3 fogColor;\n#define ATMOSPHERIC_FOG\n"
+                + "if (isEyeInWater == 1) DoWaterFog(color, lViewPos);\n"
+                + "#define GBUFFERS_SKYBASIC\ncolor.rgb += GetStars(starCoord, VdotU, VdotS);\n";
+        java.util.Set<String> changes = new java.util.HashSet<>();
+        String surface = SurfaceLight.LUNAR.apply(pack, changes);
+        check(surface.equals(SurfaceLight.DUST.apply(pack, changes)) && surface.contains("neDensity")
+                && surface.contains("DoWaterFog") && surface.contains("neSolarRadius")
+                && !surface.contains("nePlanetR") && changes.contains("surface sky"), "Shared surface shader");
+        check(SurfaceLight.ICE.apply("#define OVERWORLD\n", changes).equals("#define OVERWORLD\n"),
+                "Leave other shader packs untouched");
+    }
+
     public static void main(String[] args) {
         shaders();
+        surfaces();
         names();
         OrbitSurface earth = OrbitSurface.EARTH, mars = OrbitSurface.MARS;
         total(earth, earth, 8);

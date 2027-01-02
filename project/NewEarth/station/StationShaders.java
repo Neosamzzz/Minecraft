@@ -3,7 +3,10 @@ package newearth.preview;
 import java.lang.ref.WeakReference;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
+import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.DoubleSupplier;
 import java.util.function.Function;
@@ -16,7 +19,9 @@ import org.apache.logging.log4j.LogManager;
 
 /** Client-only adapter for Actinium. ProgramSet reads the expanded sources synchronously. */
 public final class StationShaders {
-    private static final ThreadLocal<Set<String>> ACTIVE = new ThreadLocal<>();
+    private static final ThreadLocal<StationShaders> ACTIVE = new ThreadLocal<>();
+    private final Set<String> changes = new LinkedHashSet<>();
+    private final SurfaceLight surface;
     // Only valueless switches: numeric settings with similar names may be used in GLSL math.
     private static final Pattern FLAGS = Pattern.compile(
             "(?m)^[ \\t]*#[ \\t]*define[ \\t]+(ATMOSPHERIC_FOG|BORDER_FOG|BLOOM_FOG|"
@@ -26,9 +31,24 @@ public final class StationShaders {
             "(?m)^[ \\t]*#[ \\t]*define[ \\t]+(CLOUD_STYLE_DEFINE|LIGHTSHAFT_QUALI_DEFINE)"
             + "[ \\t]+-?\\d+[ \\t]*(?://[^\\r\\n]*)?$");
 
-    private StationShaders() { }
+    private StationShaders(SurfaceLight surface) { this.surface = surface; }
 
     private static WeakReference<Object> illuminated = new WeakReference<>(null);
+    private static OrbitSurface inputBody;
+    private static WeakReference<Object> skyPack = new WeakReference<>(null);
+    private static final Map<Integer, OrbitSurface> moons = new HashMap<>();
+    private static Method currentPack;
+
+    static OrbitSurface moon(int dimension) {
+        OrbitSurface body = moons.get(dimension);
+        if (body == null || currentPack == null) return null;
+        try {
+            Object pack = skyPack.get();
+            return pack != null && ((Optional<?>)currentPack.invoke(null)).orElse(null) == pack ? body : null;
+        } catch (ReflectiveOperationException | LinkageError ignored) {
+            return null;
+        }
+    }
 
     public static void register(Object programs, Object holder) {
         if (programs == null || programs != illuminated.get()) return;
@@ -36,6 +56,15 @@ public final class StationShaders {
             Class<?> frequency = Class.forName("net.coderbot.iris.gl.uniform.UniformUpdateFrequency",
                     false, holder.getClass().getClassLoader());
             Method bind = holder.getClass().getMethod("uniform1f", frequency, String.class, DoubleSupplier.class);
+            if (inputBody != null) {
+                Object once = frequency.getField("ONCE").get(null);
+                SurfaceLight profile = SurfaceLight.forBody(inputBody);
+                for (int i = 0; i < SurfaceLight.INPUTS.length; i++) {
+                    double value = profile.input(i, inputBody);
+                    bind.invoke(holder, once, SurfaceLight.INPUTS[i], (DoubleSupplier) () -> value);
+                }
+                return;
+            }
             Object frame = frequency.getField("PER_FRAME").get(null);
             for (int i = 0; i < 3; i++) {
                 final int index = i;
@@ -43,7 +72,7 @@ public final class StationShaders {
                 bind.invoke(holder, frame, "nePlanet" + "RGB".charAt(i), channel);
             }
         } catch (ReflectiveOperationException | RuntimeException | LinkageError failure) {
-            LogManager.getLogger("NewEarth").warn("Station planet light unavailable", failure);
+            LogManager.getLogger("NewEarth").warn("Planet light unavailable", failure);
         }
     }
 
@@ -68,9 +97,18 @@ public final class StationShaders {
     }
 
     public static Object select(Object original, Object pack, String dimension, String folder) {
-        if (!"Space Station".equals(dimension)) return original;
+        if (dimension == null || dimension.startsWith("minecraft:")) return original;
         WorldClient world = Minecraft.getMinecraft().world;
-        if (world == null || !(world.provider instanceof WorldProviderOverworldOrbit)) return original;
+        if (world == null || world.provider.getDimension() == 0) return original;
+        SurfaceLight profile = null;
+        OrbitSurface body = null;
+        if (world.provider instanceof WorldProviderOverworldOrbit) {
+            if (!"Space Station".equals(dimension)) return original;
+        } else {
+            body = LiftSite.surface(world.provider.getDimension());
+            profile = SurfaceLight.forBody(body);
+            if (profile == null) return original;
+        }
         try {
             Class<?> type = pack.getClass();
             Class<?> path = Class.forName("net.coderbot.iris.shaderpack.include.AbsolutePackPath", false, type.getClassLoader());
@@ -80,16 +118,28 @@ public final class StationShaders {
             Field properties = type.getDeclaredField("shaderProperties");
             provider.setAccessible(true);
             properties.setAccessible(true);
-            Set<String> changes = new LinkedHashSet<>();
-            ACTIVE.set(changes);
-            Object station = original.getClass().getConstructor(path, Function.class, properties.getType(), type)
+            StationShaders adapter = new StationShaders(profile);
+            ACTIVE.set(adapter);
+            Object programs = original.getClass().getConstructor(path, Function.class, properties.getType(), type)
                     .newInstance(root, provider.get(pack), properties.get(pack), pack);
-            if (changes.isEmpty()) return original;
-            if (changes.contains("planet light")) illuminated = new WeakReference<>(station);
-            LogManager.getLogger("NewEarth").info("Space Station shader overrides: {}", changes);
-            return station;
+            if (adapter.changes.isEmpty()) return original;
+            if (profile != null || adapter.changes.contains("planet light")) {
+                illuminated = new WeakReference<>(programs);
+                inputBody = body;
+            }
+            if (body != null && body.parent != null && body != OrbitSurface.TITAN
+                    && adapter.changes.contains("surface sky")) {
+                if (skyPack.get() != pack) {
+                    currentPack = Class.forName("net.coderbot.iris.Iris").getMethod("getCurrentPack");
+                    skyPack = new WeakReference<>(pack);
+                    moons.clear();
+                }
+                moons.put(world.provider.getDimension(), body);
+            }
+            LogManager.getLogger("NewEarth").info("{} shader overrides: {}", dimension, adapter.changes);
+            return programs;
         } catch (ReflectiveOperationException | RuntimeException | LinkageError failure) {
-            LogManager.getLogger("NewEarth").warn("Keeping original station shaders", failure);
+            LogManager.getLogger("NewEarth").warn("Keeping original shaders for " + dimension, failure);
             return original;
         } finally {
             ACTIVE.remove();
@@ -98,16 +148,20 @@ public final class StationShaders {
 
     /** After include expansion and player options, before Actinium evaluates conditional code. */
     public static String source(String text) {
-        Set<String> changes = ACTIVE.get();
-        if (changes == null || text == null) return text;
-        return vacuum(text, changes);
+        StationShaders active = ACTIVE.get();
+        if (active == null || text == null) return text;
+        return active.surface == null ? vacuum(text, active.changes) : active.surface.apply(text, active.changes);
     }
 
     static String vacuum(String text, Set<String> changes) {
+        return vacuum(text, changes, true);
+    }
+
+    static String vacuum(String text, Set<String> changes, boolean orbit) {
         text = override(text, FLAGS, "#undef $1", changes);
         if (text.contains("CLOUD_STYLE_DEFINE") && text.contains("LIGHTSHAFT_QUALI_DEFINE")) {
             text = override(text, MODES, "#define $1 0", changes);
-            text = illuminate(text, changes);
+            if (orbit) text = illuminate(text, changes);
         }
         return text;
     }
@@ -131,7 +185,7 @@ public final class StationShaders {
                         + " * (1.0 - clamp(emission, 0.0, 1.0))");
     }
 
-    private static String override(String text, Pattern pattern, String value, Set<String> changes) {
+    static String override(String text, Pattern pattern, String value, Set<String> changes) {
         Matcher match = pattern.matcher(text);
         if (!match.find()) return text;
         StringBuffer out = new StringBuffer(text.length());

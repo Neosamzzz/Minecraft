@@ -477,6 +477,8 @@ shot solar
 go 164 @制氧充装间
 shot oxygen
 """,
+    "surfaces": "".join(f"surface {key}\nshot surface-{key}\nlook 180 -18\nshot horizon-{key}\n" for key in
+                        ("moon", "mars", "europa", "venus", "titan", "enceladus", "earth")),
     "planet-light": """
 sky earth
 arrived earth
