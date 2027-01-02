@@ -275,8 +275,15 @@ final class LiftTerminal {
             // A recessed, non-emissive backdrop leaves the whole two-block opening clear.
             place(right, 1, 6, frame);
             place(right, 2, 6, frame);
-            place(right, 0, 7, dx == 0 ? frame : alloy);
-            place(right, 0, 8, dx == 0 ? frame : stair(stairs, EnumFacing.NORTH, true));
+            if (dx == 0) {
+                place(right, 0, 7, frame);
+                place(right, -1, 9, carbon);
+            } else {
+                // Keep the lights flush with the worktop and floor, clear of the hologram and feed port.
+                lamp(w, site.centre.add(right, 0, 7), EnumFacing.UP, PanelType.SF, alloy, 0x66edf2);
+                place(right, 0, 8, stair(seat, EnumFacing.NORTH, true));
+                lamp(w, site.centre.add(right, -1, 9), EnumFacing.UP, PanelType.LINEAR, frame, 0x66edf2);
+            }
             place(right, 3, 7, cap);
         }
         lamp(w, site.terminal(), EnumFacing.SOUTH, PanelType.SF, frame, 0x51dbe3);
@@ -299,11 +306,6 @@ final class LiftTerminal {
         if (StationPreview.CONSTRUCTION) {
             w.setBlockState(site.terminal(), LiftBlocks.terminal.getDefaultState(), 2);
             w.setBlockState(site.freight(), LiftBlocks.freight.getDefaultState(), 2);
-            // Recess both pickup and the projection into the existing service bays.
-            place(5, 1, 6, frame);
-            place(5, 2, 6, frame);
-            place(5, 1, 7, frame);
-            place(5, 2, 7, frame);
         }
     }
 }
