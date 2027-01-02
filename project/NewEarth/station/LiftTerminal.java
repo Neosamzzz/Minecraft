@@ -281,7 +281,7 @@ final class LiftTerminal {
                 lamp(w, site.centre.add(right, -1, 9), EnumFacing.UP, PanelType.LINEAR, frame, 0x66edf2);
             } else {
                 lamp(w, site.centre.add(right, 0, 8), EnumFacing.UP, PanelType.SF, frame, 0x66edf2);
-                place(right, 0, 9, stair(stairs, EnumFacing.NORTH, false));
+                place(right, 0, 9, stair(stairs, EnumFacing.NORTH, true));
             }
             place(right, 3, 7, cap);
         }
